@@ -232,7 +232,8 @@
   @keyframes tin{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
 
   @media (max-width:1700px){ .brand small{display:none;} }
-  @media (max-width:1560px){ .toolbar .field-lab,.btn .lab{display:none;} }
+  @media (max-width:1860px){ .toolbar .field-lab,.btn .lab{display:none;} }
+  @media (max-width:1440px){ #camSel{max-width:140px;} }
   @media (max-width:1760px){ #toolSeg .tl,#coverSeg .tl{display:none;} }
   /* touch screens and smart boards: bigger targets (WCAG 2.5.5) */
   @media (pointer:coarse){
@@ -261,17 +262,14 @@
       <label class="field-lab" for="camSel">Camera</label>
       <select id="camSel" title="Choose which camera to show"><option>Looking for cameras…</option></select>
       <button class="btn icon" id="camSwap" title="Switch to the other camera (S)" hidden>⇄</button>
-      <select id="qualSel" title="Picture quality. 4K only works if the camera supports it; the status bar shows what the camera actually gives.">
-        <option value="720">720p</option>
-        <option value="1080">1080p</option>
-        <option value="2160">4K</option>
-      </select>
+      <select id="qualSel" title="Picture size to ask the camera for. Only sizes the camera can reach are listed; the status bar shows what the camera actually gives. Pick a 4:3 size if your camera's picture is 4:3."></select>
     </div>
     <div class="spacer"></div>
     <span class="live-pill" id="livePill"><i></i><span>Starting</span></span>
     <div class="group">
       <button class="btn icon" id="rotBtn" title="Rotate 90° clockwise (R)"><span class="ic">↻</span><span class="lab">Rotate</span></button>
       <button class="btn icon" id="mirBtn" title="Mirror left–right (M)"><span class="ic">⇋</span><span class="lab">Mirror</span></button>
+      <button class="btn icon" id="fillBtn" title="Fill the whole screen with the picture, trimming the edges that don't fit (W). Press again to fit the whole picture."><span class="ic">⤢</span><span class="lab">Fill</span></button>
     </div>
     <div class="vsep hide-narrow"></div>
     <div class="group" title="Zoom: scroll or pinch on the picture, and drag to move around when zoomed in">
@@ -447,7 +445,7 @@
     <span class="dotline"></span><span><b id="stRes">—</b></span>
     <span class="dotline"></span><span>Zoom <b id="stZoom">100%</b></span>
     <span class="dotline"></span><span><b id="stSnaps">0</b> saved <span id="stStore"></span></span>
-    <span class="stamp"><kbd>Space</kbd> snapshot · <kbd>P</kbd> freeze · <kbd>R</kbd> rotate · <kbd>M</kbd> mirror · <kbd>+</kbd><kbd>−</kbd> or pinch zoom · <kbd>C</kbd> compare · <kbd>D</kbd> draw · <kbd>A</kbd> adjust · <kbd>T</kbd> timer · <kbd>S</kbd> switch camera · <kbd>Ctrl</kbd><kbd>C</kbd> copy · <kbd>H</kbd> hide · <kbd>F</kbd> fullscreen</span>
+    <span class="stamp"><kbd>Space</kbd> snapshot · <kbd>P</kbd> freeze · <kbd>R</kbd> rotate · <kbd>M</kbd> mirror · <kbd>W</kbd> fill · <kbd>+</kbd><kbd>−</kbd> or pinch zoom · <kbd>C</kbd> compare · <kbd>D</kbd> draw · <kbd>A</kbd> adjust · <kbd>T</kbd> timer · <kbd>S</kbd> switch camera · <kbd>Ctrl</kbd><kbd>C</kbd> copy · <kbd>H</kbd> hide · <kbd>F</kbd> fullscreen</span>
   </footer>
 </div>
 
@@ -475,7 +473,27 @@
 
 <!-- Pure logic (no DOM): view geometry, file names and the .zip writer. Unit-tested by doc-camera.test.js. -->
 <script id="core">
-const QUALITIES = { '720': { w: 1280, h: 720 }, '1080': { w: 1920, h: 1080 }, '2160': { w: 3840, h: 2160 } };
+/* Picture sizes to ask the camera for. 'max' asks for the largest the camera reports. Many document cameras are 4:3,
+   so 4:3 sizes are offered too: asking a 4:3 camera for 16:9 makes it crop or shrink the picture. */
+const QUALITIES = {
+  '640x480': { w: 640, h: 480, label: '480p 4:3' },
+  '1280x720': { w: 1280, h: 720, label: '720p' },
+  '1024x768': { w: 1024, h: 768, label: '768p 4:3' },
+  '1920x1080': { w: 1920, h: 1080, label: '1080p' },
+  '1600x1200': { w: 1600, h: 1200, label: '1200p 4:3' },
+  '2560x1440': { w: 2560, h: 1440, label: '1440p' },
+  '2048x1536': { w: 2048, h: 1536, label: '1536p 4:3' },
+  '3840x2160': { w: 3840, h: 2160, label: '4K' },
+  '3264x2448': { w: 3264, h: 2448, label: '8MP 4:3' },
+  'max': { w: 0, h: 0, label: 'Max' }
+};
+const OLD_QUALITY = { '720': '1280x720', '1080': '1920x1080', '2160': '3840x2160' };
+function qualityKey(k) { k = OLD_QUALITY[k] || k; return k in QUALITIES ? k : '1920x1080'; }
+/* The sizes worth listing for a camera whose largest size is maxW×maxH (either can be unknown). The chosen one always stays. */
+function qualityChoices(maxW, maxH, keep) {
+  return Object.keys(QUALITIES).filter(k => k === 'max' || k === keep ||
+    !((maxW > 0 && QUALITIES[k].w > maxW) || (maxH > 0 && QUALITIES[k].h > maxH)));
+}
 const ZMIN = 1, ZMAX = 8;
 
 function normRot(r) { return (((Math.round((+r || 0) / 90) * 90) % 360) + 360) % 360; }
@@ -499,6 +517,18 @@ function fitRect(w, h, W, H) {
   if (!(w > 0 && h > 0 && W > 0 && H > 0)) return { x: 0, y: 0, w: 0, h: 0, s: 0 };
   const s = Math.min(W / w, H / h), dw = w * s, dh = h * s;
   return { x: (W - dw) / 2, y: (H - dh) / 2, w: dw, h: dh, s };
+}
+/* Smallest w×h box that covers all of W×H, centred (it spills over two edges). Used by Fill. */
+function coverRect(w, h, W, H) {
+  if (!(w > 0 && h > 0 && W > 0 && H > 0)) return { x: 0, y: 0, w: 0, h: 0, s: 0 };
+  const s = Math.max(W / w, H / h), dw = w * s, dh = h * s;
+  return { x: (W - dw) / 2, y: (H - dh) / 2, w: dw, h: dh, s };
+}
+/* The centred part of a w×h picture with the shape of a W×H screen: what Fill shows. */
+function fillCrop(w, h, W, H) {
+  if (!(w > 0 && h > 0 && W > 0 && H > 0)) return { x: 0, y: 0, w, h };
+  const cw = Math.min(w, h * W / H), ch = Math.min(h, w * H / W);
+  return { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch };
 }
 /* Draw src (sw×sh) turned, mirrored and zoomed by view into the dest box. Mirror is left–right as you see it. */
 function drawView(ctx, src, sw, sh, view, dest) {
@@ -760,7 +790,7 @@ function makeZip(files) {
   const $ = s => document.querySelector(s);
   const LS_KEY = 'teachingtools:doc-camera';
   const DEFAULT_ADJUST = { brightness: 100, contrast: 100, color: 'color' };
-  const DEFAULT_PREFS = { quality: '1080', deviceId: null, views: {}, strip: true, adjust: { ...DEFAULT_ADJUST }, aid: 'normal',
+  const DEFAULT_PREFS = { quality: '1920x1080', fill: false, deviceId: null, views: {}, strip: true, adjust: { ...DEFAULT_ADJUST }, aid: 'normal',
     freezeToDraw: true, inkColor: '#0072B2', hlColor: '#F0E442', inkSize: 'm', camCtl: {},
     paper: defaultPaper(navigator.language), gridPrompt: '', timerSound: true, timerCorner: 'c-tr', timerMin: 5 };
   let prefs;
@@ -768,6 +798,7 @@ function makeZip(files) {
   for (const k of ['views', 'camCtl']) if (!prefs[k] || typeof prefs[k] !== 'object') prefs[k] = {};
   prefs.adjust = Object.assign({}, DEFAULT_ADJUST, prefs.adjust && typeof prefs.adjust === 'object' ? prefs.adjust : {});
   if (!(prefs.aid in AIDS)) prefs.aid = 'normal';
+  prefs.quality = qualityKey(prefs.quality); prefs.fill = !!prefs.fill;
   if (!(prefs.inkSize in INK_SIZES)) prefs.inkSize = 'm';
   if (!(prefs.paper in PAPER)) prefs.paper = defaultPaper(navigator.language);
   if (!/^c-(tr|br|bl|tl)$/.test(prefs.timerCorner)) prefs.timerCorner = 'c-tr';
@@ -859,7 +890,7 @@ function makeZip(files) {
     const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H);
     const src = p.source, [sw, sh] = p.size;
     if (!src || !sw || !sh) { p.dest = null; if (p.mapper) { p.mapper = null; drawInkPane(p); } return; }
-    const v = normView(p.view), o = oriented(sw, sh, v.rot), d = fitRect(o.w, o.h, W, H), r = visibleRect(sw, sh, v);
+    const v = normView(p.view), o = oriented(sw, sh, v.rot), d = (prefs.fill ? coverRect : fitRect)(o.w, o.h, W, H), r = visibleRect(sw, sh, v);
     p.dest = { x: d.x / dpr, y: d.y / dpr, w: d.w / dpr, h: d.h / dpr };
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     drawView(ctx, src, sw, sh, v, d);
@@ -896,6 +927,12 @@ function makeZip(files) {
   const redrawAll = () => { for (const p of [panes.live, panes.snap]) { p.dirty = true; p.gkey = ''; } };
   new ResizeObserver(() => { redrawAll(); if (state.mode === 'grid') layoutGrid(); }).observe(stageEl);
   window.addEventListener('resize', redrawAll);
+  /* Fit shows the whole picture (bars where its shape differs from the screen's); Fill covers the screen and trims the edges. */
+  function toggleFill() {
+    prefs.fill = !prefs.fill; savePrefs(); redrawAll(); updateUI();
+    announce(prefs.fill ? 'Fill: the picture covers the screen' : 'Fit: the whole picture is shown');
+  }
+  $('#fillBtn').onclick = toggleFill;
 
   /* ---------- camera ---------- */
   const MSGS = {
@@ -937,8 +974,8 @@ function makeZip(files) {
     stopStream(); state.frozen = null; resetInk(panes.live); redrawAll();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setMsg('unsupported'); return; }
     setMsg('starting');
-    const q = QUALITIES[prefs.quality] || QUALITIES['1080'];
-    const vc = { width: { ideal: q.w }, height: { ideal: q.h } };
+    const q = QUALITIES[prefs.quality];
+    const vc = q.w ? { width: { ideal: q.w }, height: { ideal: q.h } } : { width: { ideal: 3840 }, height: { ideal: 2160 } };
     if (deviceId) vc.deviceId = { exact: deviceId }; else if (prefs.deviceId) vc.deviceId = { ideal: prefs.deviceId };
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
@@ -976,6 +1013,11 @@ function makeZip(files) {
     if (state.track.label) prefs.cameraLabel = state.track.label;
     savePrefs();
     setMsg(null); keepAwake(); renderCamControls();
+    renderQualities();
+    if (prefs.quality === 'max') {
+      const c = camCaps(), w = c.width && c.width.max, h = c.height && c.height.max;
+      if (w && h && state.track.applyConstraints) { try { await state.track.applyConstraints({ width: { ideal: w }, height: { ideal: h } }); } catch (e) {} }
+    }
   }
   async function refreshDevices() {
     try {
@@ -999,7 +1041,20 @@ function makeZip(files) {
     });
   }
   $('#camSel').onchange = e => { if (e.target.value) { prefs.deviceId = e.target.value; savePrefs(); startCamera(e.target.value); } };
-  $('#qualSel').value = QUALITIES[prefs.quality] ? prefs.quality : '1080';
+  /* List the sizes this camera can reach (all of them until a camera has started). */
+  function renderQualities() {
+    let c = {}; try { c = (state.track && state.track.getCapabilities && state.track.getCapabilities()) || {}; } catch (e) {}
+    const sel = $('#qualSel');
+    sel.innerHTML = '';
+    for (const k of qualityChoices(c.width && c.width.max, c.height && c.height.max, prefs.quality)) {
+      const q = QUALITIES[k];
+      const o = new Option(q.label, k); o.title = q.w ? q.w + ' × ' + q.h : 'The largest picture this camera can give'; sel.add(o);
+    }
+    sel.value = prefs.quality;
+  }
+  renderQualities();
+  /* The camera can change size while running (Largest, or a camera that switches modes). */
+  video.addEventListener('resize', () => { panes.live.dirty = true; updateUI(); });
   $('#qualSel').onchange = e => { prefs.quality = e.target.value; savePrefs(); startCamera(state.deviceId); };
   $('#msgBtn').onclick = () => startCamera(null);
   /* One key (S) to go back and forth between two cameras, e.g. the document camera and a webcam. */
@@ -1386,7 +1441,13 @@ function makeZip(files) {
     drawView(ctx, src, sw, sh, v, box);
     ctx.filter = 'none';
     drawInk(ctx, p.ink, inkMapper(visibleRect(sw, sh, v), box));
-    return c;
+    /* With Fill on, save only what the screen shows, so nothing trimmed off (a name, say) turns up in the snapshot. */
+    const W = p.canvas.clientWidth, H = p.canvas.clientHeight;
+    if (!prefs.fill || !W || !H) return c;
+    const k = fillCrop(c.width, c.height, W, H), out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(k.w)); out.height = Math.max(1, Math.round(k.h));
+    out.getContext('2d').drawImage(c, k.x, k.y, k.w, k.h, 0, 0, out.width, out.height);
+    return out;
   }
   /* The comparison grid as one picture: optional question on top, A–D labels on the pictures. */
   async function composeGrid() {
@@ -1866,6 +1927,7 @@ function makeZip(files) {
     $('#strip').hidden = !prefs.strip; $('#stripBtn').classList.toggle('on', !!prefs.strip);
     $('#cleanBtn').classList.toggle('on', document.body.classList.contains('clean'));
     $('#fsBtn').classList.toggle('on', !!document.fullscreenElement);
+    $('#fillBtn').classList.toggle('on', prefs.fill); $('#fillBtn').setAttribute('aria-pressed', String(prefs.fill));
   }
 
   /* ---------- wiring ---------- */
@@ -1926,6 +1988,7 @@ function makeZip(files) {
     else if (k === 'p' || k === 'P') toggleFreeze();
     else if (k === 'r' || k === 'R') { if (state.stream && state.mode !== 'view') rotate(); }
     else if (k === 'm' || k === 'M') { if (state.stream && state.mode !== 'view') mirror(); }
+    else if (k === 'w' || k === 'W') toggleFill();
     else if (k === '+' || k === '=') zoomBy(1.25);
     else if (k === '-' || k === '_') zoomBy(0.8);
     else if (k === '0') zoomReset();

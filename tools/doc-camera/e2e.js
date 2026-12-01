@@ -38,6 +38,18 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const a = await sample(); await wait(600); const b = await sample();
   check('live canvas has a picture', a > 0, a);
   check('live canvas moves', a !== b, [a, b]);
+
+  // Fit leaves bars where the picture's shape differs from the screen's; Fill (W) covers the whole screen.
+  const corner = () => page.evaluate(() => { const c = document.querySelector('#cvLive'); return c.getContext('2d').getImageData(1, 1, 1, 1).data[3]; });
+  const qopts = await page.$$eval('#qualSel option', o => o.map(x => x.value));
+  check('more picture sizes offered, including Largest', qopts.length >= 4 && qopts.includes('max'), qopts);
+  check('Fit leaves bars in the corner', (await corner()) === 0);
+  await page.keyboard.press('w'); await wait(250);
+  check('W turns on Fill', await page.evaluate(() => document.querySelector('#fillBtn').classList.contains('on')));
+  check('Fill covers the corner', (await corner()) === 255);
+  await page.click('#fillBtn'); await wait(250);
+  check('the Fill button turns Fill off again', (await corner()) === 0);
+  check('Fill is off on load by default, and remembered', await S(() => JSON.parse(localStorage.getItem('teachingtools:doc-camera')).fill === false));
   await shot('01-live');
 
   // Freeze: picture stops changing.
@@ -204,6 +216,15 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   check('clear all', await S(() => window.__docCam.state.snaps.length === 0));
   await page.reload(); await wait(800);
   check('clear all persisted', await S(() => window.__docCam.state.snaps.length === 0));
+
+  // With Fill on, a snapshot keeps only what the screen shows.
+  await page.waitForFunction(() => window.__docCam.state.stream && document.querySelector('#video').videoWidth > 0);
+  await page.keyboard.press('w'); await wait(250);
+  await page.keyboard.press(' '); await page.waitForFunction(() => window.__docCam.state.snaps.length === 1);
+  const fshape = await S(async () => { const r = window.__docCam.state.snaps[0], bmp = await createImageBitmap(r.blob), c = document.querySelector('#cvLive'); return [bmp.width / bmp.height, c.clientWidth / c.clientHeight]; });
+  check('a Fill snapshot has the screen\'s shape', Math.abs(fshape[0] - fshape[1]) < 0.02, fshape);
+  await page.keyboard.press('w'); await wait(150);
+  page.once('dialog', d => d.accept()); await page.click('#clearAll'); await wait(200);
 
   // Narrow screen still lays out
   await page.setViewportSize({ width: 600, height: 800 }); await wait(300);

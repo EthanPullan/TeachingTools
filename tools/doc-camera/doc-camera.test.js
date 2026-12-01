@@ -10,7 +10,7 @@ const { execFileSync } = require('node:child_process');
 
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const core = /<script id="core">([\s\S]*?)<\/script>/.exec(html)[1];
-const G = vm.runInNewContext(core + `;({ normRot, oriented, normView, visibleRect, fitRect, drawView, zoomAt, panBy, pinchStep, snapshotSize,
+const G = vm.runInNewContext(core + `;({ normRot, oriented, normView, visibleRect, fitRect, coverRect, fillCrop, QUALITIES, qualityKey, qualityChoices, drawView, zoomAt, panBy, pinchStep, snapshotSize,
   looksBuiltIn, pickPreferred, stamp, fileName, uniqueNames, crc32, makeZip, ZMIN, ZMAX,
   newInk, inkEmpty, inkMapper, rectBox, rectFrom, clampRect, transformInk, drawInk, adjustFilter, AIDS, INK_COLORS, MASK_FILL,
   gridLayout, GRID_LABELS, shuffleOrder, fmtClock, nextCamera, PAPER, defaultPaper, pdfPageLayout, makePdf, isJpeg })`, { TextEncoder });
@@ -336,4 +336,22 @@ test('makePdf builds a valid PDF that pdf readers accept', () => {
     const out = execFileSync('python3', ['-I', '-c', 'import sys,pypdf; r=pypdf.PdfReader(sys.argv[1], strict=True); print(len(r.pages), [ (round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in r.pages], [len(p.images) for p in r.pages])', fp]).toString().trim();
     assert.equal(out, '2 [(792, 612), (612, 792)] [1, 1]');
   } catch (e) { if (!/No module named/.test(String(e.stderr || ''))) throw e; }
+});
+
+test('fill covers the screen and crops to its shape', () => {
+  const c = G.coverRect(1600, 1200, 1920, 1080);
+  near(c.w, 1920); near(c.h, 1440); near(c.y, -180); near(c.x, 0);
+  assert.deepEqual({ ...G.fillCrop(1600, 1200, 1920, 1080) }, { x: 0, y: 150, w: 1600, h: 900 });
+  assert.deepEqual({ ...G.fillCrop(1920, 1080, 1000, 1000) }, { x: 420, y: 0, w: 1080, h: 1080 });
+  assert.deepEqual({ ...G.fillCrop(1920, 1080, 16, 9) }, { x: 0, y: 0, w: 1920, h: 1080 });
+});
+
+test('picture sizes: old saved choices still work, and only sizes the camera can reach are listed', () => {
+  assert.equal(G.qualityKey('1080'), '1920x1080'); assert.equal(G.qualityKey('2160'), '3840x2160');
+  assert.equal(G.qualityKey('nonsense'), '1920x1080'); assert.equal(G.qualityKey('max'), 'max');
+  const all = G.qualityChoices(undefined, undefined, '1920x1080');
+  assert.equal(all.length, Object.keys(G.QUALITIES).length);
+  const hd = G.qualityChoices(1920, 1080, '1920x1080');
+  assert.deepEqual([...hd], ['640x480', '1280x720', '1024x768', '1920x1080', 'max']);
+  assert.ok(G.qualityChoices(1280, 720, '3840x2160').includes('3840x2160'), 'the chosen size stays listed');
 });
