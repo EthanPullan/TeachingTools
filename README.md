@@ -25,7 +25,6 @@ works offline, and can be downloaded on its own.
 | [Movie Picker](https://ethanpullan.github.io/TeachingTools/tools/movie-picker/) | Cinema board with a ballot, votes and a weighted draw |
 | [Tournament Bracket](https://ethanpullan.github.io/TeachingTools/tools/tournament-bracket/) | Single, double or triple elimination, round-robin or Swiss, for any number of players. Pull players from your shared Class Lists or type them in, tap winners to advance them, print or project |
 | [Number of the Day](https://ethanpullan.github.io/TeachingTools/tools/number-of-the-day/) | A daily number starter for the board: pick a number and get a grid of 30+ kinds of question about it (arithmetic, properties, rounding, percentages, fractions), choose which appear, reveal the answers |
-| [EAL Benchmark PDF Template](https://ethanpullan.github.io/TeachingTools/tools/eal-benchmark/) | Fill in a Div 3 EAL annotation benchmark on screen and download a completed PDF named after the student and date. Pulls names from your shared Class Lists |
 | [Multiplication Chart](https://ethanpullan.github.io/TeachingTools/tools/multiplication-chart/) | n × n times table with row/column highlight, fullscreen for the board, and print |
 | [Linear Equations](https://ethanpullan.github.io/TeachingTools/tools/linear-equations/) | Linear equations to solve, from one-step to brackets and fractions, with integer or fraction answers. Show 1, 2 or 4 at a time, full screen |
 | [Science Graph Maker](https://ethanpullan.github.io/TeachingTools/tools/science-graph-maker/) | Graphs for science tests: line, bar (incl. dual-axis combo), scatter, coordinate, histogram, box plot, pie and number-line with best-fit lines, equations, shapes, error bars, log scales and alternate-version generator — paste data, hide things for a question version, export a question + answer-key pair (PNG 300 DPI / SVG), readability check, annotations, real-size grids, large print, presets, recent graphs, CSV import, click-to-plot, copy image, print sheets, black-and-white friendly |
@@ -74,7 +73,7 @@ still open and look right offline.
 
 - **Class Lists.** Save your rosters once on the home page and every name tool
   (Name Caller, Name Wheel, Group Maker, Seating Chart, Class Board, Periodic Table,
-  Tournament Bracket, EAL Benchmark, PDF Splitter, Test Evaluator) picks them up automatically. They're
+  Tournament Bracket, PDF Splitter, Test Evaluator) picks them up automatically. They're
   kept on your device only — each tool also runs on its own and takes names by hand.
 - **One file per tool.** Inline CSS/JS, no CDNs, no web fonts, no network — open
   the `index.html` by double-click and it just works, online or off.
