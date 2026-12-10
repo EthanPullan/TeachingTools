@@ -223,6 +223,26 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.reload(); await page.click('#views button[data-v=mark]'); await page.click('#markMode button[data-v=mark]');
   await page.waitForSelector('.mk-row');
   check('marks kept after a reload', (await page.textContent('#mMsg')).startsWith('4 of 5 marked · 2 right'), await page.textContent('#mMsg'));
+
+  // ---- Results
+  await page.click('#views button[data-v=results]');
+  const res = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));
+  check('results: one row per marked test', res.length === 4, res);
+  check('results: marks and totals', res[0] === '1|Ada Lovelace|✓|·|1 / 2 (1 to mark)|–' && res[1].startsWith('2|Ben Carter|✗|·|0 / 2'), res);
+  const foot = await page.$eval('#resView tfoot tr', tr => [...tr.cells].map(td => td.textContent).join('|'));
+  check('results: % right per question', foot.includes('|50%|–|'), foot);
+  const [csv] = await Promise.all([page.waitForEvent('download'), page.click('#csvOne')]);
+  const csvText = fs.readFileSync(await csv.path(), 'utf8');
+  check('CSV', csvText.includes('Copy,Student,Version,Q1,Q2,Right,Out of,Marked,%') && csvText.includes('1,Ada Lovelace,A,1,,1,2,1,'), csvText.slice(0, 200));
+  await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
+  await page.click('#printReports');
+  await page.waitForTimeout(200);
+  check('a printed report per student', await page.evaluate(() => window.__printed && document.querySelectorAll('#printArea .rep').length === 4));
+  await page.click('#resMode button[data-v=year]');
+  const yr = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));
+  check('the year lists the students (still marking: …)', yr.length === 4 && yr[1] === 'Ben Carter|…|–', yr);
+  await shot('results');
+  await page.click('#resMode button[data-v=one]');
   await page.click('#views button[data-v=print]');
 
   await page.uncheck('#duplex');

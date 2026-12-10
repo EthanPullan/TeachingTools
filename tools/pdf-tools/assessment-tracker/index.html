@@ -130,7 +130,7 @@
   .vrow select{width:auto;padding:3px 6px;font-size:12.5px;}
   .vrow.set .vn{font-weight:600;}
   #verSeg button{flex:none;min-width:36px;}
-  #markMode button{white-space:nowrap;padding:7px 12px;}
+  #markMode button,#resMode button{white-space:nowrap;padding:7px 12px;}
   /* questions and marking */
   .qb{position:absolute;border:2px solid var(--board);background:rgba(31,61,53,.06);pointer-events:none;}
   .qb.sel{border-color:var(--accent);background:rgba(224,152,46,.12);}
@@ -159,6 +159,23 @@
   .mk-row .rw button{width:44px;height:40px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer;}
   .mk-row .rw button.r[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff;}
   .mk-row .rw button.w[aria-pressed=true]{background:var(--danger);border-color:var(--danger);color:#fff;}
+  .ctable.res th.c,.ctable.res td.c{text-align:center;}
+  .ctable.res th small{display:block;font-weight:400;letter-spacing:0;text-transform:none;font-family:var(--mono);}
+  .ctable.res td.mk{cursor:pointer;font-weight:700;}
+  .ctable.res td.yes{color:#22643f;} .ctable.res td.no{color:var(--danger);}
+  .ctable.res td.tot{font-family:var(--mono);font-weight:600;white-space:nowrap;}
+  .ctable.res td.lo{background:var(--danger-soft);} .ctable.res td.mid{background:var(--accent-soft);} .ctable.res td.hi{background:#e3f2ea;}
+  .ctable.res tfoot td{font-weight:600;border-top:2px solid var(--line);}
+  #printArea{display:none;}
+  @media print{
+    body.printing-reports .app, body.printing-reports .toast-wrap, body.printing-reports .viewer{display:none !important;}
+    body.printing-reports #printArea{display:block;}
+    .rep{page-break-after:always;font-family:Helvetica, Arial, sans-serif;color:#000;padding:10mm 4mm;}
+    .rep h1{font-size:22pt;margin:0 0 4pt;} .rep .meta{font-size:11pt;margin:0 0 10pt;color:#333;}
+    .rep .score{font-size:16pt;font-weight:700;margin:0 0 12pt;}
+    .rep table{border-collapse:collapse;min-width:60%;} .rep td{border-bottom:1px solid #999;padding:4pt 10pt 4pt 0;font-size:12pt;}
+    .rep td.no{font-weight:700;}
+  }
   /* scans */
   .views{display:inline-flex;}
   .views button{min-width:84px;}
@@ -225,11 +242,12 @@
 <body>
 <div class="app">
   <header class="toolbar">
-    <div class="brand"><span class="mark"></span>Assessment Tracker <small>named copies, a QR code on every page, scans sorted back</small></div>
+    <div class="brand"><span class="mark"></span>Assessment Tracker <small>print, scan, mark, track</small></div>
     <div class="seg views" id="views" role="tablist" aria-label="Steps">
       <button data-v="print" class="active" role="tab">Print</button>
       <button data-v="scans" role="tab">Scans</button>
       <button data-v="mark" role="tab">Mark</button>
+      <button data-v="results" role="tab">Results</button>
     </div>
     <div class="spacer"></div>
     <label class="field-label" for="asmSel" style="margin:0">Assessment</label>
@@ -391,6 +409,22 @@
         <label class="check"><input type="checkbox" id="hideNames"><span>Hide names while marking</span></label>
       </section>
      </div>
+     <div id="resPanel" hidden>
+      <section class="section">
+        <h2 class="section-title">This assessment</h2>
+        <div class="row" style="margin-top:0"><button class="btn wide" id="printReports"><span class="ic">🖨</span>Print a report for each student</button></div>
+        <div class="row"><button class="btn wide" id="csvOne"><span class="ic">⬇</span>Results as a spreadsheet (CSV)</button></div>
+        <p class="hint">A report is one page: the student's score and each question right or wrong.</p>
+      </section>
+      <section class="section">
+        <h2 class="section-title">The year</h2>
+        <label class="field-label" for="yearClass">Show</label>
+        <select id="yearClass"></select>
+        <div class="row"><button class="btn wide" id="csvYear"><span class="ic">⬇</span>Every result this year (CSV)</button></div>
+        <p class="hint">Built from every assessment saved in this browser. Students are matched by name, so keep names the same across tests.</p>
+        <label class="check"><input type="checkbox" id="hideNames2"><span>Hide names</span></label>
+      </section>
+     </div>
     </aside>
 
     <section class="stage">
@@ -422,16 +456,24 @@
         <div class="spacer"></div>
         <button class="btn small" id="qAddCancel" hidden>Cancel</button>
       </div>
+      <div class="stage-bar" id="resBar" hidden>
+        <div class="seg" id="resMode" role="tablist" aria-label="Results" style="flex:none">
+          <button data-v="one" class="active">This assessment</button>
+          <button data-v="year">The year</button>
+        </div>
+      </div>
       <div class="scroller" id="scroller">
         <div class="empty" id="empty"><div>Choose the test PDF. Then drag a box over the <b>Name:</b> line on the page, and every copy gets its student's name there.</div></div>
         <div id="sheetWrap"></div>
         <div class="scan-view" id="scanView" hidden></div>
         <div class="mk-view" id="markView" hidden></div>
+        <div class="scan-view" id="resView" hidden></div>
       </div>
     </section>
   </div>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-label="Scanned page"><img alt=""><div class="cap"><span id="viewerCap"></span><button class="btn small" id="viewerTurn">Turn ↻</button><button class="btn small" id="viewerClose">Close</button></div></div>
+<div id="printArea"></div>
 <div class="toast-wrap" id="toasts"></div>
 
 <script>
@@ -442,7 +484,8 @@
    on top of the page; the test itself is not changed.
 
    Built in stages: named copies (1), QR codes (2), reading scans back in (3, the Scans view), versions (4) and
-   marking (5, the Mark view) are here; reports come next, so the saved record is shaped for them already:
+   marking (5, the Mark view) are here, with results for one assessment and for the year (6, the Results view).
+   The saved record:
      assessment = { id (6-letter code), title, date, mode:'named'|'codes', created, modified,
        roster:{ source:'list'|'typed', name, names:[…] } (named mode), order, spares, nCopies (codes mode),
        fontSize, duplex, qrSize:'s'|'m'|'l',
@@ -1187,9 +1230,11 @@
     renderDl(); renderSheet();
     const scans = view === 'scans', marking = view === 'mark', boxing = marking && markMode === 'box';
     $('views').querySelectorAll('button').forEach(b => { b.classList.toggle('active', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
-    $('printPanel').hidden = view !== 'print'; $('scanPanel').hidden = !scans; $('markPanel').hidden = !marking;
-    $('printBar').hidden = view !== 'print'; $('markBar').hidden = !marking;
-    $('sheetWrap').hidden = !(view === 'print' || boxing); $('scanView').hidden = !scans; $('markView').hidden = !marking || boxing;
+    const results = view === 'results';
+    $('printPanel').hidden = view !== 'print'; $('scanPanel').hidden = !scans; $('markPanel').hidden = !marking; $('resPanel').hidden = !results;
+    $('printBar').hidden = view !== 'print'; $('markBar').hidden = !marking; $('resBar').hidden = !results;
+    $('sheetWrap').hidden = !(view === 'print' || boxing); $('scanView').hidden = !scans; $('markView').hidden = !marking || boxing; $('resView').hidden = !results;
+    if (results){ $('empty').hidden = true; fillYearClass(); $('hideNames2').checked = hideNames; renderResults(); }
     if (scans){ $('empty').hidden = true; renderScanPanel(); renderScanView(); }
     if (marking){
       $('empty').hidden = !boxing || has;
@@ -1828,6 +1873,7 @@
   $('mNext').onclick = () => goPage(page + 1);
   $('qAddCancel').onclick = () => { qAddTo = null; render(); };
   $('hideNames').addEventListener('change', e => { hideNames = e.target.checked; render(); });
+  $('hideNames2').addEventListener('change', e => { hideNames = e.target.checked; render(); });
 
   // ---------- cutting a question out of a scanned page
   const pageCanvases = new Map();   // the last few scanned pages, drawn upright
@@ -1957,6 +2003,167 @@
   $('mkQ').onchange = e => mkGo(e.target.value);
   $('mkPrev').onclick = () => { const i = A.items.findIndex(x => x.id === mItem); if (i > 0) mkGo(A.items[i - 1].id); };
   $('mkNext').onclick = () => { const i = A.items.findIndex(x => x.id === mItem); if (i < A.items.length - 1) mkGo(A.items[i + 1].id); };
+
+  /* ---------- Results: this assessment, and the year across every saved assessment ----------
+     A student is matched across assessments by name (letter case and extra spaces ignored), as the class
+     lists hold names only. A score is questions right out of the questions marked; one still being marked
+     says so. */
+  let resMode = 'one';
+  const normName = n => n.replace(/\s+/g, ' ').trim().toLowerCase();
+  function resultsOf(a){
+    const items = a.items || [], marks = a.marks || {}, rows = new Map();
+    const copies = new Map();
+    for (const c of a.copies || []) copies.set(c.code, c);
+    for (const [code, c] of Object.entries(a.printed || {})) if (!copies.has(code)) copies.set(code, Object.assign({ code }, c));
+    for (const c of copies.values()){
+      const got = items.map(it => { const m = marks[it.id]; return m && (m[c.code] === 1 || m[c.code] === 0) ? m[c.code] : null; });
+      if (!got.some(x => x != null)) continue;
+      const name = (c.name || (a.assign || {})[c.code] || '').trim();
+      rows.set(c.code, { code:c.code, n:c.n, version:c.version, name, got,
+        right:got.filter(x => x === 1).length, marked:got.filter(x => x != null).length, total:items.length });
+    }
+    return { items, rows:[...rows.values()].sort((x, y) => x.n - y.n) };
+  }
+  const pct = (r, n) => n ? Math.round(r / n * 100) : null;
+  const band = p => p == null ? '' : p < 50 ? 'lo' : p < 80 ? 'mid' : 'hi';
+  const scoreText = r => r.right + ' / ' + r.total + (r.marked < r.total ? ' (' + (r.total - r.marked) + ' to mark)' : '');
+
+  function renderResults(){
+    const box = $('resView'); box.innerHTML = '';
+    $('resMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === resMode));
+    const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    if (resMode === 'one'){
+      const R = resultsOf(A), card = el('div', 'card');
+      card.appendChild(el('h3', '', (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));
+      if (!R.items.length || !R.rows.length){ card.appendChild(el('p', 'sub', 'Nothing marked yet. Box the questions and mark them on the Mark tab.')); box.appendChild(card); return; }
+      card.appendChild(el('p', 'sub', 'Shading: red under 50%, amber under 80%, green 80% and up. Click a mark to change it.'));
+      const multi = A.versions.length > 1, wrap = el('div'); wrap.style.overflowX = 'auto';
+      const t = el('table', 'ctable res'), hr = t.createTHead().insertRow();
+      hr.appendChild(el('th', '', '#')); hr.appendChild(el('th', '', 'Student')); if (multi) hr.appendChild(el('th', '', 'Ver.'));
+      for (const it of R.items) hr.appendChild(el('th', 'c', itemLabel(it)));
+      hr.appendChild(el('th', 'c', 'Right')); hr.appendChild(el('th', 'c', '%'));
+      const tb = t.createTBody();
+      for (const r of R.rows){
+        const tr = tb.insertRow();
+        tr.appendChild(el('td', 'num', r.n)); tr.appendChild(el('td', '', hideNames ? 'Copy ' + r.n : r.name || 'Copy ' + r.n));
+        if (multi) tr.appendChild(el('td', 'code', r.version));
+        r.got.forEach((g, k) => {
+          const td = el('td', 'c mk ' + (g === 1 ? 'yes' : g === 0 ? 'no' : ''), g === 1 ? '✓' : g === 0 ? '✗' : '·');
+          td.dataset.item = R.items[k].id; td.title = itemLabel(R.items[k]) + ': ' + (g === 1 ? 'right' : g === 0 ? 'wrong' : 'not marked');
+          tr.appendChild(td);
+        });
+        tr.appendChild(el('td', 'c tot', scoreText(r)));
+        const p = r.marked === r.total ? pct(r.right, r.total) : null;
+        tr.appendChild(el('td', 'c tot ' + band(p), p == null ? '–' : p + '%'));
+      }
+      // How each question went, across the class and by version.
+      const tf = t.createTFoot(), rows = [['Class', null]].concat(multi ? A.versions.map(v => ['Version ' + v.id, v.id]) : []);
+      for (const [label, vid] of rows){
+        const tr = tf.insertRow(); tr.appendChild(el('td')); tr.appendChild(el('td', '', label + ' · % right')); if (multi) tr.appendChild(el('td'));
+        R.items.forEach((it, k) => {
+          const vs = R.rows.filter(r => !vid || r.version === vid).map(r => r.got[k]).filter(x => x != null);
+          const p = vs.length ? pct(vs.filter(x => x === 1).length, vs.length) : null;
+          tr.appendChild(el('td', 'c ' + band(p), p == null ? '–' : p + '%'));
+        });
+        const full = R.rows.filter(r => (!vid || r.version === vid) && r.marked === r.total);
+        const avg = full.length ? Math.round(full.reduce((s, r) => s + r.right / r.total * 100, 0) / full.length) : null;
+        tr.appendChild(el('td')); tr.appendChild(el('td', 'c tot ' + band(avg), avg == null ? '–' : avg + '%'));
+      }
+      wrap.appendChild(t); card.appendChild(wrap); box.appendChild(card);
+      return;
+    }
+    // The year: every saved assessment, oldest first.
+    const list = all.filter(a => (a.items || []).length && Object.keys(a.marks || {}).length)
+      .sort((x, y) => (x.date || '').localeCompare(y.date || '') || x.created - y.created);
+    const card = el('div', 'card');
+    card.appendChild(el('h3', '', 'The year'));
+    if (!list.length){ card.appendChild(el('p', 'sub', 'No marked assessments yet.')); box.appendChild(card); return; }
+    card.appendChild(el('p', 'sub', 'Every marked assessment saved in this browser, with each student’s % right. Students are matched by name.'));
+    const cls = rosters.find(c => c.name === $('yearClass').value);
+    const people = new Map();   // normalised name → { name, scores: Map(assessment id → row) }
+    if (cls) for (const n of cls.students) people.set(normName(n), { name:n, scores:new Map() });
+    const res = list.map(a => [a, resultsOf(a)]);
+    for (const [a, R] of res) for (const r of R.rows){
+      if (!r.name) continue;
+      const k = normName(r.name);
+      if (!people.has(k)){ if (cls) continue; people.set(k, { name:r.name, scores:new Map() }); }
+      people.get(k).scores.set(a.id, r);
+    }
+    const shown = res.filter(([a]) => [...people.values()].some(p => p.scores.has(a.id)) || !cls);
+    const wrap = el('div'); wrap.style.overflowX = 'auto';
+    const t = el('table', 'ctable res'), hr = t.createTHead().insertRow();
+    hr.appendChild(el('th', '', 'Student'));
+    for (const [a] of shown){ const th = el('th', 'c', a.title.trim() || 'Untitled'); th.appendChild(el('small', '', a.date || '')); hr.appendChild(th); }
+    hr.appendChild(el('th', 'c', 'Average'));
+    const tb = t.createTBody();
+    for (const p of [...people.values()].sort((x, y) => cmp(x.name, y.name))){
+      const tr = tb.insertRow(); tr.appendChild(el('td', '', hideNames ? '—' : p.name));
+      const ps = [];
+      for (const [a] of shown){
+        const r = p.scores.get(a.id), v = r && r.marked === r.total ? pct(r.right, r.total) : null;
+        if (v != null) ps.push(v);
+        const td = el('td', 'c ' + band(v), !r ? '·' : v == null ? '…' : v + '%');
+        td.title = r ? (a.title || 'Untitled') + ': ' + scoreText(r) : 'No marked test';
+        tr.appendChild(td);
+      }
+      const av = ps.length ? Math.round(ps.reduce((x, y) => x + y, 0) / ps.length) : null;
+      tr.appendChild(el('td', 'c tot ' + band(av), av == null ? '–' : av + '%'));
+    }
+    wrap.appendChild(t); card.appendChild(wrap); box.appendChild(card);
+  }
+  $('resMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ resMode = b.dataset.v; render(); } });
+  $('yearClass').addEventListener('change', () => render());
+  $('resView').addEventListener('click', e => {
+    const td = e.target.closest('td.mk'); if (!td) return;
+    mItem = td.dataset.item; mKey = ''; view = 'mark'; markMode = 'mark'; render();
+  });
+  function fillYearClass(){
+    const sel = $('yearClass'), keep = sel.value;
+    sel.innerHTML = '<option value="">Every student</option>';
+    for (const c of rosters){ const o = document.createElement('option'); o.value = c.name; o.textContent = c.name; sel.appendChild(o); }
+    sel.value = rosters.some(c => c.name === keep) ? keep : '';
+  }
+
+  // ---------- CSV and printed reports
+  const csvCell = v => { const t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  function saveText(text, name, type){
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  $('csvOne').onclick = () => {
+    const R = resultsOf(A); if (!R.rows.length) return toast('Nothing marked yet.', 'err');
+    const lines = [['Copy', 'Student', 'Version'].concat(R.items.map(itemLabel), ['Right', 'Out of', 'Marked', '%'])];
+    for (const r of R.rows) lines.push([r.n, r.name, r.version].concat(r.got.map(g => g == null ? '' : g), [r.right, r.total, r.marked, r.marked === r.total ? pct(r.right, r.total) : '']));
+    saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + ' - results') + '.csv', 'text/csv');
+  };
+  $('csvYear').onclick = () => {
+    const list = all.filter(a => (a.items || []).length).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+    const lines = [['Assessment', 'Date', 'Student', 'Copy', 'Version', 'Right', 'Out of', 'Marked', '%']];
+    for (const a of list) for (const r of resultsOf(a).rows)
+      lines.push([a.title || 'Untitled', a.date || '', r.name, r.n, r.version, r.right, r.total, r.marked, r.marked === r.total ? pct(r.right, r.total) : '']);
+    if (lines.length < 2) return toast('Nothing marked yet.', 'err');
+    saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'Assessment results - year.csv', 'text/csv');
+  };
+  // One page per student: the score and each question right or wrong.
+  $('printReports').onclick = () => {
+    const R = resultsOf(A); if (!R.rows.length) return toast('Nothing marked yet.', 'err');
+    const area = $('printArea'); area.innerHTML = '';
+    const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    for (const r of R.rows){
+      const pg = el('section', 'rep');
+      pg.appendChild(el('h1', '', r.name || 'Copy ' + r.n));
+      pg.appendChild(el('p', 'meta', (A.title.trim() || 'Assessment') + (A.date ? ' · ' + A.date : '') + (A.versions.length > 1 ? ' · version ' + r.version : '')));
+      const p = r.marked === r.total ? pct(r.right, r.total) : null;
+      pg.appendChild(el('p', 'score', r.right + ' / ' + r.total + (p != null ? '  ·  ' + p + '%' : '  ·  not finished marking')));
+      const t = el('table'), tb = t.createTBody();
+      r.got.forEach((g, k) => { const tr = tb.insertRow(); tr.appendChild(el('td', '', itemLabel(R.items[k]))); tr.appendChild(el('td', g === 1 ? 'yes' : g === 0 ? 'no' : '', g === 1 ? '✓ right' : g === 0 ? '✗ wrong' : 'not marked')); });
+      pg.appendChild(t); area.appendChild(pg);
+    }
+    document.body.classList.add('printing-reports');
+    setTimeout(() => window.print(), 50);
+  };
+  window.addEventListener('afterprint', () => document.body.classList.remove('printing-reports'));
 
   // ---------- the views
   $('views').addEventListener('click', e => {
