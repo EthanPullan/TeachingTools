@@ -348,13 +348,13 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   // ---- Unnamed copies with versions: alternate, or all of one version together.
   await page.click('#mode button[data-v=codes]');
   await page.fill('#nCopies', '5');
-  check('print order offered for unnamed copies', await page.isVisible('#verOrder'));
+  check('print order offered for unnamed copies, without the by-hand list', await page.isVisible('#verOrder') && !(await page.isVisible('#verDetails')));
   const verSeq = () => page.evaluate(() => [...document.querySelectorAll('#verList select[data-code]')].map(s => s.value).join(''));
   check('unnamed copies alternate by default', (await verSeq()) === 'ABABA', await verSeq());
   await page.selectOption('#verOrder', 'grouped');
   check('unnamed copies grouped by version', (await verSeq()) === 'AAABB' && (await page.textContent('#verNote')).includes('A then B'), await verSeq());
   await page.click('#mode button[data-v=named]');
-  check('print order hidden for named copies', !(await page.isVisible('#verOrder')));
+  check('print order hidden for named copies, by-hand list back', !(await page.isVisible('#verOrder')) && await page.isVisible('#verDetails'));
 
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);

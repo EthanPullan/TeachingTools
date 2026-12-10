@@ -809,11 +809,12 @@
       return { n:i + 1, name, code:code || fresh(), version:'A' };
     });
     // Versions alternate down the list (A, B, A, B…) unless set by hand. Unnamed copies can instead come in runs,
-    // all of A then all of B (as evenly as the count allows). A copy already printed keeps its version.
+    // all of A then all of B (as evenly as the count allows); changes by hand apply to named copies only.
+    // A copy already printed keeps its version.
     const ids = A.versions.map(v => v.id), printed = A.printed || {}, N = A.copies.length;
     const grouped = A.mode === 'codes' && A.verOrder === 'grouped';
     A.copies.forEach((c, i) => {
-      const want = A.verOverride[c.code] || (printed[c.code] && printed[c.code].version);
+      const want = (A.mode === 'named' && A.verOverride[c.code]) || (printed[c.code] && printed[c.code].version);
       c.version = ids.includes(want) ? want : ids[grouped ? Math.floor(i * ids.length / N) : i % ids.length];
     });
     previewN = Math.min(previewN, A.copies.length) || 1;
@@ -1230,7 +1231,7 @@
     if (multi){
       const counts = A.versions.map(x => x.id + ': ' + A.copies.filter(c => c.version === x.id).length);
       const runs = !named && A.verOrder === 'grouped';
-      $('verOrderWrap').hidden = named;
+      $('verOrderWrap').hidden = named; $('verDetails').hidden = !named;
       $('verNote').textContent = (runs ? 'All copies of each version print together, ' + A.versions.map(x => x.id).join(' then ') + '.'
         : 'Versions alternate down the list (' + A.versions.map(x => x.id).join(', ') + ', …).') + ' Copies: ' + counts.join(' · ') + '.' +
         (A.printedAt ? ' Copies already printed keep the version they were printed with.' : '');
