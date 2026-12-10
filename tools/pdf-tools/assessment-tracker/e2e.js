@@ -224,6 +224,38 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.waitForSelector('.mk-row');
   check('marks kept after a reload', (await page.textContent('#mMsg')).startsWith('4 of 5 marked · 2 right'), await page.textContent('#mMsg'));
 
+  // ---- Answer key: print it, "fill it in", scan it, and it shows above the answers while marking.
+  await page.click('#views button[data-v=print]');
+  const [kd] = await Promise.all([page.waitForEvent('download'), page.click('#keyBtn')]);
+  check('answer key file', kd.suggestedFilename() === 'Unit 3 Test - answer key.pdf', kd.suggestedFilename());
+  const keyScan = await page.evaluate(async b64 => {
+    const src = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
+    const d = await PDFLib.PDFDocument.create();
+    for (let n = 1; n <= src.numPages; n++){
+      const pg = await src.getPage(n), vp = pg.getViewport({ scale: 150 / 72, rotation: 180 }), c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: x, viewport: vp }).promise;
+      const im = await d.embedJpg(await new Promise(r => c.toBlob(b => b.arrayBuffer().then(r), 'image/jpeg', 0.7)));
+      const p = d.addPage([c.width * 72 / 150, c.height * 72 / 150]); p.drawImage(im, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() });
+    }
+    const bytes = await d.save(); let t = ''; bytes.forEach(ch => t += String.fromCharCode(ch)); return btoa(t);
+  }, fs.readFileSync(await kd.path()).toString('base64'));
+  const keyPdf = path.join(tmp, 'key-scan.pdf'); fs.writeFileSync(keyPdf, Buffer.from(keyScan, 'base64'));
+  const keyText = await page.evaluate(async b64 => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
+    return (await (await doc.getPage(1)).getTextContent()).items.map(i => i.str).join(' ');
+  }, fs.readFileSync(await kd.path()).toString('base64'));
+  check('key copy says ANSWER KEY', keyText.includes('ANSWER KEY') && keyText.includes('Key · p1/3'), keyText);
+  await page.click('#views button[data-v=scans]');
+  await page.setInputFiles('#scanFile', keyPdf);
+  await page.waitForFunction(() => /Read the code on 3 of 4/.test(document.querySelector('#scanStatus').textContent), null, { timeout: 60000 });
+  check('scans show the answer key apart', (await page.textContent('#scanView')).includes('Answer key') && (await page.$$('.ctable tbody tr')).length === 6);
+  await page.click('#views button[data-v=mark]');
+  await page.waitForSelector('.mk-key img');
+  await page.waitForFunction(() => { const i = document.querySelector('.mk-key img'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 30000 });
+  check('marking shows the key above the answers', (await page.$$('.mk-row')).length === 5 && (await page.textContent('.mk-key')).includes('Answer key'));
+  await shot('key');
+
   // ---- Results
   await page.click('#views button[data-v=results]');
   const res = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));

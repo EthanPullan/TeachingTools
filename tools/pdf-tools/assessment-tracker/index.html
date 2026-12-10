@@ -146,6 +146,10 @@
   .qlist .vs span{font-family:var(--mono);font-size:10.5px;padding:1px 4px;border-radius:4px;background:var(--panel-2);color:var(--muted);border:1px solid var(--line);}
   .qlist .vs span.on{background:#e3f2ea;color:#22643f;border-color:#bfe0cd;}
   .mk-view{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:8px;}
+  .mk-key{position:sticky;top:-16px;z-index:5;display:flex;gap:10px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid var(--accent);border-radius:10px;padding:8px 12px;box-shadow:var(--shadow);}
+  .mk-key figure{margin:0;flex:1;min-width:200px;}
+  .mk-key figcaption{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-deep);margin-bottom:4px;}
+  .mk-key img{max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:4px;background:#fff;display:block;cursor:zoom-in;}
   .mk-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;outline:none;}
   .mk-row:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
   .mk-row.right{border-left:5px solid var(--ok);} .mk-row.wrong{border-left:5px solid var(--danger);}
@@ -366,6 +370,8 @@
         <div class="row" style="margin-top:14px"><button class="btn primary wide" id="dlBtn" disabled><span class="ic">⬇</span>Download the class set</button></div>
         <p class="hint" id="dlNote"></p>
         <p class="hint" id="photoNote">Every copy is different, so print this file from the computer rather than photocopying one.</p>
+        <div class="row" style="margin-top:14px"><button class="btn wide" id="keyBtn" disabled><span class="ic">🔑</span>Download an answer key copy</button></div>
+        <p class="hint" id="keyNote">One copy of each version marked <b>ANSWER KEY</b>, with its own codes. Write the answers on it and scan it in with the class (or on its own): it shows above the students' answers while you mark.</p>
       </section>
 
       <button class="btn small danger" id="delBtn" hidden>Delete this assessment</button>
@@ -498,7 +504,8 @@
        verOverride:{ [code]: version id } (versions set by hand; otherwise they alternate down the list, and a copy
        already printed keeps its version), activeVer (the version shown),
        items:[{ id, label }] (the questions; each version boxes them in v.boxes:[{ item, page, r }]),
-       marks:{ [item]: { [code]: 1 right | 0 wrong } }; v.printedQr:[{ x, y, side }] is where each page's code was
+       marks:{ [item]: { [code]: 1 right | 0 wrong } }, keys:{ [version id]: code } (the answer key copies, copy
+       number 0, filled in by the teacher and scanned like the rest); v.printedQr:[{ x, y, side }] is where each page's code was
        printed, for lining scans up }
    Copy codes stay with their name when the class is changed, so a printed copy keeps its code.
    Records live in IndexedDB (database teachingtools-assessment-tracker: 'assessments' by id, 'files' holds
@@ -624,7 +631,7 @@
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
       versions:[{ id:'A', file:null, sizes:[], nameBox:null, qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
-      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{} };
+      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
   function upgrade(a){
@@ -637,6 +644,7 @@
     if (!a.verOverride || typeof a.verOverride !== 'object') a.verOverride = {};
     if (!(a.activeVer >= 0 && a.activeVer < a.versions.length)) a.activeVer = 0;
     if (!Array.isArray(a.items)) a.items = [];
+    if (!a.keys || typeof a.keys !== 'object') a.keys = {};
     if (!a.marks || typeof a.marks !== 'object') a.marks = {};
     for (const v of a.versions) if (!Array.isArray(v.boxes)) v.boxes = [];
     return a;
@@ -679,6 +687,7 @@
   }
   // The two lines under a code.
   function qrLabel(copy, pageNo, total){
+    if (copy.key) return ['ANSWER KEY', 'Key' + (A.versions.length > 1 ? ' · ' + copy.version : '') + ' · p' + pageNo + '/' + total + ' · ' + copy.code];
     return [copy.name || (A.mode === 'named' ? 'Spare' : ''), '#' + copy.n + (A.versions.length > 1 ? ' · ' + copy.version : '') + ' · p' + pageNo + '/' + total + ' · ' + copy.code];
   }
   // Helvetica can't write every letter; drop accents it lacks, and anything else becomes "?".
@@ -1257,6 +1266,8 @@
       : named && !A.copies.some(c => c.name) ? 'Choose a class, or type the names.'
       : named && noBox ? 'Drag a box over the Name: line' + (multi ? ' on version ' + noBox.id : ' on the page') + ' first.' : '';
     $('dlBtn').disabled = !!problem || building;
+    $('keyBtn').disabled = !A.versions.some(x => x.file) || building;
+    $('keyBtn').lastChild.textContent = A.versions.filter(x => x.file).length > 1 ? 'Download answer key copies' : 'Download an answer key copy';
     const per = c => { const n = verById(c.version).sizes.length; return n + (A.duplex && n % 2 ? 1 : 0); };
     const total = problem ? 0 : A.copies.reduce((a, c) => a + per(c), 0), same = new Set(A.copies.map(per)).size === 1;
     $('dlNote').textContent = problem || (plural(A.copies.length, 'copy', 'copies') + (same ? ' × ' + plural(per(A.copies[0]), 'page') : '') + ' = ' + plural(total, 'page') +
@@ -1276,14 +1287,23 @@
     const png = await new Promise(r => c.toBlob(b => r(b.arrayBuffer()), 'image/png'));
     return { img:await out.embedPng(await png), w:c.width / k, h:c.height / k, base:(c.height - px * 1.05) / k, left:2 / k };
   }
-  async function buildSet(){
+  // The answer key: one copy of each version, copy number 0, with a code of its own (kept in A.keys).
+  function keyCopies(){
+    const used = new Set(A.copies.map(c => c.code).concat(Object.keys(A.printed || {})));
+    return A.versions.filter(v => v.file).map(v => {
+      if (!A.keys[v.id]){ let c; do { c = randCode(5); } while (used.has(c)); A.keys[v.id] = c; }
+      return { n:0, name:'ANSWER KEY', code:A.keys[v.id], version:v.id, key:true };
+    });
+  }
+  async function buildSet(list){
+    list = list || A.copies;
     const { PDFDocument, StandardFonts, degrees, rgb } = PDFLib;
     const out = await PDFDocument.create();
     const font = await out.embedFont(StandardFonts.Helvetica);
     await loadHelv();
     const embs = new Map();   // each page of each version is embedded once and drawn on every copy of it
     for (const v of A.versions){
-      if (!A.copies.some(c => c.version === v.id)) continue;
+      if (!list.some(c => c.version === v.id)) continue;
       const src = await PDFDocument.load(await fileGet(v.file.key)), emb = [];
       for (const p of src.getPages()){
         const cb = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360, swap = rot === 90 || rot === 270;
@@ -1316,8 +1336,8 @@
         sheet.drawText(line, { x:X + (b.w - w) / 2, y:top - b.side - 5.5 - li * 6.5, size:5.5, font, color:rgb(0, 0, 0) });
       });
     }
-    for (const copy of A.copies){
-      const v = verById(copy.version), emb = embs.get(v.id), nb = A.mode === 'named' ? v.nameBox : null;
+    for (const copy of list){
+      const v = verById(copy.version), emb = embs.get(v.id), nb = A.mode === 'named' || copy.key ? v.nameBox : null;
       for (let i = 0; i < emb.length; i++){
         const pg = emb[i], sheet = out.addPage([pg.w, pg.h]);
         // pdf-lib rotates counter-clockwise about the lower-left corner; /Rotate is clockwise.
@@ -1337,9 +1357,23 @@
       if (A.duplex && emb.length % 2){ const last = emb[emb.length - 1]; out.addPage([last.w, last.h]); }
     }
     const title = A.title.trim() || 'Assessment';
-    out.setTitle(title + ' · class set'); out.setProducer('Teaching Tools · Assessment Tracker'); out.setCreator('Teaching Tools · Assessment Tracker');
-    return { bytes:await out.save(), name:safeName(title + ' - class set') + '.pdf' };
+    const what = list === A.copies ? 'class set' : 'answer key';
+    out.setTitle(title + ' · ' + what); out.setProducer('Teaching Tools · Assessment Tracker'); out.setCreator('Teaching Tools · Assessment Tracker');
+    return { bytes:await out.save(), name:safeName(title + ' - ' + what) + '.pdf' };
   }
+  const rememberQr = ids => { for (const v of A.versions) if (ids.includes(v.id)) v.printedQr = v.sizes.map((_, i) => { const b = qrBlock(v, i); return { x:b.x, y:b.y, side:b.side }; }); };
+  $('keyBtn').onclick = async () => {
+    if (building) return;
+    building = true; render();
+    try {
+      const list = keyCopies(), r = await buildSet(list);
+      saveBytes(r.bytes, r.name);
+      // Keep where the codes went, unless a class set already set it (the spots are the same unless moved since).
+      rememberQr(list.map(c => c.version).filter(id => !verById(id).printedQr));
+      save();
+    } catch(e){ console.error(e); toast('The answer key could not be made: ' + (e && e.message || e), 'err'); }
+    finally { building = false; render(); }
+  };
   $('dlBtn').onclick = async () => {
     if (building) return;
     building = true; renderDl();
@@ -1350,7 +1384,7 @@
       // Every code ever printed is kept, so a scan of an old printout still finds its copy after the class changes.
       A.printedAt = Date.now();
       for (const c of A.copies) A.printed[c.code] = { n:c.n, name:c.name, version:c.version, at:A.printedAt };
-      for (const v of A.versions) if (A.copies.some(c => c.version === v.id)) v.printedQr = v.sizes.map((_, i) => { const b = qrBlock(v, i); return { x:b.x, y:b.y, side:b.side }; });
+      rememberQr(A.versions.filter(v => A.copies.some(c => c.version === v.id)).map(v => v.id));
       save();
     } catch(e){
       console.error(e);
@@ -1370,7 +1404,7 @@
     const f = String(t || '').split('|');
     if (f[0] !== 'AT' || f.length < 6 || !/^[2-9A-Z]{6}$/.test(f[1]) || !/^[2-9A-Z]{5}$/.test(f[5])) return null;
     const n = +f[3], page = +f[4];
-    if (!(n >= 1) || !(page >= 1)) return null;
+    if (!(n >= 0) || !(page >= 1)) return null;   // copy 0 is an answer key
     return { asm:f[1], ver:f[2], n, page, code:f[5], name:f.slice(6).join('|') };
   };
   // Looks for one of our codes in an image. A page may carry other QR codes (a link on the test itself):
@@ -1526,10 +1560,11 @@
     const m = new Map();
     for (const c of A.copies) m.set(c.code, { code:c.code, n:c.n, name:c.name, version:c.version, current:true });
     for (const [code, c] of Object.entries(A.printed || {})) if (!m.has(code)) m.set(code, { code, n:c.n, name:c.name, version:c.version, current:false });
+    for (const [vid, code] of Object.entries(A.keys || {})) if (A.versions.some(v => v.id === vid)) m.set(code, { code, n:0, name:'', version:vid, current:false, key:true });
     return m;
   }
   const studentOf = c => (c.name || A.assign[c.code] || '').trim();
-  const copyLabel = c => '#' + c.n + ' ' + (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
+  const copyLabel = c => c.key ? 'Answer key' + (A.versions.length > 1 ? ' ' + c.version : '') : '#' + c.n + ' ' + (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
   function sortScans(){
     const N = Math.max(...A.versions.map(v => v.sizes.length)), known = knownCopies(), copies = new Map(), flags = [];
     for (const c of known.values()) copies.set(c.code, Object.assign({ pages:Array(verById(c.version).sizes.length).fill(null), extras:[] }, c));
@@ -1549,9 +1584,10 @@
       }
       flags.push({ sp, why:sp.status === 'none' ? 'none' : sp.status === 'other' ? 'other' : 'unknown', suggest:prev });
     }
-    const list = [...copies.values()].filter(c => c.current || c.pages.some(Boolean) || c.extras.length).sort((a, b) => a.n - b.n);
-    for (const c of list) c.scanned = c.pages.some(Boolean) || c.extras.length > 0;
-    return { list, flags, blanks, blank:blanks.length, ignored, N };
+    for (const c of copies.values()) c.scanned = c.pages.some(Boolean) || c.extras.length > 0;
+    const list = [...copies.values()].filter(c => !c.key && (c.current || c.scanned)).sort((a, b) => a.n - b.n);
+    const keys = [...copies.values()].filter(c => c.key && c.scanned).sort((a, b) => a.version.localeCompare(b.version));
+    return { list, keys, flags, blanks, blank:blanks.length, ignored, N };
   }
 
   /* ---------- the Scans view ---------- */
@@ -1594,7 +1630,7 @@
       box.appendChild(c); return;
     }
     // summary
-    const sorted = S.list.reduce((a, c) => a + c.pages.filter(Boolean).length + c.extras.length, 0);
+    const sorted = S.list.concat(S.keys).reduce((a, c) => a + c.pages.filter(Boolean).length + c.extras.length, 0);
     const missing = S.list.filter(c => c.scanned).reduce((a, c) => a + c.pages.filter(p => !p).length, 0);
     const top = el('div', 'card'), st = el('div', 'stats');
     const stat = (n, t, bad) => { const s = el('span', bad && n ? 'bad' : ''); s.appendChild(el('b', '', n)); s.appendChild(document.createTextNode(t)); st.appendChild(s); };
@@ -1615,14 +1651,14 @@
       const card = el('div', 'card');
       card.appendChild(el('h3', '', S.flags.length ? 'Pages that need a look' : 'Blank pages'));
       card.appendChild(el('p', 'sub', 'Click a picture to see the page bigger. Choose where each page goes, or leave it out.'));
-      const opts = S.list.map(c => [c.code, copyLabel(c)]);
+      const opts = S.list.map(c => [c.code, copyLabel(c)]).concat(Object.entries(A.keys || {}).map(([vid, code]) => [code, copyLabel({ key:true, version:vid })]));
       for (const f of looks){
         const row = el('div', 'flag'), img = el('img', 'thumb'); img.alt = '';
         scanImg(f.sp, 240).then(u => { img.src = u; }, () => {});
         img.onclick = () => openViewer(f.sp);
         row.appendChild(img);
         const body = el('div', 'body'), scan = A.scans.find(s => s.key === f.sp.key);
-        const who = c => copyLabel(S.list.find(x => x.code === c) || { n:'?', name:'', code:c });
+        const who = c => copyLabel(S.list.concat(S.keys).find(x => x.code === c) || { n:'?', name:'', code:c });
         const why = f.why === 'dup' ? 'Page ' + f.page + ' of ' + who(f.code) + ' was scanned twice.'
           : f.why === 'none' ? 'No code could be read. It may be an extra sheet, or the code is smudged or cut off.'
           : f.why === 'blank' ? 'Looks blank, so it is left out. If something is written on it, put it with its student.'
@@ -1655,6 +1691,18 @@
       box.appendChild(card);
     }
 
+    // the answer key
+    if (S.keys.length){
+      const kc = el('div', 'card'); kc.appendChild(el('h3', '', 'Answer key'));
+      kc.appendChild(el('p', 'sub', 'Shown above the students’ answers on the Mark tab. It is not counted as a student.'));
+      for (const c of S.keys){
+        const r = el('div', 'row'), chips = el('div', 'chips');
+        r.appendChild(el('span', 'code', copyLabel(c)));
+        c.pages.forEach((sp, k) => { const ch = el(sp ? 'button' : 'span', 'chip ' + (sp ? 'ok' : 'miss'), 'p' + (k + 1)); if (sp) ch.onclick = () => openViewer(sp); chips.appendChild(ch); });
+        r.appendChild(chips); kc.appendChild(r);
+      }
+      box.appendChild(kc);
+    }
     // the copies
     const card = el('div', 'card');
     card.appendChild(el('h3', '', 'Students'));
@@ -1940,9 +1988,26 @@
     if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">No scanned tests yet. Add the scans on the <b>Scans</b> tab.</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
     const done = rows.filter(c => markOf(it, c.code) != null).length, right = rows.filter(c => markOf(it, c.code) === 1).length;
     $('mMsg').textContent = done + ' of ' + rows.length + ' marked' + (done ? ' · ' + right + ' right' : '') + '.';
-    const key = A.id + '|' + it.id + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => v.boxes.filter(b => b.item === it.id)));
+    const key = A.id + '|' + it.id + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => v.boxes.filter(b => b.item === it.id)));
     if (key !== mKey){
       mKey = key; box.innerHTML = '';
+      // The answer key's answer to this question, for each version that has one scanned.
+      const keys = sortScans().keys;
+      if (keys.length){
+        const kr = document.createElement('div'); kr.className = 'mk-key';
+        for (const c of keys){
+          const v = verById(c.version), bs = v.boxes.filter(b => b.item === it.id);
+          for (const b of bs){
+            const sp = c.pages[b.page]; if (!sp) continue;
+            const fig = document.createElement('figure'), im = document.createElement('img');
+            fig.appendChild(Object.assign(document.createElement('figcaption'), { textContent:'Answer key' + (A.versions.length > 1 ? ' · version ' + v.id : '') }));
+            im.alt = 'Answer key'; im.onclick = () => openViewer(sp); im.style.width = Math.min(100, b.r.w * 100 * 1.6) + '%';
+            cropImg(sp, v, b).then(u => { im.src = u; }, () => {});
+            fig.appendChild(im); kr.appendChild(fig);
+          }
+        }
+        if (kr.children.length) box.appendChild(kr);
+      }
       rows.forEach((c, k) => {
         const row = document.createElement('div'); row.className = 'mk-row'; row.tabIndex = 0; row.dataset.k = k; row.dataset.code = c.code;
         row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div>' +
@@ -1979,7 +2044,7 @@
     if (v != null && v !== cur){
       // On to the next student still to mark, or simply the next one.
       const rows = [...$('markView').children], i = rows.indexOf(row);
-      const next = rows.slice(i + 1).find(r => markOf(it, r.dataset.code) == null) || rows[i + 1];
+      const next = rows.slice(i + 1).find(r => r.dataset.code && markOf(it, r.dataset.code) == null) || rows[i + 1];
       if (next){ next.focus(); next.scrollIntoView({ block:'nearest' }); }
     }
   }
