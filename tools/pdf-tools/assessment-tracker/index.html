@@ -323,6 +323,13 @@
 
       <section class="section" id="verSec" hidden>
         <h2 class="section-title">Versions</h2>
+        <div id="verOrderWrap" hidden>
+          <label class="field-label" for="verOrder">Print order</label>
+          <select id="verOrder">
+            <option value="alternate">Alternate the versions (A, B, A, B…)</option>
+            <option value="grouped">All of one version, then the next (A, A… B, B…)</option>
+          </select>
+        </div>
         <p class="hint" style="margin-top:0" id="verNote"></p>
         <details id="verDetails" style="margin-top:8px">
           <summary class="hint" style="cursor:pointer;margin:0">Change who gets which version</summary>
@@ -629,7 +636,7 @@
     let id; do { id = randCode(6); } while (used.has(id));
     const t = new Date(), date = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
-      roster:null, order:'first', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
+      roster:null, order:'first', verOrder:'alternate', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
       versions:[{ id:'A', file:null, sizes:[], nameBox:null, qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
       scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{} };
   }
@@ -801,11 +808,13 @@
       else { while (si < spareCodes.length && !code){ const c = spareCodes[si++]; if (!used.has(c)) code = take(c); } }
       return { n:i + 1, name, code:code || fresh(), version:'A' };
     });
-    // Versions alternate down the list (A, B, A, B…) unless set by hand. A copy already printed keeps its version.
-    const ids = A.versions.map(v => v.id), printed = A.printed || {};
+    // Versions alternate down the list (A, B, A, B…) unless set by hand. Unnamed copies can instead come in runs,
+    // all of A then all of B (as evenly as the count allows). A copy already printed keeps its version.
+    const ids = A.versions.map(v => v.id), printed = A.printed || {}, N = A.copies.length;
+    const grouped = A.mode === 'codes' && A.verOrder === 'grouped';
     A.copies.forEach((c, i) => {
       const want = A.verOverride[c.code] || (printed[c.code] && printed[c.code].version);
-      c.version = ids.includes(want) ? want : ids[i % ids.length];
+      c.version = ids.includes(want) ? want : ids[grouped ? Math.floor(i * ids.length / N) : i % ids.length];
     });
     previewN = Math.min(previewN, A.copies.length) || 1;
   }
@@ -1060,7 +1069,7 @@
   const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   function syncPanel(){
     $('title').value = A.title; $('date').value = A.date || '';
-    $('order').value = A.order; $('spares').value = A.spares; $('nCopies').value = A.nCopies;
+    $('order').value = A.order; $('verOrder').value = A.verOrder || 'alternate'; $('spares').value = A.spares; $('nCopies').value = A.nCopies;
     $('fontSize').value = A.fontSize; $('duplex').checked = A.duplex; $('corner').value = ver().qr.corner;
     $('typed').value = A.roster && A.roster.source === 'typed' ? A.roster.names.join('\n') : '';
     fillClassSel();
@@ -1086,6 +1095,7 @@
     A.roster.names = c.students.slice(); syncCopies(); save(); render();
   };
   $('order').addEventListener('change', e => { A.order = e.target.value; syncCopies(); save(); render(); });
+  $('verOrder').addEventListener('change', e => { A.verOrder = e.target.value; syncCopies(); save(); render(); });
   const num = (el, lo, hi, dflt) => { const v = Math.round(+el.value); return isFinite(v) && el.value !== '' ? Math.max(lo, Math.min(hi, v)) : dflt; };
   $('spares').addEventListener('input', e => { A.spares = num(e.target, 0, 50, 0); syncCopies(); save(); render(); });
   $('nCopies').addEventListener('input', e => { A.nCopies = num(e.target, 1, 300, 1); syncCopies(); save(); render(); });
@@ -1219,7 +1229,10 @@
     $('verSec').hidden = !multi;
     if (multi){
       const counts = A.versions.map(x => x.id + ': ' + A.copies.filter(c => c.version === x.id).length);
-      $('verNote').textContent = 'Versions alternate down the list (' + A.versions.map(x => x.id).join(', ') + ', …). Copies: ' + counts.join(' · ') + '.' +
+      const runs = !named && A.verOrder === 'grouped';
+      $('verOrderWrap').hidden = named;
+      $('verNote').textContent = (runs ? 'All copies of each version print together, ' + A.versions.map(x => x.id).join(' then ') + '.'
+        : 'Versions alternate down the list (' + A.versions.map(x => x.id).join(', ') + ', …).') + ' Copies: ' + counts.join(' · ') + '.' +
         (A.printedAt ? ' Copies already printed keep the version they were printed with.' : '');
       renderVerList();
     }
