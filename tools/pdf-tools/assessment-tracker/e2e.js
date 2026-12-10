@@ -80,6 +80,10 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.click('#pgNext');
   const q2 = await page.evaluate(() => { const b = document.querySelector('.qrbox').getBoundingClientRect(), sh = document.querySelector('.sheet').getBoundingClientRect(); return (sh.right - b.right) / sh.width * 612; });
   check('page 2 keeps the corner', Math.abs(q2 - 21.6) < 2, q2);
+  // A second name box, on page 2.
+  await page.mouse.move(box.x + 100 * sx, box.y + 96 * sy); await page.mouse.down();
+  await page.mouse.move(box.x + 330 * sx, box.y + 115 * sy, { steps: 5 }); await page.mouse.up();
+  check('a name box on page 2 as well', (await page.textContent('#boxNote')).includes('pages 1, 2') && await page.isVisible('#boxClear'), await page.textContent('#boxNote'));
   await page.click('#pgPrev');
   await page.click('#qrReset');
   await page.waitForSelector('#qrWarn[hidden]', { state: 'attached', timeout: 5000 }).catch(() => {});
@@ -92,7 +96,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const info = await page.evaluate(async b64 => {
     const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
     const doc = await pdfjsLib.getDocument({ data: bytes }).promise, texts = [];
-    for (const n of [1, 5, 9, 13, 17]) texts.push((await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' '));
+    for (const n of [1, 5, 9, 13, 17, 2]) texts.push((await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' '));
     return { pages: doc.numPages, texts };
   }, fs.readFileSync(out).toString('base64'));
   check('6 copies × (3 pages + blank back)', info.pages === 24, info.pages);
@@ -104,6 +108,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   }, fs.readFileSync(out).toString('base64'))));
   check('QR label on copy 1 page 1', /#1 · p1\/3 · [2-9A-Z]{5}/.test(info.texts[0]), info.texts[0]);
   check('QR label on copy 3 drops the accents it cannot write', info.texts[2].includes('Nguyen Van An'), info.texts[2]);
+  check('the name prints on page 2 too', info.texts[5].includes('Ada Lovelace') && !info.texts[4].includes('Lovelace'), info.texts[5]);
   check('QR label on a spare', info.texts[4].includes('Spare') && info.texts[4].includes('#5 · p1/3'), info.texts[4]);
   const blank = await page.evaluate(async b64 => {
     const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;

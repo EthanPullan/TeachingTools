@@ -505,7 +505,7 @@
      assessment = { id (6-letter code), title, date, mode:'named'|'codes', created, modified,
        roster:{ source:'list'|'typed', name, names:[…] } (named mode), order, spares, nCopies (codes mode),
        fontSize, duplex, qrSize:'s'|'m'|'l',
-       versions:[{ id:'A', file:{ key, name, size }, sizes:[{w,h}] (points, as shown), nameBox:{ page, r:{x,y,w,h} },
+       versions:[{ id:'A', file:{ key, name, size }, sizes:[{w,h}] (points, as shown), nameBoxes:[{ page, r:{x,y,w,h} }] (one per page at most),
                    qr:{ corner:'br'|'bl'|'tr'|'tl', at:{ [page]: {x,y} } (pages moved by hand, as page fractions) } }],
        copies:[{ n (1…), name ('' for a spare or an unnamed copy), code (5 letters, unique in this assessment), version }],
        printedAt, printed:{ [code]: { n, name, version, at } } (every copy ever downloaded),
@@ -640,7 +640,7 @@
     const t = new Date(), date = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', verOrder:'alternate', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
-      versions:[{ id:'A', file:null, sizes:[], nameBox:null, qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
+      versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
       scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
@@ -648,6 +648,7 @@
     if (!a.qrSize) a.qrSize = 'm';
     if (!a.printed || typeof a.printed !== 'object') a.printed = {};
     for (const v of a.versions){ if (!v.qr) v.qr = { corner:'br', at:{} }; if (!v.qr.at) v.qr.at = {}; }
+    for (const v of a.versions) if (!Array.isArray(v.nameBoxes)){ v.nameBoxes = v.nameBox ? [v.nameBox] : []; delete v.nameBox; }
     if (!Array.isArray(a.scans)) a.scans = [];
     if (!Array.isArray(a.scanPages)) a.scanPages = [];
     if (!a.assign || typeof a.assign !== 'object') a.assign = {};
@@ -659,6 +660,9 @@
     for (const v of a.versions) if (!Array.isArray(v.boxes)) v.boxes = [];
     return a;
   }
+
+  // The name box on one page of a version, if it has one.
+  const nameBoxOn = (v, i) => v && v.nameBoxes && v.nameBoxes.find(b => b.page === i) || null;
 
   /* ---------- QR codes ----------
      What a code says:  <assessment id><copy code><page><short name>, e.g. K7Q2MXX7F3K3ADALOVE
@@ -772,7 +776,7 @@
       const x1 = Math.min(r.w, Math.ceil((b.x + b.w + pad) * r.scale)), y1 = Math.min(r.h, Math.ceil((b.y + b.h + pad) * r.scale));
       let dark = 0;
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (r.lum[y * r.w + x] < 170) dark++;
-      const nb = A.mode === 'named' && v.nameBox && v.nameBox.page === i ? v.nameBox.r : null, sz = v.sizes[i];
+      const nb = A.mode === 'named' && nameBoxOn(v, i) ? nameBoxOn(v, i).r : null, sz = v.sizes[i];
       const hitsName = nb && !(nb.x * sz.w > b.x + b.w || (nb.x + nb.w) * sz.w < b.x || nb.y * sz.h > b.y + b.h || (nb.y + nb.h) * sz.h < b.y);
       if (dark > 12 || hitsName) out.set(i, true);
     }
@@ -867,7 +871,7 @@
       await filePut(key, bytes);
       if (v.file) fileDel(v.file.key).catch(() => {});
       v.file = { key, name:f.name, size:f.size }; v.sizes = sz;
-      if (v.nameBox && v.nameBox.page >= sz.length) v.nameBox = null;
+      v.nameBoxes = v.nameBoxes.filter(b => b.page < sz.length);
       if (!A.title.trim()){ A.title = f.name.replace(/\.pdf$/i, ''); $('title').value = A.title;  fillAsmSel(); }
       await showVersion();
       save(); render(); scheduleCover(); $('scroller').scrollTop = 0;
@@ -953,13 +957,13 @@
       boxDrawing(c); qrDragging(c);
       qrKey = '';
     }
-    const c = wrap.firstChild, s = v.sizes[page], nb = v.nameBox, el = c.querySelector('.nbox:not(.draft)');
+    const c = wrap.firstChild, s = v.sizes[page], nb = nameBoxOn(v, page), el = c.querySelector('.nbox:not(.draft)');
     const boxing = drawMode() === 'q';
     c.querySelector('.qrbox').hidden = boxing;
     if (!boxing) renderQr(c, v, s);
     renderQBoxes(c, v);
     c.classList.toggle('drawable', !!drawMode());
-    const on = !boxing && showsName() && nb && nb.page === page;
+    const on = !boxing && showsName() && !!nb;
     el.hidden = !on;
     if (on){
       place(el, nb.r);
@@ -1035,7 +1039,7 @@
       start = null; const r = draft; draft = null;
       if (keep && r && r.w > 0.02 && r.h > 0.008){
         if (drawMode() === 'q') addQBox(r);
-        else { ver().nameBox = { page, r }; save(); render(); scheduleCover(); }
+        else { const v = ver(); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page).concat({ page, r }).sort((a, b) => a.page - b.page); save(); render(); scheduleCover(); }
       }
       else renderSheet();
     };
@@ -1117,7 +1121,7 @@
   $('nCopies').addEventListener('input', e => { A.nCopies = num(e.target, 1, 300, 1); syncCopies(); save(); render(); });
   $('fontSize').addEventListener('input', e => { A.fontSize = num(e.target, 6, 48, 14); save(); render(); });
   $('duplex').addEventListener('change', e => { A.duplex = e.target.checked; save(); render(); });
-  $('boxClear').onclick = () => { ver().nameBox = null; save(); render(); scheduleCover(); };
+  $('boxClear').onclick = () => { const v = ver(); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page); save(); render(); scheduleCover(); };
   $('corner').addEventListener('change', e => { ver().qr.corner = e.target.value; save(); render(); scheduleCover(); });
   $('qrSize').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1134,7 +1138,7 @@
   $('verSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.k !== A.activeVer) showVer(+b.dataset.k); });
   $('verAdd').onclick = () => {
     const last = A.versions[A.versions.length - 1].id, id = String.fromCharCode(last.charCodeAt(0) + 1), from = ver();
-    A.versions.push({ id, file:null, sizes:[], nameBox:from.nameBox ? JSON.parse(JSON.stringify(from.nameBox)) : null,
+    A.versions.push({ id, file:null, sizes:[], nameBoxes:JSON.parse(JSON.stringify(from.nameBoxes || [])),
       qr:{ corner:from.qr.corner, at:{} }, boxes:[] });
     syncCopies(); showVer(A.versions.length - 1);
     toast('Version ' + id + ' added. Choose its PDF.');
@@ -1259,18 +1263,20 @@
       $('dropText').querySelector('.meta').textContent = plural(v.sizes.length, 'page') + ' · click or drop to change it';
     } else $('dropText').textContent = multi ? 'Drop the PDF for version ' + v.id + ' here, or click to choose it.' : 'Drop the test PDF here, or click to choose it.';
 
-    const nb = v && v.nameBox;
+    const nbs = v ? v.nameBoxes : [], here = nameBoxOn(v, page);
     $('boxNote').textContent = !has ? 'Choose the test PDF first.'
-      : nb ? 'The name goes in the box on page ' + (nb.page + 1) + '. Drag a new box to move it.'
-      : 'Drag a box over the Name: line on the page.';
-    $('boxClear').hidden = !nb;
+      : nbs.length ? 'The name goes in the box on ' + (nbs.length > 1 ? 'pages ' + nbs.map(b => b.page + 1).join(', ') : 'page ' + (nbs[0].page + 1)) +
+        '. Drag a box on another page to print it there too; drag again on a page to move its box.'
+      : 'Drag a box over the Name: line on the page. You can add one on each page.';
+    $('boxClear').hidden = !here;
+    $('boxClear').textContent = 'Remove the box on page ' + (page + 1);
 
     $('empty').hidden = has;
     $('pgPrev').disabled = !has || page <= 0;
     $('pgNext').disabled = !has || page >= sizes().length - 1;
     $('pgLabel').textContent = has ? 'Page ' + (page + 1) + ' / ' + sizes().length : '–';
     $('msg').textContent = !has ? '' : covered.has(page) ? '⚠ The QR code covers something on this page. Drag it to a clear spot.'
-      : named ? (nb ? (nb.page === page ? 'Drag again to move the name box.' : 'The name is on page ' + (nb.page + 1) + '.') : 'Drag a box over the Name: line.') : 'Drag the QR code to move it on this page.';
+      : named ? (here ? 'Drag again to move the name box on this page.' : nbs.length ? 'Drag a box to print the name on this page too.' : 'Drag a box over the Name: line.') : 'Drag the QR code to move it on this page.';
 
     const ps = $('previewSel');
     ps.hidden = $('previewLab').hidden = !has;
@@ -1307,7 +1313,7 @@
   }
   function renderDl(){
     const named = A.mode === 'named', multi = A.versions.length > 1;
-    const used = A.versions.filter(x => A.copies.some(c => c.version === x.id)), noFile = used.find(x => !x.file), noBox = used.find(x => !x.nameBox);
+    const used = A.versions.filter(x => A.copies.some(c => c.version === x.id)), noFile = used.find(x => !x.file), noBox = used.find(x => !x.nameBoxes.length);
     const problem = noFile ? (multi ? 'Choose the PDF for version ' + noFile.id + ' first.' : 'Choose the test PDF first.')
       : named && !A.copies.some(c => c.name) ? 'Choose a class, or type the names.'
       : named && noBox ? 'Drag a box over the Name: line' + (multi ? ' on version ' + noBox.id : ' on the page') + ' first.' : '';
@@ -1383,13 +1389,14 @@
       });
     }
     for (const copy of list){
-      const v = verById(copy.version), emb = embs.get(v.id), nb = A.mode === 'named' || copy.key ? v.nameBox : null;
+      const v = verById(copy.version), emb = embs.get(v.id), named = A.mode === 'named' || copy.key;
       for (let i = 0; i < emb.length; i++){
         const pg = emb[i], sheet = out.addPage([pg.w, pg.h]);
         // pdf-lib rotates counter-clockwise about the lower-left corner; /Rotate is clockwise.
         const o = pg.rot === 90 ? [0, pg.h] : pg.rot === 180 ? [pg.w, pg.h] : pg.rot === 270 ? [pg.w, 0] : [0, 0];
         sheet.drawPage(pg.e, { x:o[0], y:o[1], width:pg.cw, height:pg.ch, rotate:degrees(-pg.rot) });
-        if (nb && nb.page === i && copy.name){
+        const nb = named && nameBoxOn(v, i);
+        if (nb && copy.name){
           const bw = nb.r.w * pg.w, bh = nb.r.h * pg.h, left = nb.r.x * pg.w, top = pg.h - nb.r.y * pg.h;
           const f = fitName(copy.name, bw, bh), baseY = top - f.baseline;
           if (encodable(copy.name)) sheet.drawText(copy.name, { x:left + f.x, y:baseY, size:f.size, font, color:rgb(0, 0, 0) });
