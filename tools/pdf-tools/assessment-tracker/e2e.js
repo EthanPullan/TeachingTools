@@ -96,7 +96,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
     return { pages: doc.numPages, texts };
   }, fs.readFileSync(out).toString('base64'));
   check('6 copies × (3 pages + blank back)', info.pages === 24, info.pages);
-  check('short codes', /^AT2\.[2-9A-Z]{6}\.[2-9A-Z]{5}\.1$/.test(await page.evaluate(async b64 => {
+  check('20-character code at level H, version 2, with a short name', /^[2-9A-Z]{11}1ADALOVE$/.test(await page.evaluate(async b64 => {
     const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
     const pg = await doc.getPage(1), vp = pg.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
     const x = c.getContext('2d'); await pg.render({ canvasContext: x, viewport: vp }).promise;
@@ -193,7 +193,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
     return got.join(' ');
   }, fs.readFileSync(sorted).toString('base64'));
   const info1 = await copyInfo();
-  const backN = back.split(' ').map(t => { const m = /^AT2\.\w{6}\.(\w{5})\.(\d+)(!?)$/.exec(t); return m ? info1[m[1]].n + '.' + m[2] + m[3] : t; }).join(' ');
+  const backN = back.split(' ').map(t => { const m = /^\w{6}(\w{5})([1-9A-Z])\w*(!?)$/.exec(t); return m ? info1[m[1]].n + '.' + (parseInt(m[2], 36)) + m[3] : t; }).join(' ');
   check('sorted PDF: in order and upright', backN === '1.1 1.2 1.3 2.1 2.2 3.1 3.2 3.3 - 4.1 4.2 4.3 5.1 5.2 5.3', back + ' → ' + backN);
   check('spare keeps its typed name after a reload', await (async () => { await page.reload(); await page.click('#views button[data-v=scans]'); await page.waitForSelector('.ctable'); return (await page.inputValue('.ctable input[data-code]')) === 'New Student'; })());
   // ---- Marking: box two questions on the clean test, then mark them from the scans.
@@ -343,7 +343,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   }, fs.readFileSync(vout).toString('base64'));
   // copies: 1 Ada (B by hand), 2 Ben (B), 3 Nguyễn (A), 4 Zoe (B); A has 3 pages + a blank back
   const info2 = await copyInfo();
-  const versN = vers.split(' ').map(t => { const m = /^AT2\.\w{6}\.(\w{5})\.(\d+)$/.exec(t); return m ? info2[m[1]].version + info2[m[1]].n + m[2] : t; }).join(' ');
+  const versN = vers.split(' ').map(t => { const m = /^\w{6}(\w{5})([1-9A-Z])\w*$/.exec(t); return m ? info2[m[1]].version + info2[m[1]].n + parseInt(m[2], 36) : t; }).join(' ');
   check('each copy prints its own version', versN === 'B11 B12 B21 B22 A31 A32 A33 - B41 B42', vers + ' → ' + versN);
 
   check('no errors', !errors.length, errors);

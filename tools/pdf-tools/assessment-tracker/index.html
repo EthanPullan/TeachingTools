@@ -651,12 +651,15 @@
   }
 
   /* ---------- QR codes ----------
-     What a code says:  AT2.<assessment id>.<copy code>.<page>, e.g. AT2.K7Q2MX.X7F3K.3 (19 characters at most).
-     The copy code is what a scan is matched on; the tool looks up the student, copy number and version from it.
-     Only capitals, digits and dots, so it is written in the QR alphanumeric mode, which with error correction H
-     (about 30% of the code can be lost) needs only version 2: 25 × 25 modules. The name, copy number and page are
-     printed as text under the code for people. Printouts made before this held
-     AT|<id>|<version>|<copy number>|<page>|<copy code>|<name> at level M; those still scan.
+     What a code says:  <assessment id><copy code><page><short name>, e.g. K7Q2MXX7F3K3ADALOVE
+     (20 characters at most: 6 + 5, one character for the page, 1–9 then A–Z for pages 10–35, and up to 8 for
+     the name). The short name is the first 4 letters of the first and last names, KEY on an answer key, and left
+     off on unnamed copies. The copy code is what a scan is matched on; the tool looks up the student, copy number
+     and version from it. Only capitals and digits, so it is written in the QR alphanumeric mode, which with error
+     correction H (about 30% of the code can be lost) fits in version 2 (25 × 25 modules). A page past 35 gets
+     the longer AT2.<id>.<code>.<page>.<name> form (version 3, 29 × 29), which also still scans. The name, copy
+     number and page are also printed as text under the code. Printouts made before this held
+     AT|<id>|<version>|<copy number>|<page>|<copy code>|<name> at level M; those still scan too.
      A code is drawn in a fixed square whatever its version, so a shorter text just gets bigger modules.
      The square includes a white quiet zone 4 modules wide, and two lines of small text sit under it. */
   const QR_MODULE_MM = { s:0.5, m:0.6, l:0.75 };      // the module size at version 4
@@ -666,7 +669,19 @@
     for (const ch of s){ if (enc.encode(out + ch).length > max) break; out += ch; }
     return out;
   }
-  const qrText = (copy, v, pageNo) => ['AT2', A.id, copy.code, pageNo].join('.');
+  // A short form of the name for the code: the first 4 letters of the first and last names run together, in
+  // capitals, accents dropped and anything the alphanumeric mode can't hold removed ("Nguyễn Văn An" → "NGUYAN").
+  function shortName(name){
+    const w = (name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, '').split(' ').filter(Boolean);
+    if (!w.length) return '';
+    return w.length > 1 ? w[0].slice(0, 4) + w[w.length - 1].slice(0, 4) : w[0].slice(0, 8);
+  }
+  const PAGE_CHARS = '123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';   // page 1 → '1' … page 35 → 'Z'
+  const qrText = (copy, v, pageNo) => {
+    const nm = copy.key ? 'KEY' : shortName(copy.name);
+    if (pageNo <= PAGE_CHARS.length) return A.id + copy.code + PAGE_CHARS[pageNo - 1] + nm;
+    return ['AT2', A.id, copy.code, pageNo].concat(nm ? [nm] : []).join('.');
+  };
   const qrCache = new Map();
   function qrMatrix(text){
     if (!qrCache.has(text)){
@@ -1403,7 +1418,9 @@
      A page whose code names another saved assessment is filed in that assessment instead. */
   let view = 'print';
   const parseCode = t => {
-    const n2 = /^AT2\.([2-9A-Z]{6})\.([2-9A-Z]{5})\.(\d{1,3})$/.exec(String(t || ''));
+    const n3 = /^([2-9A-Z]{6})([2-9A-Z]{5})([1-9A-Z])[A-Z0-9]{0,8}$/.exec(String(t || ''));
+    if (n3) return { asm:n3[1], code:n3[2], page:PAGE_CHARS.indexOf(n3[3]) + 1 };
+    const n2 = /^AT2\.([2-9A-Z]{6})\.([2-9A-Z]{5})\.(\d{1,3})(?:\.[A-Z0-9 ]*)?$/.exec(String(t || ''));
     if (n2) return +n2[3] >= 1 ? { asm:n2[1], code:n2[2], page:+n2[3] } : null;
     // The first printouts: AT|id|version|copy number|page|copy code|name
     const f = String(t || '').split('|');
