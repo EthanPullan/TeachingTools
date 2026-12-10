@@ -108,6 +108,87 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('copy 3 (not in Helvetica) drawn as a picture', !info.texts[2].includes('Nguyễn') && info.texts[2].includes('Unit 3 Test'), info.texts[2]);
   check('spare has no name', !/Ada|Ben|Zoe|Nguy/.test(info.texts[4]), info.texts[4]);
 
+  // ---- Scans: make a fake scan of the class set (150 dpi pictures, shuffled, some turned, one page lost,
+  // one scanned twice, copy 6 never handed in, and a loose sheet with no code), then read it back.
+  const scanB64 = await page.evaluate(async b64 => {
+    const src = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
+    const shots = [];
+    const pic = async (draw, w, h, turn) => {
+      const c = document.createElement('canvas'), side = turn === 90 || turn === 270, sw = side ? h : w, sh = side ? w : h;
+      c.width = sw; c.height = sh; const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, sw, sh);
+      x.translate(sw / 2, sh / 2); x.rotate(turn * Math.PI / 180); x.translate(-w / 2, -h / 2);
+      await draw(x);
+      return { bytes: await new Promise(r => c.toBlob(b => b.arrayBuffer().then(r), 'image/jpeg', 0.6)), w: sw, h: sh };
+    };
+    for (let n = 1; n <= src.numPages; n++){
+      const copy = Math.ceil(n / 4), pageNo = (n - 1) % 4 + 1;
+      if (copy === 6) continue;                    // never handed in
+      if (copy === 2 && pageNo === 3) continue;    // lost
+      const pg = await src.getPage(n), vp = pg.getViewport({ scale: 150 / 72 });
+      const turn = n % 3 === 0 ? 180 : n === 6 ? 90 : 0.8;
+      const make = () => pic(x => pg.render({ canvasContext: x, viewport: vp }).promise, Math.round(vp.width), Math.round(vp.height), turn);
+      shots.push(await make());
+      if (copy === 1 && pageNo === 2) shots.push(await make());   // scanned twice
+    }
+    shots.push(await pic(x => { x.fillStyle = '#000'; x.font = '40px sans-serif'; x.fillText('Extra work, no code', 150, 300); }, 1275, 1650, 0));
+    for (let i = shots.length - 1; i > 0; i--){ const j = (i * 7919) % (i + 1); [shots[i], shots[j]] = [shots[j], shots[i]]; }
+    const d = await PDFLib.PDFDocument.create();
+    for (const s of shots){ const im = await d.embedJpg(s.bytes), p = d.addPage([s.w * 72 / 150, s.h * 72 / 150]); p.drawImage(im, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() }); }
+    const bytes = await d.save(); let t = ''; bytes.forEach(c => t += String.fromCharCode(c)); return btoa(t);
+  }, fs.readFileSync(out).toString('base64'));
+  const scanPdf = path.join(tmp, 'scan.pdf');
+  fs.writeFileSync(scanPdf, Buffer.from(scanB64, 'base64'));
+  if (process.env.KEEP) fs.copyFileSync(scanPdf, '/tmp/attest/fake-scan.pdf');
+  await page.click('#views button[data-v=scans]');
+  check('scans view shows the empty state', (await page.textContent('#scanView')).includes('No scans yet'));
+  await page.setInputFiles('#scanFile', scanPdf);
+  await page.waitForFunction(() => /Read the code on/.test(document.querySelector('#scanStatus').textContent), null, { timeout: 120000 });
+  const status = await page.textContent('#scanStatus');
+  // 5 copies × 4 pages − 1 lost + 1 twice + 1 loose = 21 pages; 5 blank backs and the loose page have no code
+  check('read every code', status.includes('Read the code on 15 of 21 pages'), status);
+  const stats = async () => (await page.textContent('#scanView .stats')).replace(/\s+/g, ' ');
+  let st = await stats();
+  check('summary', st.includes('21 pages scanned') && st.includes('5 blank') && st.includes('2 need a look') && st.includes('1 missing') && st.includes('5 of 6 copies handed in'), st);
+  const rows = await page.$$eval('.ctable tbody tr', trs => trs.map(tr => ({ cls: tr.className, chips: [...tr.querySelectorAll('.chip')].map(c => c.className.replace('chip ', '') + ':' + c.textContent).join(' ') })));
+  check('copy 1 complete', rows[0].chips === 'ok:p1 ok:p2 ok:p3', rows[0]);
+  check('copy 2 is missing page 3', rows[1].chips === 'ok:p1 ok:p2 miss:p3', rows[1]);
+  check('copy 6 not handed in', rows[5].cls === 'absent', rows[5]);
+  const why = await page.$$eval('.flag .why', w => w.map(x => x.textContent));
+  check('flags the page scanned twice and the loose page', why.some(t => t.includes('scanned twice')) && why.some(t => t.includes('No code could be read')), why);
+  await shot('scans');
+  // The loose page: put it with the suggested copy. The second scan of page 2: leave it out.
+  const looseRow = page.locator('.flag', { hasText: 'No code could be read' });
+  await looseRow.locator('select').first().selectOption({ index: 3 });
+  await looseRow.locator('select').nth(1).selectOption('x');
+  await looseRow.getByText('Put it there').click();
+  await page.locator('.flag', { hasText: 'scanned twice' }).getByText('Leave this one out').click();
+  st = await stats();
+  check('nothing left to look at', st.includes('0 need a look'), st);
+  const r3 = await page.$$eval('.ctable tbody tr', trs => [...trs[2].querySelectorAll('.chip')].map(c => c.textContent).join(' '));
+  check('loose page is an extra for copy 3', r3 === 'p1 p2 p3 +1', r3);
+  // Name the spare that was handed in.
+  await page.fill('.ctable input[data-code]', 'New Student');
+  await page.waitForTimeout(400);
+  const [sd] = await Promise.all([page.waitForEvent('download'), page.click('#dlSorted')]);
+  const sorted = path.join(tmp, 'sorted.pdf'); await sd.saveAs(sorted);
+  const back = await page.evaluate(async b64 => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise, got = [];
+    for (let n = 1; n <= doc.numPages; n++){
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1.5 }), c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height; const x = c.getContext('2d');
+      await pg.render({ canvasContext: x, viewport: vp }).promise;
+      const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      if (!r){ got.push('-'); continue; }
+      const L = r.location, up = Math.abs(L.topRightCorner.y - L.topLeftCorner.y) < 5 && L.topRightCorner.x > L.topLeftCorner.x;
+      const f = r.data.split('|'); got.push(f[3] + '.' + f[4] + (up ? '' : '!'));
+    }
+    return got.join(' ');
+  }, fs.readFileSync(sorted).toString('base64'));
+  check('sorted PDF: in order and upright', back === '1.1 1.2 1.3 2.1 2.2 3.1 3.2 3.3 - 4.1 4.2 4.3 5.1 5.2 5.3', back);
+  check('spare keeps its typed name after a reload', await (async () => { await page.reload(); await page.click('#views button[data-v=scans]'); await page.waitForSelector('.ctable'); return (await page.inputValue('.ctable input[data-code]')) === 'New Student'; })());
+  await page.click('#views button[data-v=print]');
+
   await page.uncheck('#duplex');
   check('single-sided: no blank backs', (await page.textContent('#dlNote')).startsWith('6 copies × 3 pages = 18 pages'));
   await page.check('#duplex');
@@ -129,7 +210,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);
   await browser.close();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true }); else console.log('kept', tmp);
   console.log(passed + ' passed, ' + fails.length + ' failed');
   if (fails.length){ fails.forEach(f => console.log(' - ' + f)); process.exit(1); }
 })().catch(e => { console.error(e); process.exit(1); });
