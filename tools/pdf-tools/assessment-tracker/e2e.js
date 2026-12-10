@@ -355,6 +355,18 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('unnamed copies grouped by version', (await verSeq()) === 'AAABB' && (await page.textContent('#verNote')).includes('A then B'), await verSeq());
   await page.click('#mode button[data-v=named]');
   check('print order hidden for named copies, by-hand list back', !(await page.isVisible('#verOrder')) && await page.isVisible('#verDetails'));
+  // ---- Versions to the Seating Chart: test mode opens on that class, with each student's version on their desk.
+  const [seat] = await Promise.all([ctx.waitForEvent('page'), page.click('#seatBtn')]);
+  seat.on('pageerror', e => errors.push('SEATING ' + e.message));
+  await seat.waitForLoadState(); await seat.waitForSelector('.desk');
+  const sent = await page.evaluate(() => JSON.parse(localStorage.getItem('teachingtools:assessmentTracker:versions')));
+  check('versions handed over by name', sent.className === 'Science 9A' && Object.keys(sent.versions).length === 4 && Object.values(sent.versions).every(v => /^[AB]$/.test(v)), sent);
+  check('seating chart opens in test mode', await seat.evaluate(() => document.body.classList.contains('test-mode')));
+  check('seating chart says how many of each', /A \d · B \d\./.test(await seat.textContent('#verText')), await seat.textContent('#verText'));
+  await seat.click('#genBtn'); await seat.waitForTimeout(300);
+  const badges = await seat.evaluate(() => [...document.querySelectorAll('.desk')].filter(d => !d.classList.contains('empty')).map(d => d.querySelector('.ver').textContent).sort().join(''));
+  check('each seated student shows their version', badges === Object.values(sent.versions).sort().join(''), badges);
+  await seat.close();
 
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);

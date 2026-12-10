@@ -331,6 +331,9 @@
           </select>
         </div>
         <p class="hint" style="margin-top:0" id="verNote"></p>
+        <div class="row" id="seatRow" style="margin-top:8px">
+          <button class="btn small" id="seatBtn" title="Opens the Seating Chart Generator in test mode, which keeps students with the same version from sitting together">Send versions to the Seating Chart</button>
+        </div>
         <details id="verDetails" style="margin-top:8px">
           <summary class="hint" style="cursor:pointer;margin:0">Change who gets which version</summary>
           <div id="verList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
@@ -1096,6 +1099,18 @@
     A.roster.names = c.students.slice(); syncCopies(); save(); render();
   };
   $('order').addEventListener('change', e => { A.order = e.target.value; syncCopies(); save(); render(); });
+  // Hands each named student's version to the Seating Chart Generator (same site, so shared browser storage).
+  // It reads teachingtools:assessmentTracker:versions in test mode; opening it with #versions starts there.
+  $('seatBtn').addEventListener('click', () => {
+    const versions = {};
+    for (const c of A.copies) if (c.name) versions[c.name] = c.version;
+    try {
+      localStorage.setItem('teachingtools:assessmentTracker:versions', JSON.stringify({
+        title:A.title, date:A.date, className:A.roster && A.roster.name || '', sentAt:Date.now(), versions }));
+    } catch(e){ toast('This browser would not pass the versions on.', 'err'); return; }
+    window.open('../../seating-chart/index.html#versions', '_blank');
+    toast('Versions for ' + plural(Object.keys(versions).length, 'student') + ' sent to the Seating Chart.');
+  });
   $('verOrder').addEventListener('change', e => { A.verOrder = e.target.value; syncCopies(); save(); render(); });
   const num = (el, lo, hi, dflt) => { const v = Math.round(+el.value); return isFinite(v) && el.value !== '' ? Math.max(lo, Math.min(hi, v)) : dflt; };
   $('spares').addEventListener('input', e => { A.spares = num(e.target, 0, 50, 0); syncCopies(); save(); render(); });
@@ -1231,7 +1246,7 @@
     if (multi){
       const counts = A.versions.map(x => x.id + ': ' + A.copies.filter(c => c.version === x.id).length);
       const runs = !named && A.verOrder === 'grouped';
-      $('verOrderWrap').hidden = named; $('verDetails').hidden = !named;
+      $('verOrderWrap').hidden = named; $('verDetails').hidden = !named; $('seatRow').hidden = !named;
       $('verNote').textContent = (runs ? 'All copies of each version print together, ' + A.versions.map(x => x.id).join(' then ') + '.'
         : 'Versions alternate down the list (' + A.versions.map(x => x.id).join(', ') + ', …).') + ' Copies: ' + counts.join(' · ') + '.' +
         (A.printedAt ? ' Copies already printed keep the version they were printed with.' : '');

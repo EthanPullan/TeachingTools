@@ -271,6 +271,10 @@
     font-size:12.5px;line-height:1.5;margin-bottom:10px;}
   body.test-mode .test-note{display:block;}
   .test-note .field-row{margin:7px 0 0;}
+  .ver-note{margin-top:8px;padding-top:8px;border-top:1px solid var(--accent);}
+  .ver-note .check{margin:6px 0 0;}
+  .desk .ver{display:none;position:absolute;top:3px;right:5px;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--board);}
+  body.test-mode .desk .ver{display:block;}
   .roster li.absent{background:var(--panel-2);border-style:dashed;}
   .roster li.absent .nm{color:var(--muted);text-decoration:line-through;}
   .roster li.absent .grip{visibility:hidden;}
@@ -353,6 +357,10 @@
             <b>Test mode.</b> Tap <b>×</b> to mark a student absent for this test only — tap again to bring them back.
             Your class list isn’t changed.
             <div class="field-row"><button class="btn small" id="allPresentBtn">Everyone present</button></div>
+            <div class="ver-note" id="verNote" hidden>
+              <div id="verText"></div>
+              <label class="check"><input type="checkbox" id="verApart" checked> Keep the same version apart</label>
+            </div>
           </div>
           <textarea id="addBox" placeholder="Paste names, one per line"></textarea>
           <div class="field-row" style="margin-top:10px;">
@@ -572,6 +580,24 @@ let showLinks = false;
 let animateNext = false;
 let lastStamp = null;
 let conflictDeskIds = new Set();     // desks involved in keep-apart conflict (display)
+/* Test versions sent from the Assessment Tracker: { title, date, className, sentAt, versions:{ name:'A'|'B'… } }.
+   In test mode each student's version shows on their desk and, while "Keep the same version apart" is ticked,
+   the engine avoids seating two students with the same version as neighbours. Read only; matched by name. */
+const VERSIONS_KEY = 'teachingtools:assessmentTracker:versions';
+let testVersions = null, versionsApart = true;
+function readTestVersions(){
+  try{
+    const d=JSON.parse(localStorage.getItem(VERSIONS_KEY)||'null');
+    testVersions = d && d.versions && typeof d.versions==='object' ? d : null;
+  }catch(e){ testVersions=null; }
+}
+// name -> version for the students of the active class, only while in test mode
+function versionMap(){
+  const m={};
+  if(!testMode || !testVersions) return m;
+  for(const n of state.students){ const v=testVersions.versions[n]; if(typeof v==='string' && v) m[n]=v; }
+  return m;
+}
 
 const $ = id => document.getElementById(id);
 const uid = () => 'd' + Math.random().toString(36).slice(2,8);
@@ -1035,6 +1061,7 @@ function renderRoom(){
     room.appendChild(el);
   });
 
+  const vmap=versionMap();
   visibleDesks().forEach((d,i)=>{
     const el=document.createElement('div');
     const name=state.assignment[d.id];
@@ -1043,8 +1070,9 @@ function renderRoom(){
     el.style.left=d.x+'px'; el.style.top=d.y+'px';
     el.style.width=s.w+'px'; el.style.height=s.h+'px';
     el.dataset.id=d.id;
-    el.innerHTML=`<span class="num">${i+1}</span><span class="name"></span>`;
+    el.innerHTML=`<span class="num">${i+1}</span><span class="ver"></span><span class="name"></span>`;
     el.querySelector('.name').textContent = name || '—';
+    if(name && vmap[name]) el.querySelector('.ver').textContent = vmap[name];
     if(animateNext && name){ el.classList.add('pop'); el.style.setProperty('--d',(i*16)+'ms'); }
     attachDragHandlers(el,d,'desk');
     room.appendChild(el);
@@ -1243,7 +1271,10 @@ function generate(keepSeated){
   // the engine scales to large rooms. constraintCost stays a direct scan — there
   // are only ever a handful of keep-apart / keep-together pairs.
   const rotationCost=seat=>{ let r=0; for(const [i,j] of neigh) r+=w(seat[i],seat[j]); return r; };
-  function constraintCost(pos){
+  // test versions: neighbours with the same version cost 1e4 each (below a keep-apart pair, above keep-together)
+  const vmap=versionsApart ? versionMap() : {}, useVer=Object.keys(vmap).length>0;
+  const sameVer=seat=>{ let n=0; for(const [i,j] of neigh){ const a=seat[i], b=seat[j]; if(a!=null&&b!=null&&vmap[a]&&vmap[a]===vmap[b]) n++; } return n; };
+  function constraintCost(pos, seat){
     let apart=0,tmiss=0;
     for(const [a,b] of state.pairs.apart){
       const ia=pos[a], ib=pos[b];
@@ -1253,7 +1284,7 @@ function generate(keepSeated){
       const ia=pos[a], ib=pos[b];
       if(!(ia!==undefined&&ib!==undefined&&areAdj(ia,ib))) tmiss++;
     }
-    return apart*1e6 + tmiss*1e3;
+    return apart*1e6 + tmiss*1e3 + (useVer ? sameVer(seat)*1e4 : 0);
   }
 
   const RESTARTS=16, ITERS=Math.min(6000, 1200 + 70*N);
@@ -1265,7 +1296,7 @@ function generate(keepSeated){
     const pos={};                                  // name -> seat index, kept in sync with seat[]
     for(let i=0;i<N;i++) if(seat[i]!=null) pos[seat[i]]=i;
     let rot=rotationCost(seat);
-    let sc=constraintCost(pos) + rot*strength;
+    let sc=constraintCost(pos, seat) + rot*strength;
     for(let it=0;it<ITERS;it++){
       if(freeIdx.length<2) break;                   // nothing the engine is allowed to move
       const a=freeIdx[Math.floor(Math.random()*freeIdx.length)], b=freeIdx[Math.floor(Math.random()*freeIdx.length)];
@@ -1278,7 +1309,7 @@ function generate(keepSeated){
       for(const k of adjList[b]){ if(k!==a) dRot+=w(na,seat[k])-w(nb,seat[k]); }
       seat[a]=nb; seat[b]=na;                        // apply swap to seat[] and pos
       if(nb!=null) pos[nb]=a; if(na!=null) pos[na]=b;
-      const ns=constraintCost(pos) + (rot+dRot)*strength;
+      const ns=constraintCost(pos, seat) + (rot+dRot)*strength;
       if(ns<=sc){ sc=ns; rot+=dRot; }
       else { seat[a]=na; seat[b]=nb; if(na!=null) pos[na]=a; if(nb!=null) pos[nb]=b; }
     }
@@ -1326,6 +1357,8 @@ function generate(keepSeated){
   if(testMode && state.absent.length) msg+=` ${state.absent.length} absent.`;
   const bits=[];
   if(apartConf.length) bits.push(`⚠ ${apartConf.length} keep-apart conflict${apartConf.length>1?'s':''} (${apartConf.join(', ')}) — the room can’t separate them`);
+  const verClash=useVer ? sameVer(best.seat) : 0;
+  if(verClash) bits.push(`${verClash} pair${verClash>1?'s':''} of neighbours share a test version — the room can’t separate them all`);
   if(togMiss) bits.push(`${togMiss} keep-together pair${togMiss>1?'s':''} not adjacent`);
   if(unseated.length) bits.push(`${unseated.length} couldn’t be seated (more students than desks): ${unseated.join(', ')}`);
   if(empties>0 && !unseated.length) bits.push(`${empties} desk${empties>1?'s':''} empty`);
@@ -1499,7 +1532,19 @@ function syncControls(){
   $('shapeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('active',(b.dataset.shape==='tall')===defaultVertical));
 }
 function renderAll(){
-  renderStudents(); renderPairs(); updateSelects(); renderRoom(); renderStatus(); renderHistory();
+  renderStudents(); renderPairs(); updateSelects(); renderRoom(); renderStatus(); renderHistory(); renderVersionsNote();
+}
+function renderVersionsNote(){
+  const box=$('verNote'); box.hidden=!testVersions; if(!testVersions) return;
+  const m=versionMap(), names=Object.keys(m), counts={};
+  for(const n of names) counts[m[n]]=(counts[m[n]]||0)+1;
+  const title='“'+(String(testVersions.title||'').trim()||'Untitled test')+'”';
+  const missing=state.students.length-names.length;
+  $('verText').textContent = !names.length
+    ? 'Versions for '+title+' were sent'+(testVersions.className?' for '+testVersions.className:'')+', but no one in this class matches.'
+    : 'Versions for '+title+': '+Object.keys(counts).sort().map(v=>v+' '+counts[v]).join(' · ')+'.'
+      + (missing ? ' '+missing+' student'+(missing>1?'s have':' has')+' no version.' : '');
+  box.querySelector('.check').style.display = names.length ? '' : 'none';
 }
 
 // tabs
@@ -1674,6 +1719,16 @@ if(!loadAutosave()){
   state.activeClass=0; loadActiveClass();
   addGrid(5,6,true);       // a tidy 5×6 room (30 desks), shared by every class
 }
+readTestVersions();
+// Opened from the Assessment Tracker (#versions): go to that class, in test mode.
+if(location.hash==='#versions' && testVersions){
+  const i=state.classes.findIndex(c=>c.name.trim()===String(testVersions.className||'').trim());
+  if(i>=0 && i!==state.activeClass){ commitActiveClass(); state.activeClass=i; loadActiveClass(); }
+  testMode=true; loadActiveClass(); syncTestUI();
+  history.replaceState(null,'',location.pathname+location.search);
+}
+window.addEventListener('storage',e=>{ if(e.key===VERSIONS_KEY){ readTestVersions(); renderAll(); } });
+$('verApart').addEventListener('change',e=>{ versionsApart=e.target.checked; });
 $('className').value=state.className;
 syncControls();
 renderClassBar();
