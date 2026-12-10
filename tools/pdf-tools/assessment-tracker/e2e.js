@@ -14,7 +14,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
 
 (async () => {
   const browser = await pw.chromium.launch();
-  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 900 } });
+  const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 1400 } });
   const page = await ctx.newPage();
   const errors = [], external = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -51,12 +51,12 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.mouse.move(box.x + 330 * sx, box.y + 115 * sy, { steps: 5 }); await page.mouse.up();
   await page.waitForTimeout(200);
   check('download ready', !(await page.isDisabled('#dlBtn')));
-  const opts = await page.$$eval('#previewSel option', os => os.map(o => o.textContent));
+  const opts = await page.$$eval('#previewSel option', os => os.map(o => o.textContent.replace(/ · [2-9A-Z]{5}$/, '')));
   check('alphabetical by first name, spares last', JSON.stringify(opts) === JSON.stringify(['1 · Ada Lovelace', '2 · Ben Carter', '3 · Nguyễn Văn An', '4 · Zoe Adams', '5 · Spare', '6 · Spare']), opts);
   check('preview shows the name', (await page.textContent('.nbox .nm')) === 'Ada Lovelace');
   await page.selectOption('#order', 'last');
   await page.waitForTimeout(500);   // saving waits a moment after the last change
-  const opts2 = await page.$$eval('#previewSel option', os => os.map(o => o.textContent.slice(4)));
+  const opts2 = await page.$$eval('#previewSel option', os => os.map(o => o.textContent.slice(4).replace(/ · [2-9A-Z]{5}$/, '')));
   check('by last name', JSON.stringify(opts2.slice(0, 4)) === JSON.stringify(['Zoe Adams', 'Nguyễn Văn An', 'Ben Carter', 'Ada Lovelace']), opts2);
   const codes1 = await page.evaluate(async () => (await new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result); }; }))[0]);
   await page.selectOption('#order', 'first');
@@ -65,6 +65,24 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const byName = a => JSON.stringify(a.copies.filter(c => c.name).map(c => c.name + '=' + c.code).sort());
   check('each name keeps its code when the order changes', byName(codes1) === byName(codes2));
   check('codes are unique', new Set(codes2.copies.map(c => c.code)).size === codes2.copies.length);
+  const qr = await page.evaluate(() => { const b = document.querySelector('.qrbox'), r = b.getBoundingClientRect(), sh = document.querySelector('.sheet').getBoundingClientRect();
+    return { right: (sh.right - r.right) / sh.width * 612, bottom: (sh.bottom - r.bottom) / sh.height * 792, src: b.querySelector('img').src.length }; });
+  check('QR in the bottom-right corner', Math.abs(qr.right - 21.6) < 2 && Math.abs(qr.bottom - 21.6) < 2 && qr.src > 1000, qr);
+  check('nothing covered on a clean corner', await page.isHidden('#qrWarn'));
+  // Drag the code on page 1 up onto the Name line: it should warn, and only page 1 moves.
+  const q1 = await page.locator('.qrbox').boundingBox();
+  await page.mouse.move(q1.x + 10, q1.y + 10); await page.mouse.down();
+  await page.mouse.move(box.x + 200 * sx, box.y + 60 * sy, { steps: 6 }); await page.mouse.up();
+  await page.waitForSelector('#qrWarn:not([hidden])', { timeout: 5000 }).catch(() => {});
+  check('warns when the code covers the page', (await page.textContent('#qrWarn')).includes('page 1'), await page.textContent('#qrWarn'));
+  check('reset button appears', await page.isVisible('#qrReset'));
+  await page.click('#pgNext');
+  const q2 = await page.evaluate(() => { const b = document.querySelector('.qrbox').getBoundingClientRect(), sh = document.querySelector('.sheet').getBoundingClientRect(); return (sh.right - b.right) / sh.width * 612; });
+  check('page 2 keeps the corner', Math.abs(q2 - 21.6) < 2, q2);
+  await page.click('#pgPrev');
+  await page.click('#qrReset');
+  await page.waitForSelector('#qrWarn[hidden]', { state: 'attached', timeout: 5000 }).catch(() => {});
+  check('back in the corner clears the warning', await page.isHidden('#qrWarn'));
   await shot('named');
 
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
@@ -77,9 +95,17 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
     return { pages: doc.numPages, texts };
   }, fs.readFileSync(out).toString('base64'));
   check('6 copies × (3 pages + blank back)', info.pages === 24, info.pages);
+  check('QR label on copy 1 page 1', /#1 · p1\/3 · [2-9A-Z]{5}/.test(info.texts[0]), info.texts[0]);
+  check('QR label on copy 3 drops the accents it cannot write', info.texts[2].includes('Nguyen Van An'), info.texts[2]);
+  check('QR label on a spare', info.texts[4].includes('Spare') && info.texts[4].includes('#5 · p1/3'), info.texts[4]);
+  const blank = await page.evaluate(async b64 => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
+    return (await (await doc.getPage(4)).getTextContent()).items.length;
+  }, fs.readFileSync(out).toString('base64'));
+  check('blank backs have no code', blank === 0, blank);
   check('copy 1 named Ada', info.texts[0].includes('Ada Lovelace'), info.texts[0]);
   check('copy 2 named Ben', info.texts[1].includes('Ben Carter'), info.texts[1]);
-  check('copy 3 (not in Helvetica) drawn as a picture', !info.texts[2].includes('Nguy') && info.texts[2].includes('Unit 3 Test'), info.texts[2]);
+  check('copy 3 (not in Helvetica) drawn as a picture', !info.texts[2].includes('Nguyễn') && info.texts[2].includes('Unit 3 Test'), info.texts[2]);
   check('spare has no name', !/Ada|Ben|Zoe|Nguy/.test(info.texts[4]), info.texts[4]);
 
   await page.uncheck('#duplex');
