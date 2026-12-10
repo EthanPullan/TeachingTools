@@ -350,6 +350,7 @@
           <button class="btn small" id="boxClear" hidden>Remove box</button>
         </div>
         <p class="hint">A long name shrinks to fit the box.</p>
+        <p class="hint" id="nameShared" hidden><span></span><button class="btn small" id="nameReuse">Use version A’s again</button></p>
       </section>
 
       <section class="section" id="qrSec">
@@ -416,6 +417,7 @@
         <h2 class="section-title" id="qTitle">1 · Questions</h2>
         <div class="seg" id="qVerSeg" role="tablist" aria-label="Version to box" style="margin-bottom:10px"></div>
         <p class="hint" style="margin-top:0" id="qHint"></p>
+        <p class="hint" id="qShared" hidden><span></span><button class="btn small" id="qReuse">Use version A’s again</button></p>
         <ul class="qlist" id="qList"></ul>
       </section>
       <section class="section">
@@ -505,7 +507,7 @@
      assessment = { id (6-letter code), title, date, mode:'named'|'codes', created, modified,
        roster:{ source:'list'|'typed', name, names:[…] } (named mode), order, spares, nCopies (codes mode),
        fontSize, duplex, qrSize:'s'|'m'|'l',
-       versions:[{ id:'A', file:{ key, name, size }, sizes:[{w,h}] (points, as shown), nameBoxes:[{ page, r:{x,y,w,h} }] (one per page at most),
+       versions:[{ id:'A', file:{ key, name, size }, sizes:[{w,h}] (points, as shown), nameBoxes:[{ page, r:{x,y,w,h} }] (one per page at most), ownNames / ownQs (see layout below),
                    qr:{ corner:'br'|'bl'|'tr'|'tl', at:{ [page]: {x,y} } (pages moved by hand, as page fractions) } }],
        copies:[{ n (1…), name ('' for a spare or an unnamed copy), code (5 letters, unique in this assessment), version }],
        printedAt, printed:{ [code]: { n, name, version, at } } (every copy ever downloaded),
@@ -640,7 +642,7 @@
     const t = new Date(), date = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', verOrder:'alternate', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
-      versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
+      versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], boxes:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
       scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
@@ -649,6 +651,12 @@
     if (!a.printed || typeof a.printed !== 'object') a.printed = {};
     for (const v of a.versions){ if (!v.qr) v.qr = { corner:'br', at:{} }; if (!v.qr.at) v.qr.at = {}; }
     for (const v of a.versions) if (!Array.isArray(v.nameBoxes)){ v.nameBoxes = v.nameBox ? [v.nameBox] : []; delete v.nameBox; }
+    a.versions.forEach((v, i) => {
+      if (!Array.isArray(v.boxes)) v.boxes = [];
+      // Versions made before they could share the first version's boxes: share whatever is still the same.
+      if (i && v.ownNames === undefined) v.ownNames = JSON.stringify(v.nameBoxes) !== JSON.stringify(a.versions[0].nameBoxes);
+      if (i && v.ownQs === undefined) v.ownQs = v.boxes.length > 0;
+    });
     if (!Array.isArray(a.scans)) a.scans = [];
     if (!Array.isArray(a.scanPages)) a.scanPages = [];
     if (!a.assign || typeof a.assign !== 'object') a.assign = {};
@@ -661,8 +669,20 @@
     return a;
   }
 
+  /* Layout: a version after the first uses the first version's name boxes and question boxes (same questions in
+     the same places) until a box is drawn or removed on it. That change first copies the first version's boxes
+     to it (ownNames / ownQs, kept apart so fixing a name box doesn't stop later question boxes coming through).
+     "Use version A's boxes" goes back to sharing. Read boxes through nameBoxesOf / qBoxesOf, never v.boxes. */
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const nameSrc = v => v === A.versions[0] || v.ownNames ? v : A.versions[0];
+  const qSrc = v => v === A.versions[0] || v.ownQs ? v : A.versions[0];
+  const onPages = v => b => !v.sizes.length || b.page < v.sizes.length;
+  const nameBoxesOf = v => v ? nameSrc(v).nameBoxes.filter(onPages(v)) : [];
+  const qBoxesOf = v => v ? qSrc(v).boxes.filter(onPages(v)) : [];
+  function ownNames(v){ if (nameSrc(v) !== v){ v.nameBoxes = clone(A.versions[0].nameBoxes); v.ownNames = true; } }
+  function ownQs(v){ if (qSrc(v) !== v){ v.boxes = clone(A.versions[0].boxes); v.ownQs = true; } }
   // The name box on one page of a version, if it has one.
-  const nameBoxOn = (v, i) => v && v.nameBoxes && v.nameBoxes.find(b => b.page === i) || null;
+  const nameBoxOn = (v, i) => nameBoxesOf(v).find(b => b.page === i) || null;
 
   /* ---------- QR codes ----------
      What a code says:  <assessment id><copy code><page><short name>, e.g. K7Q2MXX7F3K3ADALOVE
@@ -1039,7 +1059,7 @@
       start = null; const r = draft; draft = null;
       if (keep && r && r.w > 0.02 && r.h > 0.008){
         if (drawMode() === 'q') addQBox(r);
-        else { const v = ver(); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page).concat({ page, r }).sort((a, b) => a.page - b.page); save(); render(); scheduleCover(); }
+        else { const v = ver(); ownNames(v); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page).concat({ page, r }).sort((a, b) => a.page - b.page); save(); render(); scheduleCover(); }
       }
       else renderSheet();
     };
@@ -1121,7 +1141,8 @@
   $('nCopies').addEventListener('input', e => { A.nCopies = num(e.target, 1, 300, 1); syncCopies(); save(); render(); });
   $('fontSize').addEventListener('input', e => { A.fontSize = num(e.target, 6, 48, 14); save(); render(); });
   $('duplex').addEventListener('change', e => { A.duplex = e.target.checked; save(); render(); });
-  $('boxClear').onclick = () => { const v = ver(); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page); save(); render(); scheduleCover(); };
+  $('nameReuse').onclick = () => { const v = ver(); v.ownNames = false; v.nameBoxes = []; save(); render(); scheduleCover(); };
+  $('boxClear').onclick = () => { const v = ver(); ownNames(v); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page); save(); render(); scheduleCover(); };
   $('corner').addEventListener('change', e => { ver().qr.corner = e.target.value; save(); render(); scheduleCover(); });
   $('qrSize').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1138,7 +1159,7 @@
   $('verSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.k !== A.activeVer) showVer(+b.dataset.k); });
   $('verAdd').onclick = () => {
     const last = A.versions[A.versions.length - 1].id, id = String.fromCharCode(last.charCodeAt(0) + 1), from = ver();
-    A.versions.push({ id, file:null, sizes:[], nameBoxes:JSON.parse(JSON.stringify(from.nameBoxes || [])),
+    A.versions.push({ id, file:null, sizes:[], nameBoxes:[], ownNames:false, ownQs:false,
       qr:{ corner:from.qr.corner, at:{} }, boxes:[] });
     syncCopies(); showVer(A.versions.length - 1);
     toast('Version ' + id + ' added. Choose its PDF.');
@@ -1148,6 +1169,7 @@
     if (A.versions.length < 2 || !confirm('Remove version ' + v.id + (v.file ? ' (' + v.file.name + ')' : '') + '?' +
       (printed ? ' ' + plural(printed, 'copy', 'copies') + ' of it have been printed; their scans would no longer be sorted.' : ''))) return;
     if (v.file) fileDel(v.file.key).catch(() => {});
+    if (v === A.versions[0]) for (const x of A.versions.slice(1)){ ownNames(x); ownQs(x); }
     A.versions = A.versions.filter(x => x !== v);
     for (const [code, id] of Object.entries(A.verOverride)) if (id === v.id) delete A.verOverride[code];
     syncCopies(); showVer(0);
@@ -1263,11 +1285,16 @@
       $('dropText').querySelector('.meta').textContent = plural(v.sizes.length, 'page') + ' · click or drop to change it';
     } else $('dropText').textContent = multi ? 'Drop the PDF for version ' + v.id + ' here, or click to choose it.' : 'Drop the test PDF here, or click to choose it.';
 
-    const nbs = v ? v.nameBoxes : [], here = nameBoxOn(v, page);
+    const nbs = nameBoxesOf(v), here = nameBoxOn(v, page), shared = v && nameSrc(v) !== v;
     $('boxNote').textContent = !has ? 'Choose the test PDF first.'
       : nbs.length ? 'The name goes in the box on ' + (nbs.length > 1 ? 'pages ' + nbs.map(b => b.page + 1).join(', ') : 'page ' + (nbs[0].page + 1)) +
         '. Drag a box on another page to print it there too; drag again on a page to move its box.'
       : 'Drag a box over the Name: line on the page. You can add one on each page.';
+    $('nameShared').hidden = !(has && A.versions.length > 1 && v !== A.versions[0]);
+    $('nameShared').firstChild.textContent = shared ? 'Uses version ' + A.versions[0].id + '’s name boxes. Draw or remove one to change it on version ' + v.id + ' only. '
+      : 'Version ' + v.id + ' has its own name boxes. ';
+    $('nameReuse').hidden = shared;
+    $('nameReuse').textContent = 'Use version ' + A.versions[0].id + '’s again';
     $('boxClear').hidden = !here;
     $('boxClear').textContent = 'Remove the box on page ' + (page + 1);
 
@@ -1313,7 +1340,7 @@
   }
   function renderDl(){
     const named = A.mode === 'named', multi = A.versions.length > 1;
-    const used = A.versions.filter(x => A.copies.some(c => c.version === x.id)), noFile = used.find(x => !x.file), noBox = used.find(x => !x.nameBoxes.length);
+    const used = A.versions.filter(x => A.copies.some(c => c.version === x.id)), noFile = used.find(x => !x.file), noBox = used.find(x => !nameBoxesOf(x).length);
     const problem = noFile ? (multi ? 'Choose the PDF for version ' + noFile.id + ' first.' : 'Choose the test PDF first.')
       : named && !A.copies.some(c => c.name) ? 'Choose a class, or type the names.'
       : named && noBox ? 'Drag a box over the Name: line' + (multi ? ' on version ' + noBox.id : ' on the page') + ' first.' : '';
@@ -1887,6 +1914,7 @@
   function addQBox(r){
     const v = ver();
     let it = itemById(qAddTo);
+    ownQs(v);
     const hasBox = x => v.boxes.some(b => b.item === x.id);
     if (!it){ const sel = itemById(qSel); if (sel && !hasBox(sel)) it = sel; }
     if (!it) it = A.items.find(x => !hasBox(x));
@@ -1909,16 +1937,17 @@
   function renderQBoxes(c, v){
     const layer = c.querySelector('.qbs'); layer.innerHTML = '';
     if (drawMode() !== 'q') return;
-    v.boxes.forEach((b, bi) => {
+    const src = qSrc(v);
+    src.boxes.forEach((b, bi) => {
       if (b.page !== page) return;
       const it = itemById(b.item); if (!it) return;
-      const many = v.boxes.filter(x => x.item === b.item), el = document.createElement('div');
+      const many = src.boxes.filter(x => x.item === b.item), el = document.createElement('div');
       el.className = 'qb' + (it.id === qSel ? ' sel' : ''); place(el, b.r);
       el.innerHTML = '<span class="tag"><span></span><button aria-label="Remove this box">×</button></span>';
       el.querySelector('.tag span').textContent = itemLabel(it) + (many.length > 1 ? ' (' + (many.indexOf(b) + 1) + '/' + many.length + ')' : '');
       el.querySelector('.tag').onclick = e => {
         e.stopPropagation();
-        if (e.target.closest('button')){ v.boxes.splice(bi, 1); save(); } else qSel = it.id;
+        if (e.target.closest('button')){ ownQs(v); v.boxes.splice(bi, 1); save(); } else qSel = it.id;
         render();
       };
       layer.appendChild(el);
@@ -1945,7 +1974,7 @@
       li.querySelector('.qadd').classList.toggle('primary', it.id === qAddTo);
       const vs = li.querySelector('.vs'); vs.innerHTML = '';
       if (A.versions.length > 1) for (const x of A.versions){
-        const sp = document.createElement('span'), n = x.boxes.filter(b => b.item === it.id).length;
+        const sp = document.createElement('span'), n = qBoxesOf(x).filter(b => b.item === it.id).length;
         sp.textContent = x.id; sp.className = n ? 'on' : ''; sp.title = 'Version ' + x.id + (n ? ': boxed' : ': not boxed yet'); vs.appendChild(sp);
       }
     }
@@ -1954,7 +1983,13 @@
       const b = document.createElement('button'); b.textContent = 'Version ' + x.id; b.dataset.k = k; b.classList.toggle('active', k === (A.activeVer || 0)); qs.appendChild(b);
     }
     $('qTitle').textContent = '1 · Questions' + (A.items.length ? ' · ' + A.items.length : '');
-    const first = A.versions.indexOf(v) === 0 || !A.items.length;
+    const first = A.versions.indexOf(v) === 0 || !A.items.length, f0 = A.versions[0].id;
+    $('qShared').hidden = first;
+    $('qShared').firstChild.textContent = qSrc(v) !== v
+      ? 'Version ' + v.id + ' uses version ' + f0 + '’s question boxes, for questions in the same places. If one is a little off, remove it and draw it again; that changes version ' + v.id + ' only. '
+      : 'Version ' + v.id + ' has its own question boxes. ';
+    $('qReuse').hidden = qSrc(v) !== v;
+    $('qReuse').textContent = 'Use version ' + f0 + '’s again';
     $('qHint').innerHTML = first
       ? 'In <b>Box questions</b>, drag a box around each question on the page, answer space included. Each new box is a new question.'
       : 'Drag a box around each question of version ' + v.id + '. Each box goes to the next question not boxed on this version yet. If the questions are in a different order, click the question in the list first.';
@@ -1969,7 +2004,7 @@
     qSel = it.id;
     if (e.target.closest('.qadd')){ qAddTo = qAddTo === it.id ? null : it.id; markMode = 'box'; }
     else if (markMode === 'mark'){ mItem = it.id; mKey = ''; }
-    else if (!e.target.closest('input')){ const b = ver().boxes.find(x => x.item === it.id); if (b) page = b.page; }
+    else if (!e.target.closest('input')){ const b = qBoxesOf(ver()).find(x => x.item === it.id); if (b) page = b.page; }
     render();
   });
   const renderQBoxesOnly = () => { const c = $('sheetWrap').firstChild; if (c && ver()) renderQBoxes(c, ver()); };
@@ -1978,6 +2013,10 @@
   $('mPrev').onclick = () => goPage(page - 1);
   $('mNext').onclick = () => goPage(page + 1);
   $('qAddCancel').onclick = () => { qAddTo = null; render(); };
+  $('qReuse').onclick = () => {
+    const v = ver(); if (!confirm('Use version ' + A.versions[0].id + '’s question boxes on version ' + v.id + ' again? Its own boxes are dropped.')) return;
+    v.ownQs = false; v.boxes = []; save(); render();
+  };
   $('hideNames').addEventListener('change', e => { hideNames = e.target.checked; render(); });
   $('hideNames2').addEventListener('change', e => { hideNames = e.target.checked; render(); });
 
@@ -2046,7 +2085,7 @@
     if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">No scanned tests yet. Add the scans on the <b>Scans</b> tab.</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
     const done = rows.filter(c => markOf(it, c.code) != null).length, right = rows.filter(c => markOf(it, c.code) === 1).length;
     $('mMsg').textContent = done + ' of ' + rows.length + ' marked' + (done ? ' · ' + right + ' right' : '') + '.';
-    const key = A.id + '|' + it.id + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => v.boxes.filter(b => b.item === it.id)));
+    const key = A.id + '|' + it.id + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id)));
     if (key !== mKey){
       mKey = key; box.innerHTML = '';
       // The answer key's answer to this question, for each version that has one scanned.
@@ -2054,7 +2093,7 @@
       if (keys.length){
         const kr = document.createElement('div'); kr.className = 'mk-key';
         for (const c of keys){
-          const v = verById(c.version), bs = v.boxes.filter(b => b.item === it.id);
+          const v = verById(c.version), bs = qBoxesOf(v).filter(b => b.item === it.id);
           for (const b of bs){
             const sp = c.pages[b.page]; if (!sp) continue;
             const fig = document.createElement('figure'), im = document.createElement('img');
@@ -2071,7 +2110,7 @@
         row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div>' +
           '<div class="rw"><button class="r" aria-label="Right" title="Right (R)">✓</button><button class="w" aria-label="Wrong" title="Wrong (W)">✗</button></div>';
         row.querySelector('.num').textContent = c.n;
-        const v = verById(c.version), bs = v.boxes.filter(b => b.item === it.id), crops = row.querySelector('.crops');
+        const v = verById(c.version), bs = qBoxesOf(v).filter(b => b.item === it.id), crops = row.querySelector('.crops');
         if (!bs.length) crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Not boxed on version ' + v.id + ' yet.' }));
         for (const b of bs){
           const sp = c.pages[b.page];

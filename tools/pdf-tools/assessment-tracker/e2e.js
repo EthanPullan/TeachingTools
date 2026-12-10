@@ -373,6 +373,24 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('each seated student shows their version', badges === Object.values(sent.versions).sort().join(''), badges);
   await seat.close();
 
+  // ---- Version B starts with version A's boxes; a change on B is B's own; it can go back to A's.
+  check('version B uses version A’s name box', await page.isVisible('#nameShared') && (await page.textContent('#nameShared')).includes('Uses version A'), await page.textContent('#nameShared'));
+  await page.click('#views button[data-v=mark]');
+  await page.$eval('#markMode button[data-v=box]', b => b.click());
+  await page.click('#qVerSeg button >> nth=0');
+  await page.waitForTimeout(1000); await page.waitForSelector('.sheet img[src]');
+  const mb2 = await page.locator('.sheet').boundingBox(), k = mb2.width / 612;
+  await page.mouse.move(mb2.x + 50 * k, mb2.y + 45 * k); await page.mouse.down(); await page.mouse.move(mb2.x + 380 * k, mb2.y + 85 * k, { steps: 5 }); await page.mouse.up();
+  await page.click('#qVerSeg button >> nth=1');
+  await page.waitForTimeout(1000); await page.waitForSelector('.qb');
+  check('version B shows version A’s question box', (await page.$$('.qb')).length === 1 && (await page.textContent('#qShared')).includes('uses version A'), await page.textContent('#qShared'));
+  await page.click('.qb .tag button');
+  check('removing it on B leaves A alone', (await page.$$('.qb')).length === 0 && (await page.textContent('#qShared')).includes('its own') && await page.isVisible('#qReuse'));
+  page.once('dialog', d => d.accept());
+  await page.click('#qReuse');
+  check('back to version A’s boxes', (await page.$$('.qb')).length === 1 && await page.isHidden('#qReuse'));
+  await page.click('#views button[data-v=print]');
+
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);
   await browser.close();
