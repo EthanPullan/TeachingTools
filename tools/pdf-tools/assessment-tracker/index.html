@@ -125,6 +125,11 @@
   .qrbox.bad{outline:2px solid var(--danger);}
   .qrbox:focus-visible{outline:2px solid var(--accent);}
 
+  .vrow{display:flex;align-items:center;gap:8px;font-size:13px;}
+  .vrow .vn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .vrow select{width:auto;padding:3px 6px;font-size:12.5px;}
+  .vrow.set .vn{font-weight:600;}
+  #verSeg button{flex:none;min-width:36px;}
   /* scans */
   .views{display:inline-flex;}
   .views button{min-width:84px;}
@@ -214,6 +219,11 @@
 
       <section class="section">
         <h2 class="section-title">2 · The test</h2>
+        <div class="row" id="verRow" style="margin:0 0 10px">
+          <div class="seg" id="verSeg" role="tablist" aria-label="Versions"></div>
+          <button class="btn small" id="verAdd" title="Add another version of the test, as its own PDF">＋ Version</button>
+          <button class="btn small danger" id="verDel" hidden>Remove</button>
+        </div>
         <label class="drop" id="drop">
           <input type="file" id="file" accept="application/pdf,.pdf">
           <span id="dropText">Drop the test PDF here, or click to choose it.</span>
@@ -257,6 +267,15 @@
           <p class="hint">No class list. Students write their names, and you match each copy to a student after you scan them.</p>
         </div>
         <div class="count" id="countLine"></div>
+      </section>
+
+      <section class="section" id="verSec" hidden>
+        <h2 class="section-title">Versions</h2>
+        <p class="hint" style="margin-top:0" id="verNote"></p>
+        <details id="verDetails" style="margin-top:8px">
+          <summary class="hint" style="cursor:pointer;margin:0">Change who gets which version</summary>
+          <div id="verList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
+        </details>
       </section>
 
       <section class="section" id="nameSec">
@@ -358,8 +377,8 @@
    drag a box over its "Name:" line, and download one PDF holding every copy. The name and the code are drawn
    on top of the page; the test itself is not changed.
 
-   Built in stages: named copies (1), QR codes (2) and reading scans back in (3, the Scans view) are here;
-   versions, marking and reports come next, so the saved record is shaped for them already:
+   Built in stages: named copies (1), QR codes (2), reading scans back in (3, the Scans view) and versions (4)
+   are here; marking and reports come next, so the saved record is shaped for them already:
      assessment = { id (6-letter code), title, date, mode:'named'|'codes', created, modified,
        roster:{ source:'list'|'typed', name, names:[…] } (named mode), order, spares, nCopies (codes mode),
        fontSize, duplex, qrSize:'s'|'m'|'l',
@@ -368,7 +387,9 @@
        copies:[{ n (1…), name ('' for a spare or an unnamed copy), code (5 letters, unique in this assessment), version }],
        printedAt, printed:{ [code]: { n, name, version, at } } (every copy ever downloaded),
        scans:[{ key, name, size, pages, added }], scanPages:[…] (see Scans below), assign:{ [code]: student name } (for
-       unnamed and spare copies), namesFrom (class list suggested for them) }
+       unnamed and spare copies), namesFrom (class list suggested for them),
+       verOverride:{ [code]: version id } (versions set by hand; otherwise they alternate down the list, and a copy
+       already printed keeps its version), activeVer (the version shown) }
    Copy codes stay with their name when the class is changed, so a printed copy keeps its code.
    Records live in IndexedDB (database teachingtools-assessment-tracker: 'assessments' by id, 'files' holds
    the PDF bytes). qrcode-generator (MIT) makes the codes, jsQR (Apache-2.0) reads them, pdf-lib (MIT) writes
@@ -476,7 +497,14 @@
   // ---------- the assessment being edited
   let A = null, all = [];
   let js = null, gen = 0, page = 0, previewN = 1;
-  const ver = () => A && A.versions[0];
+  const ver = () => A && (A.versions[A.activeVer || 0] || A.versions[0]);   // the version being shown
+  const verById = id => A.versions.find(v => v.id === id) || A.versions[0];
+  // A copy of the shown version for the preview (any copy will do when none has it yet).
+  function previewCopy(){
+    const v = ver(), c = A.copies[previewN - 1];
+    if (c && c.version === v.id) return c;
+    return A.copies.find(x => x.version === v.id) || { n:1, name:'', code:'XXXXX', version:v.id };
+  }
   const sizes = () => (ver() && ver().sizes) || [];
 
   function blankAssessment(){
@@ -486,7 +514,7 @@
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
       versions:[{ id:'A', file:null, sizes:[], nameBox:null, qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
-      scans:[], scanPages:[], assign:{} };
+      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0 };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
   function upgrade(a){
@@ -496,6 +524,8 @@
     if (!Array.isArray(a.scans)) a.scans = [];
     if (!Array.isArray(a.scanPages)) a.scanPages = [];
     if (!a.assign || typeof a.assign !== 'object') a.assign = {};
+    if (!a.verOverride || typeof a.verOverride !== 'object') a.verOverride = {};
+    if (!(a.activeVer >= 0 && a.activeVer < a.versions.length)) a.activeVer = 0;
     return a;
   }
 
@@ -536,7 +566,7 @@
   }
   // The two lines under a code.
   function qrLabel(copy, pageNo, total){
-    return [copy.name || (A.mode === 'named' ? 'Spare' : ''), '#' + copy.n + ' · p' + pageNo + '/' + total + ' · ' + copy.code];
+    return [copy.name || (A.mode === 'named' ? 'Spare' : ''), '#' + copy.n + (A.versions.length > 1 ? ' · ' + copy.version : '') + ' · p' + pageNo + '/' + total + ' · ' + copy.code];
   }
   // Helvetica can't write every letter; drop accents it lacks, and anything else becomes "?".
   function plainText(s){
@@ -632,6 +662,12 @@
       else { while (si < spareCodes.length && !code){ const c = spareCodes[si++]; if (!used.has(c)) code = take(c); } }
       return { n:i + 1, name, code:code || fresh(), version:'A' };
     });
+    // Versions alternate down the list (A, B, A, B…) unless set by hand. A copy already printed keeps its version.
+    const ids = A.versions.map(v => v.id), printed = A.printed || {};
+    A.copies.forEach((c, i) => {
+      const want = A.verOverride[c.code] || (printed[c.code] && printed[c.code].version);
+      c.version = ids.includes(want) ? want : ids[i % ids.length];
+    });
     previewN = Math.min(previewN, A.copies.length) || 1;
   }
 
@@ -653,7 +689,7 @@
     const v = ver();
     if (!v || !v.file) return;
     const bytes = await fileGet(v.file.key);
-    if (!bytes){ $('err').textContent = 'The PDF for this assessment is no longer in this browser. Choose it again.'; $('err').hidden = false; v.file = null; return; }
+    if (!bytes){ $('err').textContent = 'The PDF for version ' + v.id + ' is no longer in this browser. Choose it again.'; $('err').hidden = false; v.file = null; return; }
     js = await openJs(bytes);
   }
   async function openFile(f){
@@ -770,7 +806,7 @@
     el.hidden = !on;
     if (on){
       place(el, nb.r);
-      const copy = A.copies[previewN - 1], name = copy && copy.name ? copy.name : '';
+      const copy = previewCopy(), name = copy.name || '';
       const nm = el.querySelector('.nm');
       nm.textContent = name;
       if (name){
@@ -784,7 +820,7 @@
   }
   let qrKey = '';
   function renderQr(c, v, s){
-    const el = c.querySelector('.qrbox'), b = qrBlock(v, page), copy = A.copies[previewN - 1] || A.copies[0];
+    const el = c.querySelector('.qrbox'), b = qrBlock(v, page), copy = previewCopy();
     place(el, { x:b.x / s.w, y:b.y / s.h, w:b.w / s.w, h:b.h / s.h });
     el.classList.toggle('moved', b.moved); el.classList.toggle('bad', covered.has(page));
     el.title = 'QR code for this page. Drag to move it on this page only.' + (b.moved ? ' Double-click to put it back in the corner.' : '');
@@ -915,6 +951,49 @@
     A.qrSize = b.dataset.v; save(); render(); scheduleCover();
   });
   $('qrReset').onclick = () => { ver().qr.at = {}; save(); render(); scheduleCover(); };
+
+  // ---------- versions: each is its own PDF, with its own name box and code spots
+  async function showVer(k){
+    A.activeVer = k; $('err').hidden = true;
+    try { await showVersion(); } catch(e){ showErr(e.message); }
+    $('corner').value = ver().qr.corner; save(); render(); scheduleCover();
+  }
+  $('verSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.k !== A.activeVer) showVer(+b.dataset.k); });
+  $('verAdd').onclick = () => {
+    const last = A.versions[A.versions.length - 1].id, id = String.fromCharCode(last.charCodeAt(0) + 1), from = ver();
+    A.versions.push({ id, file:null, sizes:[], nameBox:from.nameBox ? JSON.parse(JSON.stringify(from.nameBox)) : null,
+      qr:{ corner:from.qr.corner, at:{} } });
+    syncCopies(); showVer(A.versions.length - 1);
+    toast('Version ' + id + ' added. Choose its PDF.');
+  };
+  $('verDel').onclick = () => {
+    const v = ver(), printed = Object.values(A.printed || {}).filter(c => c.version === v.id).length;
+    if (A.versions.length < 2 || !confirm('Remove version ' + v.id + (v.file ? ' (' + v.file.name + ')' : '') + '?' +
+      (printed ? ' ' + plural(printed, 'copy', 'copies') + ' of it have been printed; their scans would no longer be sorted.' : ''))) return;
+    if (v.file) fileDel(v.file.key).catch(() => {});
+    A.versions = A.versions.filter(x => x !== v);
+    for (const [code, id] of Object.entries(A.verOverride)) if (id === v.id) delete A.verOverride[code];
+    syncCopies(); showVer(0);
+  };
+  function renderVerList(){
+    const box = $('verList');
+    if (box.contains(document.activeElement)) return;
+    box.innerHTML = '';
+    for (const c of A.copies){
+      const row = document.createElement('div'), set = !!A.verOverride[c.code];
+      row.className = 'vrow' + (set ? ' set' : '');
+      row.innerHTML = '<span class="vn"></span><select></select>';
+      row.querySelector('.vn').textContent = c.n + ' · ' + (c.name || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
+      const sel = row.querySelector('select'); sel.dataset.code = c.code; sel.setAttribute('aria-label', 'Version for copy ' + c.n);
+      for (const x of A.versions){ const o = document.createElement('option'); o.value = o.textContent = x.id; sel.appendChild(o); }
+      sel.value = c.version;
+      box.appendChild(row);
+    }
+  }
+  $('verList').addEventListener('change', e => {
+    const code = e.target.dataset.code; if (!code) return;
+    A.verOverride[code] = e.target.value; syncCopies(); save(); e.target.blur(); render();
+  });
   $('previewSel').addEventListener('change', e => { previewN = +e.target.value; render(); });
 
   $('asmSel').addEventListener('change', e => openAssessment(e.target.value));
@@ -980,12 +1059,28 @@
       ? '<b>' + nNamed + '</b> named + <b>' + nSpare + '</b> spare = <b>' + plural(A.copies.length, 'copy', 'copies') + '</b>'
       : '<b>' + plural(A.copies.length, 'unnamed copy', 'unnamed copies') + '</b>';
 
+    const multi = A.versions.length > 1, vs = $('verSeg');
+    vs.innerHTML = '';
+    for (const [k, x] of A.versions.entries()){
+      const b = document.createElement('button'); b.textContent = x.id; b.dataset.k = k; b.setAttribute('role', 'tab');
+      b.title = 'Version ' + x.id + (x.file ? ': ' + x.file.name : ': no PDF yet');
+      b.classList.toggle('active', k === (A.activeVer || 0)); vs.appendChild(b);
+    }
+    $('verRow').hidden = !multi && !has;
+    vs.hidden = !multi; $('verDel').hidden = !multi; $('verAdd').disabled = A.versions.length >= 6;
+    $('verSec').hidden = !multi;
+    if (multi){
+      const counts = A.versions.map(x => x.id + ': ' + A.copies.filter(c => c.version === x.id).length);
+      $('verNote').textContent = 'Versions alternate down the list (' + A.versions.map(x => x.id).join(', ') + ', …). Copies: ' + counts.join(' · ') + '.' +
+        (A.printedAt ? ' Copies already printed keep the version they were printed with.' : '');
+      renderVerList();
+    }
     $('drop').classList.toggle('has-file', has);
     if (has){
       $('dropText').innerHTML = '<div class="fname"></div><div class="meta"></div>';
       $('dropText').querySelector('.fname').textContent = v.file.name;
       $('dropText').querySelector('.meta').textContent = plural(v.sizes.length, 'page') + ' · click or drop to change it';
-    } else $('dropText').textContent = 'Drop the test PDF here, or click to choose it.';
+    } else $('dropText').textContent = multi ? 'Drop the PDF for version ' + v.id + ' here, or click to choose it.' : 'Drop the test PDF here, or click to choose it.';
 
     const nb = v && v.nameBox;
     $('boxNote').textContent = !has ? 'Choose the test PDF first.'
@@ -1003,11 +1098,11 @@
     const ps = $('previewSel');
     ps.hidden = $('previewLab').hidden = !has;
     ps.innerHTML = '';
-    for (const c of A.copies){
+    for (const c of A.copies.filter(x => x.version === v.id)){
       const o = document.createElement('option'); o.value = c.n;
       o.textContent = c.n + ' · ' + (c.name || (named ? 'Spare' : 'Unnamed')) + ' · ' + c.code; ps.appendChild(o);
     }
-    ps.value = previewN;
+    ps.value = previewCopy().n;
 
     $('delBtn').hidden = untouched(A);
     renderDl(); renderSheet();
@@ -1018,14 +1113,16 @@
     if (scans){ $('empty').hidden = true; renderScanPanel(); renderScanView(); }
   }
   function renderDl(){
-    const v = ver(), has = !!(v && v.file && js), named = A.mode === 'named';
-    const problem = !has ? 'Choose the test PDF first.'
+    const named = A.mode === 'named', multi = A.versions.length > 1;
+    const used = A.versions.filter(x => A.copies.some(c => c.version === x.id)), noFile = used.find(x => !x.file), noBox = used.find(x => !x.nameBox);
+    const problem = noFile ? (multi ? 'Choose the PDF for version ' + noFile.id + ' first.' : 'Choose the test PDF first.')
       : named && !A.copies.some(c => c.name) ? 'Choose a class, or type the names.'
-      : named && !v.nameBox ? 'Drag a box over the Name: line on the page first.' : '';
+      : named && noBox ? 'Drag a box over the Name: line' + (multi ? ' on version ' + noBox.id : ' on the page') + ' first.' : '';
     $('dlBtn').disabled = !!problem || building;
-    const pages = has ? v.sizes.length : 0, per = pages + (A.duplex && pages % 2 ? 1 : 0);
-    $('dlNote').textContent = problem || (plural(A.copies.length, 'copy', 'copies') + ' × ' + plural(per, 'page') + ' = ' + plural(A.copies.length * per, 'page') +
-      (A.duplex ? ' (' + plural(A.copies.length * per / 2, 'sheet') + ')' : '') + '.' +
+    const per = c => { const n = verById(c.version).sizes.length; return n + (A.duplex && n % 2 ? 1 : 0); };
+    const total = problem ? 0 : A.copies.reduce((a, c) => a + per(c), 0), same = new Set(A.copies.map(per)).size === 1;
+    $('dlNote').textContent = problem || (plural(A.copies.length, 'copy', 'copies') + (same ? ' × ' + plural(per(A.copies[0]), 'page') : '') + ' = ' + plural(total, 'page') +
+      (A.duplex ? ' (' + plural(total / 2, 'sheet') + ')' : '') + '.' +
       (A.printedAt ? ' Last downloaded ' + new Date(A.printedAt).toLocaleString() + '.' : ''));
   }
 
@@ -1042,20 +1139,24 @@
     return { img:await out.embedPng(await png), w:c.width / k, h:c.height / k, base:(c.height - px * 1.05) / k, left:2 / k };
   }
   async function buildSet(){
-    const { PDFDocument, StandardFonts, degrees, rgb } = PDFLib, v = ver();
-    const src = await PDFDocument.load(await fileGet(v.file.key));
+    const { PDFDocument, StandardFonts, degrees, rgb } = PDFLib;
     const out = await PDFDocument.create();
     const font = await out.embedFont(StandardFonts.Helvetica);
     await loadHelv();
-    const emb = [];   // each page of the test is embedded once and drawn on every copy
-    for (const p of src.getPages()){
-      const cb = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360, swap = rot === 90 || rot === 270;
-      emb.push({ e:await out.embedPage(p, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height }),
-        rot, cw:cb.width, ch:cb.height, w:swap ? cb.height : cb.width, h:swap ? cb.width : cb.height });
+    const embs = new Map();   // each page of each version is embedded once and drawn on every copy of it
+    for (const v of A.versions){
+      if (!A.copies.some(c => c.version === v.id)) continue;
+      const src = await PDFDocument.load(await fileGet(v.file.key)), emb = [];
+      for (const p of src.getPages()){
+        const cb = p.getCropBox(), rot = ((p.getRotation().angle % 360) + 360) % 360, swap = rot === 90 || rot === 270;
+        emb.push({ e:await out.embedPage(p, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height }),
+          rot, cw:cb.width, ch:cb.height, w:swap ? cb.height : cb.width, h:swap ? cb.width : cb.height });
+      }
+      embs.set(v.id, emb);
     }
-    const nb = A.mode === 'named' ? v.nameBox : null, { PDFOperator, PDFNumber } = PDFLib;
+    const { PDFOperator, PDFNumber } = PDFLib;
     const op = (name, ...n) => PDFOperator.of(name, n.map(x => PDFNumber.of(Math.round(x * 1000) / 1000)));
-    function drawQr(sheet, copy, i, pg){
+    function drawQr(sheet, copy, i, pg, v, emb){
       const b = qrBlock(v, i), m = qrMatrix(qrText(copy, v, i + 1)), mod = b.side / (m.n + 8);
       const X = b.x, top = pg.h - b.y;   // pdf-lib measures up from the bottom
       sheet.drawRectangle({ x:X, y:top - b.h, width:b.w, height:b.h, color:rgb(1, 1, 1) });
@@ -1078,6 +1179,7 @@
       });
     }
     for (const copy of A.copies){
+      const v = verById(copy.version), emb = embs.get(v.id), nb = A.mode === 'named' ? v.nameBox : null;
       for (let i = 0; i < emb.length; i++){
         const pg = emb[i], sheet = out.addPage([pg.w, pg.h]);
         // pdf-lib rotates counter-clockwise about the lower-left corner; /Rotate is clockwise.
@@ -1092,7 +1194,7 @@
             sheet.drawImage(im.img, { x:left + f.x - im.left, y:baseY - im.base, width:im.w, height:im.h });
           }
         }
-        drawQr(sheet, copy, i, pg);
+        drawQr(sheet, copy, i, pg, v, emb);
       }
       if (A.duplex && emb.length % 2){ const last = emb[emb.length - 1]; out.addPage([last.w, last.h]); }
     }
@@ -1287,8 +1389,8 @@
   const studentOf = c => (c.name || A.assign[c.code] || '').trim();
   const copyLabel = c => '#' + c.n + ' ' + (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
   function sortScans(){
-    const N = sizes().length, known = knownCopies(), copies = new Map(), flags = [];
-    for (const c of known.values()) copies.set(c.code, Object.assign({ pages:Array(N).fill(null), extras:[] }, c));
+    const N = Math.max(...A.versions.map(v => v.sizes.length)), known = knownCopies(), copies = new Map(), flags = [];
+    for (const c of known.values()) copies.set(c.code, Object.assign({ pages:Array(verById(c.version).sizes.length).fill(null), extras:[] }, c));
     let ignored = 0, prev = null;
     const blanks = [];
     for (const sp of scanOrder()){
@@ -1298,7 +1400,7 @@
       const code = fx.code || (sp.status === 'ok' ? sp.code : null), pageNo = fx.code ? fx.page : sp.page;
       if (!fx.code && sp.status === 'blank'){ blanks.push({ sp, why:'blank', suggest:prev }); continue; }
       const c = code && copies.get(code);
-      if (c && pageNo >= 1 && pageNo <= N){
+      if (c && pageNo >= 1 && pageNo <= c.pages.length){
         if (c.pages[pageNo - 1]) flags.push({ sp, why:'dup', code, page:pageNo, other:c.pages[pageNo - 1] });
         else c.pages[pageNo - 1] = sp;
         prev = code; continue;
@@ -1337,7 +1439,7 @@
   let scanViewKey = '', showBlank = false;
   function renderScanView(){
     const box = $('scanView');
-    if (!ver() || !ver().file){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">Choose the test PDF on the Print side first: the scans are sorted against its pages.</p></div>'; scanViewKey = ''; return; }
+    if (!A.versions.some(v => v.file)){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">Choose the test PDF on the Print side first: the scans are sorted against its pages.</p></div>'; scanViewKey = ''; return; }
     const S = sortScans();
     const key = JSON.stringify([A.id, A.scanPages.length, A.scanPages.map(p => [p.fix, p.turn]), A.assign, A.copies.map(c => c.code + c.name), A.namesFrom, rosters.length]);
     if (key === scanViewKey && document.activeElement && box.contains(document.activeElement)) return;   // keep typing undisturbed
@@ -1444,7 +1546,7 @@
       });
       c.extras.forEach((sp, k) => { const ch = el('button', 'chip extra', '+' + (k + 1)); ch.title = 'Extra page'; ch.onclick = () => openViewer(sp); chips.appendChild(ch); });
       pc.appendChild(chips); tr.appendChild(pc);
-      tr.appendChild(el('td', 'code', c.code + (c.current ? '' : ' (earlier print)')));
+      tr.appendChild(el('td', 'code', (A.versions.length > 1 ? c.version + ' · ' : '') + c.code + (c.current ? '' : ' (earlier print)')));
     }
     card.appendChild(t);
     const fixed = A.scanPages.filter(p => p.fix);

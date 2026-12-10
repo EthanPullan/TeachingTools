@@ -207,6 +207,46 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const nOpts = (await page.$$('#asmSel option')).length, t = await page.inputValue('#title');
   check('new assessment is blank', t === '' && nOpts === 2, { t, nOpts });
 
+  // ---- Versions: a second PDF, alternating down the list, one copy changed by hand.
+  const b64B = await page.evaluate(async () => {
+    const d = await PDFLib.PDFDocument.create(), f = await d.embedFont('Helvetica');
+    for (let i = 0; i < 2; i++){ const pg = d.addPage([612, 792]); pg.drawText('Version B, page ' + (i + 1), { x: 60, y: 720, size: 20, font: f }); }
+    const bytes = await d.save(); let s = ''; bytes.forEach(c => s += String.fromCharCode(c)); return btoa(s);
+  });
+  const testB = path.join(tmp, 'Unit 3 Test B.pdf'); fs.writeFileSync(testB, Buffer.from(b64B, 'base64'));
+  await page.selectOption('#classSel', 'c0');
+  await page.fill('#spares', '0');
+  await page.setInputFiles('#file', testPdf);
+  await page.waitForSelector('.sheet img[src]');
+  await page.mouse.move(box.x + 100 * sx, box.y + 96 * sy); await page.mouse.down();
+  await page.mouse.move(box.x + 330 * sx, box.y + 115 * sy, { steps: 5 }); await page.mouse.up();
+  await page.click('#verAdd');
+  check('version B is shown', (await page.textContent('#verSeg button.active')) === 'B');
+  check('download waits for version B', (await page.textContent('#dlNote')).includes('version B'), await page.textContent('#dlNote'));
+  await page.setInputFiles('#file', testB);
+  await page.waitForSelector('.sheet img[src]');
+  check('versions alternate', (await page.textContent('#verNote')).includes('A: 2 · B: 2'), await page.textContent('#verNote'));
+  check('page count mixes versions', (await page.textContent('#dlNote')).startsWith('4 copies = 12 pages'), await page.textContent('#dlNote'));
+  await page.click('#verDetails summary');
+  await page.selectOption('#verList select[data-code] >> nth=0', 'B');
+  await shot('versions');
+  check('one copy moved to B', (await page.textContent('#verNote')).includes('A: 1 · B: 3'), await page.textContent('#verNote'));
+  const [vd] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+  const vout = path.join(tmp, 'versions.pdf'); await vd.saveAs(vout);
+  const vers = await page.evaluate(async b64 => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise, got = [];
+    for (let n = 1; n <= doc.numPages; n++){
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1.5 }), c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height; const x = c.getContext('2d');
+      await pg.render({ canvasContext: x, viewport: vp }).promise;
+      const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      got.push(r ? r.data.split('|').slice(2, 5).join('') : '-');
+    }
+    return got.join(' ');
+  }, fs.readFileSync(vout).toString('base64'));
+  // copies: 1 Ada (B by hand), 2 Ben (B), 3 Nguyễn (A), 4 Zoe (B); A has 3 pages + a blank back
+  check('each copy prints its own version', vers === 'B11 B12 B21 B22 A31 A32 A33 - B41 B42', vers);
+
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);
   await browser.close();
