@@ -651,10 +651,12 @@
   }
 
   /* ---------- QR codes ----------
-     What a code says, as UTF-8 text:  AT|<assessment id>|<version>|<copy number>|<page>|<copy code>|<name>
-     e.g. AT|K7Q2MX|A|12|3|X7F3K|Ada Lovelace. The copy code is what a scan is matched on; the number and
-     name are there so a page can be told apart by eye or by any phone. The name is cut to 36 bytes so the
-     code never needs more than version 4 (33 × 33 modules) at error correction M (about 15% can be lost).
+     What a code says:  AT2.<assessment id>.<copy code>.<page>, e.g. AT2.K7Q2MX.X7F3K.3 (19 characters at most).
+     The copy code is what a scan is matched on; the tool looks up the student, copy number and version from it.
+     Only capitals, digits and dots, so it is written in the QR alphanumeric mode, which with error correction H
+     (about 30% of the code can be lost) needs only version 2: 25 × 25 modules. The name, copy number and page are
+     printed as text under the code for people. Printouts made before this held
+     AT|<id>|<version>|<copy number>|<page>|<copy code>|<name> at level M; those still scan.
      A code is drawn in a fixed square whatever its version, so a shorter text just gets bigger modules.
      The square includes a white quiet zone 4 modules wide, and two lines of small text sit under it. */
   const QR_MODULE_MM = { s:0.5, m:0.6, l:0.75 };      // the module size at version 4
@@ -664,12 +666,12 @@
     for (const ch of s){ if (enc.encode(out + ch).length > max) break; out += ch; }
     return out;
   }
-  const qrText = (copy, v, pageNo) => ['AT', A.id, v.id, copy.n, pageNo, copy.code, cutBytes(copy.name || '', 36)].join('|');
+  const qrText = (copy, v, pageNo) => ['AT2', A.id, copy.code, pageNo].join('.');
   const qrCache = new Map();
   function qrMatrix(text){
     if (!qrCache.has(text)){
       qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-      const q = qrcode(0, 'M'); q.addData(text, 'Byte'); q.make();
+      const q = qrcode(0, 'H'); q.addData(text, 'Alphanumeric'); q.make();
       const n = q.getModuleCount(), rows = [];
       for (let r = 0; r < n; r++){ const row = []; for (let c = 0; c < n; c++) row.push(q.isDark(r, c)); rows.push(row); }
       if (qrCache.size > 500) qrCache.clear();
@@ -1401,6 +1403,9 @@
      A page whose code names another saved assessment is filed in that assessment instead. */
   let view = 'print';
   const parseCode = t => {
+    const n2 = /^AT2\.([2-9A-Z]{6})\.([2-9A-Z]{5})\.(\d{1,3})$/.exec(String(t || ''));
+    if (n2) return +n2[3] >= 1 ? { asm:n2[1], code:n2[2], page:+n2[3] } : null;
+    // The first printouts: AT|id|version|copy number|page|copy code|name
     const f = String(t || '').split('|');
     if (f[0] !== 'AT' || f.length < 6 || !/^[2-9A-Z]{6}$/.test(f[1]) || !/^[2-9A-Z]{5}$/.test(f[5])) return null;
     const n = +f[3], page = +f[4];
