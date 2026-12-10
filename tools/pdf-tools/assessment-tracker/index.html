@@ -130,6 +130,35 @@
   .vrow select{width:auto;padding:3px 6px;font-size:12.5px;}
   .vrow.set .vn{font-weight:600;}
   #verSeg button{flex:none;min-width:36px;}
+  #markMode button{white-space:nowrap;padding:7px 12px;}
+  /* questions and marking */
+  .qb{position:absolute;border:2px solid var(--board);background:rgba(31,61,53,.06);pointer-events:none;}
+  .qb.sel{border-color:var(--accent);background:rgba(224,152,46,.12);}
+  .qb .tag{position:absolute;left:-2px;top:-2px;transform:translateY(-100%);pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:2px;
+    background:var(--board);color:#fff;font-family:var(--mono);font-size:11px;font-weight:700;padding:1px 2px 1px 6px;border-radius:5px 5px 0 0;white-space:nowrap;}
+  .qb.sel .tag{background:var(--accent);color:var(--ink);}
+  .qb .tag button{border:none;background:none;color:inherit;cursor:pointer;font-size:12px;line-height:1;padding:0 4px;opacity:.8;}
+  .qlist{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
+  .qlist li{display:flex;align-items:center;gap:6px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;}
+  .qlist li.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+  .qlist input[type=text]{flex:1;min-width:0;width:auto;font-weight:700;padding:4px 7px;font-family:var(--mono);}
+  .qlist .vs{display:flex;gap:2px;}
+  .qlist .vs span{font-family:var(--mono);font-size:10.5px;padding:1px 4px;border-radius:4px;background:var(--panel-2);color:var(--muted);border:1px solid var(--line);}
+  .qlist .vs span.on{background:#e3f2ea;color:#22643f;border-color:#bfe0cd;}
+  .mk-view{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:8px;}
+  .mk-row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;outline:none;}
+  .mk-row:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+  .mk-row.right{border-left:5px solid var(--ok);} .mk-row.wrong{border-left:5px solid var(--danger);}
+  .mk-row .num{font-family:var(--mono);color:var(--muted);width:28px;flex:none;text-align:right;}
+  .mk-row .who{width:150px;flex:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mk-row .who small{display:block;font-weight:400;color:var(--muted);font-family:var(--mono);font-size:11px;}
+  .mk-row .crops{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
+  .mk-row .crops img{max-width:100%;max-height:280px;border:1px solid var(--line);border-radius:4px;background:var(--panel-2);display:block;cursor:zoom-in;}
+  .mk-row .crops .miss{font-size:12px;color:var(--danger);}
+  .mk-row .rw{display:flex;gap:6px;flex:none;}
+  .mk-row .rw button{width:44px;height:40px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer;}
+  .mk-row .rw button.r[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff;}
+  .mk-row .rw button.w[aria-pressed=true]{background:var(--danger);border-color:var(--danger);color:#fff;}
   /* scans */
   .views{display:inline-flex;}
   .views button{min-width:84px;}
@@ -200,6 +229,7 @@
     <div class="seg views" id="views" role="tablist" aria-label="Steps">
       <button data-v="print" class="active" role="tab">Print</button>
       <button data-v="scans" role="tab">Scans</button>
+      <button data-v="mark" role="tab">Mark</button>
     </div>
     <div class="spacer"></div>
     <label class="field-label" for="asmSel" style="margin:0">Assessment</label>
@@ -347,6 +377,20 @@
         <p class="hint">Pages are turned the right way up and put in order, with any extra pages at the end of that student's test.</p>
       </section>
      </div>
+     <div id="markPanel" hidden>
+      <section class="section">
+        <h2 class="section-title" id="qTitle">1 · Questions</h2>
+        <div class="seg" id="qVerSeg" role="tablist" aria-label="Version to box" style="margin-bottom:10px"></div>
+        <p class="hint" style="margin-top:0" id="qHint"></p>
+        <ul class="qlist" id="qList"></ul>
+      </section>
+      <section class="section">
+        <h2 class="section-title">2 · Marking</h2>
+        <p class="hint" style="margin-top:0">Every student's answer to one question, one under the other, cut from their scanned page. Mark each one right or wrong.</p>
+        <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
+        <label class="check"><input type="checkbox" id="hideNames"><span>Hide names while marking</span></label>
+      </section>
+     </div>
     </aside>
 
     <section class="stage">
@@ -359,10 +403,30 @@
         <label class="field-label" for="previewSel" id="previewLab">Preview</label>
         <select id="previewSel"></select>
       </div>
+      <div class="stage-bar" id="markBar" hidden>
+        <div class="seg" id="markMode" role="tablist" aria-label="Marking steps" style="flex:none">
+          <button data-v="box" class="active">Box questions</button>
+          <button data-v="mark">Mark</button>
+        </div>
+        <span id="mBoxNav">
+          <button class="btn small" id="mPrev" aria-label="Previous page">‹</button>
+          <span class="pg" id="mPgLabel">–</span>
+          <button class="btn small" id="mNext" aria-label="Next page">›</button>
+        </span>
+        <span id="mMarkNav" hidden>
+          <button class="btn small" id="mkPrev" aria-label="Previous question">‹</button>
+          <select id="mkQ" aria-label="Question"></select>
+          <button class="btn small" id="mkNext" aria-label="Next question">›</button>
+        </span>
+        <span class="msg" id="mMsg"></span>
+        <div class="spacer"></div>
+        <button class="btn small" id="qAddCancel" hidden>Cancel</button>
+      </div>
       <div class="scroller" id="scroller">
         <div class="empty" id="empty"><div>Choose the test PDF. Then drag a box over the <b>Name:</b> line on the page, and every copy gets its student's name there.</div></div>
         <div id="sheetWrap"></div>
         <div class="scan-view" id="scanView" hidden></div>
+        <div class="mk-view" id="markView" hidden></div>
       </div>
     </section>
   </div>
@@ -377,8 +441,8 @@
    drag a box over its "Name:" line, and download one PDF holding every copy. The name and the code are drawn
    on top of the page; the test itself is not changed.
 
-   Built in stages: named copies (1), QR codes (2), reading scans back in (3, the Scans view) and versions (4)
-   are here; marking and reports come next, so the saved record is shaped for them already:
+   Built in stages: named copies (1), QR codes (2), reading scans back in (3, the Scans view), versions (4) and
+   marking (5, the Mark view) are here; reports come next, so the saved record is shaped for them already:
      assessment = { id (6-letter code), title, date, mode:'named'|'codes', created, modified,
        roster:{ source:'list'|'typed', name, names:[…] } (named mode), order, spares, nCopies (codes mode),
        fontSize, duplex, qrSize:'s'|'m'|'l',
@@ -389,7 +453,10 @@
        scans:[{ key, name, size, pages, added }], scanPages:[…] (see Scans below), assign:{ [code]: student name } (for
        unnamed and spare copies), namesFrom (class list suggested for them),
        verOverride:{ [code]: version id } (versions set by hand; otherwise they alternate down the list, and a copy
-       already printed keeps its version), activeVer (the version shown) }
+       already printed keeps its version), activeVer (the version shown),
+       items:[{ id, label }] (the questions; each version boxes them in v.boxes:[{ item, page, r }]),
+       marks:{ [item]: { [code]: 1 right | 0 wrong } }; v.printedQr:[{ x, y, side }] is where each page's code was
+       printed, for lining scans up }
    Copy codes stay with their name when the class is changed, so a printed copy keeps its code.
    Records live in IndexedDB (database teachingtools-assessment-tracker: 'assessments' by id, 'files' holds
    the PDF bytes). qrcode-generator (MIT) makes the codes, jsQR (Apache-2.0) reads them, pdf-lib (MIT) writes
@@ -514,7 +581,7 @@
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
       versions:[{ id:'A', file:null, sizes:[], nameBox:null, qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
-      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0 };
+      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
   function upgrade(a){
@@ -526,6 +593,9 @@
     if (!a.assign || typeof a.assign !== 'object') a.assign = {};
     if (!a.verOverride || typeof a.verOverride !== 'object') a.verOverride = {};
     if (!(a.activeVer >= 0 && a.activeVer < a.versions.length)) a.activeVer = 0;
+    if (!Array.isArray(a.items)) a.items = [];
+    if (!a.marks || typeof a.marks !== 'object') a.marks = {};
+    for (const v of a.versions) if (!Array.isArray(v.boxes)) v.boxes = [];
     return a;
   }
 
@@ -785,6 +855,8 @@
   let sheetKey = '', draft = null;
   const place = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
   const showsName = () => A && A.mode === 'named';
+  let markMode = 'box';
+  const drawMode = () => view === 'mark' ? (markMode === 'box' ? 'q' : null) : view === 'print' && showsName() ? 'name' : null;
   function renderSheet(){
     const wrap = $('sheetWrap'), v = ver();
     if (!v || !v.file || !js){ wrap.innerHTML = ''; sheetKey = ''; return; }
@@ -792,7 +864,7 @@
     if (key !== sheetKey){
       sheetKey = key;
       wrap.innerHTML = '<div class="sheet"><img alt=""><div class="nbox" hidden><span class="tag">Name</span><span class="nm"></span></div><div class="nbox draft" hidden></div>' +
-        '<div class="qrbox" tabindex="0" role="img"><img alt=""></div></div>';
+        '<div class="qrbox" tabindex="0" role="img"><img alt=""></div><div class="qbs"></div></div>';
       const c = wrap.firstChild, s = v.sizes[page];
       c.style.aspectRatio = s.w + ' / ' + s.h;
       pageImg(page).then(u => { if (sheetKey === key) c.querySelector('img').src = u; }, () => {});
@@ -800,9 +872,12 @@
       qrKey = '';
     }
     const c = wrap.firstChild, s = v.sizes[page], nb = v.nameBox, el = c.querySelector('.nbox:not(.draft)');
-    renderQr(c, v, s);
-    c.classList.toggle('drawable', showsName());
-    const on = showsName() && nb && nb.page === page;
+    const boxing = drawMode() === 'q';
+    c.querySelector('.qrbox').hidden = boxing;
+    if (!boxing) renderQr(c, v, s);
+    renderQBoxes(c, v);
+    c.classList.toggle('drawable', !!drawMode());
+    const on = !boxing && showsName() && nb && nb.page === page;
     el.hidden = !on;
     if (on){
       place(el, nb.r);
@@ -863,7 +938,7 @@
     let start = null, bounds = null;
     const at = e => ({ x:frac((e.clientX - bounds.left) / bounds.width), y:frac((e.clientY - bounds.top) / bounds.height) });
     c.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || !showsName() || e.target.closest('.qrbox')) return;
+      if (e.button !== 0 || !drawMode() || e.target.closest('.qrbox') || e.target.closest('.qb .tag')) return;
       e.preventDefault(); bounds = c.getBoundingClientRect(); start = at(e); draft = null;
       c.setPointerCapture(e.pointerId);
     });
@@ -876,7 +951,10 @@
     const finish = keep => {
       if (!start) return;
       start = null; const r = draft; draft = null;
-      if (keep && r && r.w > 0.02 && r.h > 0.008){ ver().nameBox = { page, r }; save(); render(); scheduleCover(); }
+      if (keep && r && r.w > 0.02 && r.h > 0.008){
+        if (drawMode() === 'q') addQBox(r);
+        else { ver().nameBox = { page, r }; save(); render(); scheduleCover(); }
+      }
       else renderSheet();
     };
     c.addEventListener('pointerup', () => finish(true));
@@ -962,7 +1040,7 @@
   $('verAdd').onclick = () => {
     const last = A.versions[A.versions.length - 1].id, id = String.fromCharCode(last.charCodeAt(0) + 1), from = ver();
     A.versions.push({ id, file:null, sizes:[], nameBox:from.nameBox ? JSON.parse(JSON.stringify(from.nameBox)) : null,
-      qr:{ corner:from.qr.corner, at:{} } });
+      qr:{ corner:from.qr.corner, at:{} }, boxes:[] });
     syncCopies(); showVer(A.versions.length - 1);
     toast('Version ' + id + ' added. Choose its PDF.');
   };
@@ -1026,6 +1104,7 @@
     await flushSave();
     const a = all.find(x => x.id === id); if (!a) return;
     A = upgrade(a); previewN = 1; $('err').hidden = true; clearScanCaches(); scanViewKey = ''; $('scanStatus').textContent = '';
+    qSel = qAddTo = mItem = null; mKey = qListKey = qMarkSelKey = '';
     try { localStorage.setItem(LAST_LS, id); } catch(e){}
     try { await showVersion(); } catch(e){ showErr(e.message); }
     syncPanel(); fillAsmSel(); render(); scheduleCover();
@@ -1106,11 +1185,25 @@
 
     $('delBtn').hidden = untouched(A);
     renderDl(); renderSheet();
-    const scans = view === 'scans';
+    const scans = view === 'scans', marking = view === 'mark', boxing = marking && markMode === 'box';
     $('views').querySelectorAll('button').forEach(b => { b.classList.toggle('active', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
-    $('printPanel').hidden = scans; $('scanPanel').hidden = !scans; $('printBar').hidden = scans;
-    $('sheetWrap').hidden = scans; $('scanView').hidden = !scans;
+    $('printPanel').hidden = view !== 'print'; $('scanPanel').hidden = !scans; $('markPanel').hidden = !marking;
+    $('printBar').hidden = view !== 'print'; $('markBar').hidden = !marking;
+    $('sheetWrap').hidden = !(view === 'print' || boxing); $('scanView').hidden = !scans; $('markView').hidden = !marking || boxing;
     if (scans){ $('empty').hidden = true; renderScanPanel(); renderScanView(); }
+    if (marking){
+      $('empty').hidden = !boxing || has;
+      $('markMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === markMode));
+      $('mBoxNav').hidden = !boxing; $('mMarkNav').hidden = boxing; $('qAddCancel').hidden = !boxing || !qAddTo;
+      $('mPrev').disabled = !has || page <= 0; $('mNext').disabled = !has || page >= sizes().length - 1;
+      $('mPgLabel').textContent = has ? (A.versions.length > 1 ? v.id + ' · ' : '') + 'Page ' + (page + 1) + ' / ' + sizes().length : '–';
+      if (boxing){
+        const add = itemById(qAddTo);
+        $('mMsg').textContent = !has ? 'Choose the test PDF on the Print tab first.' : add ? 'Draw another box for ' + itemLabel(add) + ', e.g. where its answer carries on.' : 'Drag a box around each question, answer space included.';
+      }
+      $('hideNames').checked = hideNames;
+      renderQList(); if (!boxing) renderMarkView();
+    }
   }
   function renderDl(){
     const named = A.mode === 'named', multi = A.versions.length > 1;
@@ -1212,6 +1305,7 @@
       // Every code ever printed is kept, so a scan of an old printout still finds its copy after the class changes.
       A.printedAt = Date.now();
       for (const c of A.copies) A.printed[c.code] = { n:c.n, name:c.name, version:c.version, at:A.printedAt };
+      for (const v of A.versions) if (A.copies.some(c => c.version === v.id)) v.printedQr = v.sizes.map((_, i) => { const b = qrBlock(v, i); return { x:b.x, y:b.y, side:b.side }; });
       save();
     } catch(e){
       console.error(e);
@@ -1354,6 +1448,9 @@
   }
   function clearScanCaches(){
     for (const k of [...scanDocs.keys()]) dropScanDoc(k);
+    for (const m of [cropImgs]){ for (const p of m.values()) p.then(URL.revokeObjectURL, () => {}); m.clear(); }
+    for (const p of pageCanvases.values()) p.then(c => { c.width = c.height = 0; }, () => {});
+    pageCanvases.clear();
     for (const p of scanImgs.values()) p.then(URL.revokeObjectURL, () => {});
     scanImgs.clear();
   }
@@ -1579,7 +1676,10 @@
   $('viewerClose').onclick = closeViewer;
   $('viewer').addEventListener('click', e => { if (e.target === $('viewer')) closeViewer(); });
   $('viewerTurn').onclick = () => { if (!viewing) return; viewing.turn = ((viewing.turn || 0) + 90) % 360; save(); const sp = viewing; scanViewKey = ''; render(); openViewer(sp); };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('viewer').hidden) closeViewer(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('viewer').hidden) closeViewer(); else if (qAddTo){ qAddTo = null; render(); }
+  });
 
   /* ---------- saving the sorted pages ---------- */
   async function sortedPdf(copies){
@@ -1622,10 +1722,246 @@
     finally { building = false; render(); }
   };
 
-  // ---------- the two views
+  /* ---------- Questions and marking ----------
+     A.items are the assessment's questions as a whole: [{ id, label }]. Each version boxes them on its own
+     clean PDF: v.boxes = [{ item, page, r }] (r in page fractions; an answer that carries on gets a second
+     box). So question 3 on version A and question 5 on version B can be the same item. Marks are right or
+     wrong for now: A.marks[item][copy code] = 1 or 0.
+     A box is cut from a scanned page by lining the scan up with the clean page: the scan is turned upright,
+     its scale is taken from the page width (copiers scan the whole sheet), and the QR code's centre and tilt
+     give the shift and the slight rotation. A page placed by hand, with no code read, is only turned. */
+  let qSel = null, qAddTo = null, mItem = null, hideNames = false;
+  const itemById = id => A.items.find(x => x.id === id);
+  const itemLabel = it => (it.label || '').trim() || 'Q' + (A.items.indexOf(it) + 1);
+  function addQBox(r){
+    const v = ver();
+    let it = itemById(qAddTo);
+    const hasBox = x => v.boxes.some(b => b.item === x.id);
+    if (!it){ const sel = itemById(qSel); if (sel && !hasBox(sel)) it = sel; }
+    if (!it) it = A.items.find(x => !hasBox(x));
+    if (!it){
+      const used = A.items.map(x => +((/^Q(\d+)$/i.exec((x.label || '').trim()) || [])[1] || 0));
+      it = { id:'q' + Date.now().toString(36) + randCode(3), label:'Q' + (Math.max(A.items.length, ...used, 0) + 1) };
+      A.items.push(it);
+    }
+    v.boxes.push({ item:it.id, page, r });
+    qSel = it.id; qAddTo = null; save(); render();
+  }
+  function deleteItem(it){
+    const n = A.marks[it.id] ? Object.keys(A.marks[it.id]).length : 0;
+    if (!confirm('Delete ' + itemLabel(it) + (A.versions.length > 1 ? ' from every version' : '') + (n ? ' and the ' + plural(n, 'mark') + ' given for it' : '') + '?')) return;
+    A.items = A.items.filter(x => x !== it); delete A.marks[it.id];
+    for (const v of A.versions) v.boxes = v.boxes.filter(b => b.item !== it.id);
+    if (qSel === it.id) qSel = null; if (mItem === it.id) mItem = null;
+    save(); render();
+  }
+  function renderQBoxes(c, v){
+    const layer = c.querySelector('.qbs'); layer.innerHTML = '';
+    if (drawMode() !== 'q') return;
+    v.boxes.forEach((b, bi) => {
+      if (b.page !== page) return;
+      const it = itemById(b.item); if (!it) return;
+      const many = v.boxes.filter(x => x.item === b.item), el = document.createElement('div');
+      el.className = 'qb' + (it.id === qSel ? ' sel' : ''); place(el, b.r);
+      el.innerHTML = '<span class="tag"><span></span><button aria-label="Remove this box">×</button></span>';
+      el.querySelector('.tag span').textContent = itemLabel(it) + (many.length > 1 ? ' (' + (many.indexOf(b) + 1) + '/' + many.length + ')' : '');
+      el.querySelector('.tag').onclick = e => {
+        e.stopPropagation();
+        if (e.target.closest('button')){ v.boxes.splice(bi, 1); save(); } else qSel = it.id;
+        render();
+      };
+      layer.appendChild(el);
+    });
+    const d = c.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
+  }
+  let qListKey = '';
+  function renderQList(){
+    const ul = $('qList'), v = ver(), key = A.id + '|' + A.items.map(x => x.id).join(',');
+    if (key !== qListKey){
+      qListKey = key; ul.innerHTML = '';
+      for (const it of A.items){
+        const li = document.createElement('li'); li.dataset.id = it.id;
+        li.innerHTML = '<input type="text" aria-label="Question name" spellcheck="false" autocomplete="off"><span class="vs"></span>' +
+          '<button class="btn small qadd" title="Draw another box for this question on this version, e.g. where its answer carries on">+ box</button>' +
+          '<button class="xbtn" aria-label="Delete this question">×</button>';
+        ul.appendChild(li);
+      }
+    }
+    for (const li of ul.children){
+      const it = itemById(li.dataset.id); if (!it) continue;
+      const inp = li.querySelector('input'); if (document.activeElement !== inp) inp.value = itemLabel(it);
+      li.classList.toggle('sel', it.id === qSel);
+      li.querySelector('.qadd').classList.toggle('primary', it.id === qAddTo);
+      const vs = li.querySelector('.vs'); vs.innerHTML = '';
+      if (A.versions.length > 1) for (const x of A.versions){
+        const sp = document.createElement('span'), n = x.boxes.filter(b => b.item === it.id).length;
+        sp.textContent = x.id; sp.className = n ? 'on' : ''; sp.title = 'Version ' + x.id + (n ? ': boxed' : ': not boxed yet'); vs.appendChild(sp);
+      }
+    }
+    const qs = $('qVerSeg'); qs.innerHTML = ''; qs.hidden = A.versions.length < 2;
+    for (const [k, x] of A.versions.entries()){
+      const b = document.createElement('button'); b.textContent = 'Version ' + x.id; b.dataset.k = k; b.classList.toggle('active', k === (A.activeVer || 0)); qs.appendChild(b);
+    }
+    $('qTitle').textContent = '1 · Questions' + (A.items.length ? ' · ' + A.items.length : '');
+    const first = A.versions.indexOf(v) === 0 || !A.items.length;
+    $('qHint').innerHTML = first
+      ? 'In <b>Box questions</b>, drag a box around each question on the page, answer space included. Each new box is a new question.'
+      : 'Drag a box around each question of version ' + v.id + '. Each box goes to the next question not boxed on this version yet. If the questions are in a different order, click the question in the list first.';
+  }
+  $('qList').addEventListener('input', e => {
+    const li = e.target.closest('li'), it = li && itemById(li.dataset.id); if (!it) return;
+    it.label = e.target.value; save(); qMarkSelKey = ''; renderQBoxesOnly();
+  });
+  $('qList').addEventListener('click', e => {
+    const li = e.target.closest('li'), it = li && itemById(li.dataset.id); if (!it) return;
+    if (e.target.closest('.xbtn')) return deleteItem(it);
+    qSel = it.id;
+    if (e.target.closest('.qadd')){ qAddTo = qAddTo === it.id ? null : it.id; markMode = 'box'; }
+    else if (markMode === 'mark'){ mItem = it.id; mKey = ''; }
+    else if (!e.target.closest('input')){ const b = ver().boxes.find(x => x.item === it.id); if (b) page = b.page; }
+    render();
+  });
+  const renderQBoxesOnly = () => { const c = $('sheetWrap').firstChild; if (c && ver()) renderQBoxes(c, ver()); };
+  $('qVerSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b && +b.dataset.k !== A.activeVer) showVer(+b.dataset.k); });
+  $('markMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === markMode) return; markMode = b.dataset.v; qAddTo = null; mKey = ''; $('scroller').scrollTop = 0; render(); });
+  $('mPrev').onclick = () => goPage(page - 1);
+  $('mNext').onclick = () => goPage(page + 1);
+  $('qAddCancel').onclick = () => { qAddTo = null; render(); };
+  $('hideNames').addEventListener('change', e => { hideNames = e.target.checked; render(); });
+
+  // ---------- cutting a question out of a scanned page
+  const pageCanvases = new Map();   // the last few scanned pages, drawn upright
+  function uprightCanvas(sp){
+    const k = sp.key + '|' + sp.i + '|' + effRot(sp);
+    if (!pageCanvases.has(k)){
+      pageCanvases.set(k, enqueue(async () => {
+        const doc = await scanDoc(sp.key);
+        return (await renderScan(doc, sp.i, 2000, effRot(sp))).c;
+      }));
+      if (pageCanvases.size > 6){ const [old] = pageCanvases.keys(); pageCanvases.get(old).then(c => { c.width = c.height = 0; }, () => {}); pageCanvases.delete(old); }
+    }
+    return pageCanvases.get(k);
+  }
+  // Where a point of the clean page lands on the upright scan: { Cp (pt), Cq (px), k (px per pt), skew (rad) }.
+  function alignment(sp, v, pageIdx, W, H){
+    const sz = v.sizes[pageIdx], k = W / sz.w;
+    const pq = (v.printedQr && v.printedQr[pageIdx]) || qrBlock(v, pageIdx);
+    if (sp.status !== 'ok' || !sp.loc || sp.turn || sp.fix && sp.fix.code && sp.fix.code !== sp.code)
+      return { Cp:[sz.w / 2, sz.h / 2], Cq:[W / 2, H / 2], k, skew:0 };
+    const L = sp.loc, fx = (L.tl.x + L.tr.x + L.bl.x + L.br.x) / 4, fy = (L.tl.y + L.tr.y + L.bl.y + L.br.y) / 4;
+    const r = sp.rot || 0, up = r === 90 ? [1 - fy, fx] : r === 180 ? [1 - fx, 1 - fy] : r === 270 ? [fy, 1 - fx] : [fx, fy];
+    return { Cp:[pq.x + pq.side / 2, pq.y + pq.side / 2], Cq:[up[0] * W, up[1] * H], k, skew:(sp.skew || 0) * Math.PI / 180 };
+  }
+  const cropImgs = new Map();
+  function cropImg(sp, v, b){
+    const key = sp.key + '|' + sp.i + '|' + effRot(sp) + '|' + v.id + '|' + JSON.stringify(b);
+    if (!cropImgs.has(key)){
+      cropImgs.set(key, uprightCanvas(sp).then(src => {
+        const sz = v.sizes[b.page], a = alignment(sp, v, b.page, src.width, src.height);
+        // A little extra around the box, in case the scan sits a millimetre or two off.
+        const pad = 6, bx = b.r.x * sz.w - pad, by = b.r.y * sz.h - pad, bw = b.r.w * sz.w + 2 * pad, bh = b.r.h * sz.h + 2 * pad;
+        const kk = Math.min(3, 1400 / bw), c = document.createElement('canvas');
+        c.width = Math.round(bw * kk); c.height = Math.round(bh * kk);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        x.translate(kk * (a.Cp[0] - bx), kk * (a.Cp[1] - by)); x.scale(kk / a.k, kk / a.k); x.rotate(-a.skew); x.translate(-a.Cq[0], -a.Cq[1]);
+        x.drawImage(src, 0, 0);
+        return new Promise(r => c.toBlob(bl => { c.width = c.height = 0; r(URL.createObjectURL(bl)); }, 'image/jpeg', 0.85));
+      }));
+    }
+    return cropImgs.get(key);
+  }
+
+  // ---------- the marking list: every student's answer to one question
+  let mKey = '', qMarkSelKey = '';
+  const markOf = (it, code) => { const m = A.marks[it.id]; return m && (m[code] === 1 || m[code] === 0) ? m[code] : null; };
+  function setMark(it, code, v){
+    if (!A.marks[it.id]) A.marks[it.id] = {};
+    if (v == null) delete A.marks[it.id][code]; else A.marks[it.id][code] = v;
+    save();
+  }
+  function markRows(){
+    const S = sortScans();
+    return S.list.filter(c => c.scanned);
+  }
+  function renderMarkView(){
+    const box = $('markView'), it = itemById(mItem) || A.items[0];
+    const sel = $('mkQ'), sk = A.items.map(x => x.id + itemLabel(x)).join();
+    if (qMarkSelKey !== sk){ qMarkSelKey = sk; sel.innerHTML = ''; for (const x of A.items){ const o = document.createElement('option'); o.value = x.id; o.textContent = itemLabel(x); sel.appendChild(o); } }
+    if (!it){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">Box the questions first: choose <b>Box questions</b> above and drag a box around each one on the clean test.</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
+    mItem = it.id; sel.value = it.id;
+    const qi = A.items.indexOf(it); $('mkPrev').disabled = qi <= 0; $('mkNext').disabled = qi >= A.items.length - 1;
+    const rows = markRows();
+    if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">No scanned tests yet. Add the scans on the <b>Scans</b> tab.</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
+    const done = rows.filter(c => markOf(it, c.code) != null).length, right = rows.filter(c => markOf(it, c.code) === 1).length;
+    $('mMsg').textContent = done + ' of ' + rows.length + ' marked' + (done ? ' · ' + right + ' right' : '') + '.';
+    const key = A.id + '|' + it.id + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => v.boxes.filter(b => b.item === it.id)));
+    if (key !== mKey){
+      mKey = key; box.innerHTML = '';
+      rows.forEach((c, k) => {
+        const row = document.createElement('div'); row.className = 'mk-row'; row.tabIndex = 0; row.dataset.k = k; row.dataset.code = c.code;
+        row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div>' +
+          '<div class="rw"><button class="r" aria-label="Right" title="Right (R)">✓</button><button class="w" aria-label="Wrong" title="Wrong (W)">✗</button></div>';
+        row.querySelector('.num').textContent = c.n;
+        const v = verById(c.version), bs = v.boxes.filter(b => b.item === it.id), crops = row.querySelector('.crops');
+        if (!bs.length) crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Not boxed on version ' + v.id + ' yet.' }));
+        for (const b of bs){
+          const sp = c.pages[b.page];
+          if (!sp){ crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Page ' + (b.page + 1) + ' was not scanned.' })); continue; }
+          const im = document.createElement('img'); im.alt = ''; im.onclick = () => openViewer(sp);
+          // Shown at its real width up to the row's width.
+          im.style.width = Math.min(100, b.r.w * 100 * 1.6) + '%';
+          cropImg(sp, v, b).then(u => { im.src = u; }, () => { im.replaceWith(Object.assign(document.createElement('span'), { className:'miss', textContent:'This page could not be drawn.' })); });
+          crops.appendChild(im);
+        }
+        box.appendChild(row);
+      });
+    }
+    [...box.children].forEach(row => {
+      const c = rows[+row.dataset.k]; if (!c) return;
+      row.querySelector('.nm').textContent = hideNames ? 'Copy ' + c.n : (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed') + ' #' + c.n);
+      row.querySelector('small').textContent = A.versions.length > 1 ? 'Version ' + c.version : '';
+      const m = markOf(it, c.code);
+      row.classList.toggle('right', m === 1); row.classList.toggle('wrong', m === 0);
+      row.querySelector('.r').setAttribute('aria-pressed', m === 1); row.querySelector('.w').setAttribute('aria-pressed', m === 0);
+    });
+  }
+  function markRow(row, v){
+    const it = itemById(mItem); if (!it || !row) return;
+    const code = row.dataset.code, cur = markOf(it, code);
+    setMark(it, code, v === cur ? null : v);
+    render();
+    if (v != null && v !== cur){
+      // On to the next student still to mark, or simply the next one.
+      const rows = [...$('markView').children], i = rows.indexOf(row);
+      const next = rows.slice(i + 1).find(r => markOf(it, r.dataset.code) == null) || rows[i + 1];
+      if (next){ next.focus(); next.scrollIntoView({ block:'nearest' }); }
+    }
+  }
+  $('markView').addEventListener('click', e => {
+    const row = e.target.closest('.mk-row'); if (!row) return;
+    if (e.target.closest('.r')) markRow(row, 1);
+    else if (e.target.closest('.w')) markRow(row, 0);
+  });
+  $('markView').addEventListener('keydown', e => {
+    const row = e.target.closest('.mk-row'); if (!row || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'r' || k === '1'){ e.preventDefault(); markRow(row, 1); }
+    else if (k === 'w' || k === '0' || k === 'x'){ e.preventDefault(); markRow(row, 0); }
+    else if (k === 'delete' || k === 'backspace'){ e.preventDefault(); const it = itemById(mItem); if (it){ setMark(it, row.dataset.code, null); render(); } }
+    else if (k === 'arrowdown' || k === 'arrowup' || k === 'enter'){
+      e.preventDefault(); const t = k === 'arrowup' ? row.previousElementSibling : row.nextElementSibling;
+      if (t){ t.focus(); t.scrollIntoView({ block:'nearest' }); }
+    }
+  });
+  const mkGo = id => { mItem = id; mKey = ''; $('scroller').scrollTop = 0; render(); const r = $('markView').querySelector('.mk-row'); if (r) r.focus(); };
+  $('mkQ').onchange = e => mkGo(e.target.value);
+  $('mkPrev').onclick = () => { const i = A.items.findIndex(x => x.id === mItem); if (i > 0) mkGo(A.items[i - 1].id); };
+  $('mkNext').onclick = () => { const i = A.items.findIndex(x => x.id === mItem); if (i < A.items.length - 1) mkGo(A.items[i + 1].id); };
+
+  // ---------- the views
   $('views').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.v === view) return;
-    view = b.dataset.v; scanViewKey = ''; $('scroller').scrollTop = 0; render();
+    view = b.dataset.v; scanViewKey = ''; mKey = ''; qAddTo = null; $('scroller').scrollTop = 0; render();
   });
 
   // ---------- start

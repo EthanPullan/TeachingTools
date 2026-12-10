@@ -187,6 +187,42 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   }, fs.readFileSync(sorted).toString('base64'));
   check('sorted PDF: in order and upright', back === '1.1 1.2 1.3 2.1 2.2 3.1 3.2 3.3 - 4.1 4.2 4.3 5.1 5.2 5.3', back);
   check('spare keeps its typed name after a reload', await (async () => { await page.reload(); await page.click('#views button[data-v=scans]'); await page.waitForSelector('.ctable'); return (await page.inputValue('.ctable input[data-code]')) === 'New Student'; })());
+  // ---- Marking: box two questions on the clean test, then mark them from the scans.
+  await page.click('#views button[data-v=mark]');
+  await page.waitForSelector('.sheet img[src]');
+  const mb = await page.locator('.sheet').boundingBox(), mx = mb.width / 612, my = mb.height / 792;
+  const drag = async (x0, y0, x1, y1) => { await page.mouse.move(mb.x + x0 * mx, mb.y + y0 * my); await page.mouse.down(); await page.mouse.move(mb.x + x1 * mx, mb.y + y1 * my, { steps: 5 }); await page.mouse.up(); };
+  await drag(50, 45, 380, 85);          // the title line of page 1
+  await page.click('#mNext');
+  await drag(50, 45, 380, 85);          // the title line of page 2
+  const qs = await page.$$eval('#qList input', i => i.map(x => x.value));
+  check('two questions boxed', JSON.stringify(qs) === '["Q1","Q2"]', qs);
+  await page.click('#markMode button[data-v=mark]');
+  await page.waitForSelector('.mk-row');
+  check('a row for every test handed in', (await page.$$('.mk-row')).length === 5);
+  await page.waitForFunction(() => [...document.querySelectorAll('.mk-row .crops img')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 30000 });
+  // Each crop should hold the dark title text, whichever way its page was scanned.
+  const inks = await page.$$eval('.mk-row .crops img', ims => ims.map(im => {
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data;
+    let dark = 0; for (let k = 0; k < d.length; k += 4) if (d[k] < 100) dark++;
+    return Math.round(dark / (d.length / 4) * 1000) / 10;
+  }));
+  check('every answer is cut from the right place', inks.length === 5 && inks.every(v => v > 2), inks);
+  await shot('marking');
+  const rowsM = page.locator('.mk-row');
+  await rowsM.nth(0).focus(); await page.keyboard.press('r');
+  await page.keyboard.press('w');
+  await page.keyboard.press('1');
+  check('marked with the keyboard', (await page.textContent('#mMsg')).startsWith('3 of 5 marked · 2 right'), await page.textContent('#mMsg'));
+  check('focus moved on', await page.evaluate(() => document.activeElement.dataset.k === '3'));
+  await rowsM.nth(4).locator('.w').click();
+  await page.click('#mkNext');
+  check('on to Q2', (await page.$eval('#mkQ', s => s.selectedOptions[0].textContent)) === 'Q2' && (await page.textContent('#mMsg')).startsWith('0 of 5'));
+  await page.waitForTimeout(400);
+  await page.reload(); await page.click('#views button[data-v=mark]'); await page.click('#markMode button[data-v=mark]');
+  await page.waitForSelector('.mk-row');
+  check('marks kept after a reload', (await page.textContent('#mMsg')).startsWith('4 of 5 marked · 2 right'), await page.textContent('#mMsg'));
   await page.click('#views button[data-v=print]');
 
   await page.uncheck('#duplex');
