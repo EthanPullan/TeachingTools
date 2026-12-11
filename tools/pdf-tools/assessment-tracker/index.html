@@ -206,6 +206,7 @@
     background:var(--board);color:#fff;font-size:11px;font-weight:700;padding:1px 2px 1px 6px;border-radius:5px 5px 0 0;white-space:nowrap;}
   .bub .tag button{border:none;background:none;color:inherit;cursor:pointer;font-size:12px;line-height:1;padding:0 4px;opacity:.8;}
   .qlist .qbub{padding-left:6px;padding-right:6px;} .qlist .qbub.on:not(.primary){background:#e3f2ea;border-color:#bfe0cd;color:#22643f;}
+  #mkTools button.clear{color:var(--danger);} #mkTools button.clear:disabled{color:var(--muted);opacity:.5;cursor:default;}
   .mk-row .sofar{font-family:var(--mono);font-size:13px;color:var(--muted);}
   #mMarkNav{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}
   #mkKindWrap{display:inline-flex;align-items:center;gap:6px;margin-left:6px;}
@@ -542,7 +543,7 @@
         <p class="hint" style="margin-top:0">Every student's answer to one question, one under the other, cut from their scanned page. A question is marked right or wrong unless you switch it to <b>Score</b> above the list, with the points it is out of.</p>
         <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, or the number of points (<b>Shift</b> + the number for a half more, or <b>.</b> to add or take off a half); <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
         <p class="hint"><b>Take off</b> questions start full: <b>F</b> full marks, <b>1</b> or <b>2</b> take off that much, <b>.</b> takes off 0.5, <b>Backspace</b> undoes the last, <b>Enter</b> or <b>↓</b> next student.</p>
-        <p class="hint">To draw on the answers, pick <b>✗</b> or <b>○</b> above the list. On a Take off question each ✗ takes off its amount. Click a mark again to remove it; <b>Ctrl+Z</b> undoes the last one.</p>
+        <p class="hint">To draw on the answers, pick <b>✗</b> or <b>○</b> above the list. On a Take off question each ✗ takes off its amount. Click a mark again to remove it; <b>Ctrl+Z</b> undoes the last one; <b>Clear</b> removes every mark drawn on this question.</p>
         <p class="hint" id="mkVerHint" hidden>To mark one version at a time, pick it at the top. Its questions then come in that version's own order.</p>
         <div class="row"><button class="btn wide" id="readBub" disabled><span class="ic">◉</span>Read the mark bubbles</button></div>
         <p class="hint">Fills in the marks from the bubbles filled in on the scans. A mark you gave by hand is kept; an unclear strip (two bubbles filled) is left for you and flagged.</p>
@@ -3057,11 +3058,45 @@
     if (box.dataset.k !== k){
       box.dataset.k = k; box.innerHTML = '';
       for (const [v, t, tip] of tools){ const b = document.createElement('button'); b.dataset.tool = v; b.textContent = t; b.title = tip + (v ? '. Click a mark again to remove it.' : ''); box.appendChild(b); }
+      const cl = document.createElement('button'); cl.className = 'clear'; cl.dataset.clear = '1'; cl.textContent = 'Clear';
+      cl.title = 'Remove every ✗ and circle drawn on this question’s answers'; box.appendChild(cl);
     }
+    box.querySelector('.clear').disabled = !drawnOn(it).length;
     box.querySelectorAll('button').forEach(b => { b.classList.toggle('active', b.dataset.tool === mTool); b.setAttribute('aria-pressed', b.dataset.tool === mTool); });
     $('markView').classList.toggle('drawing', !!mTool);
   }
-  $('mkTools').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ mTool = b.dataset.tool; render(); } });
+  $('mkTools').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.clear) return clearDrawn(itemById(mItem));
+    mTool = b.dataset.tool; render();
+  });
+  // The marks drawn on one question's answers, for every student: its ✗s that took off points, and any other
+  // ✗ or circle that sits on one of its boxes (a little around it included, as the crop shows).
+  function drawnOn(it){
+    const out = []; if (!it) return out;
+    if (isOff(it)) for (const [code, l] of Object.entries(A.offs[it.id] || {})) for (const o of l) if (o.at) out.push({ arr:l, x:o, it, code });
+    const verOf = new Map(sortScans().list.map(c => [c.code, verById(c.version)]));
+    for (const [code, l] of Object.entries(A.ann)){
+      const v = verOf.get(code); if (!v) continue;
+      const bs = qBoxesOf(v).filter(b => b.item === it.id);
+      for (const m of l){
+        const sz = v.sizes[m.page]; if (!sz) continue;
+        const px = 6 / sz.w, py = 6 / sz.h;
+        if (bs.some(b => b.page === m.page && m.x >= b.r.x - px && m.x <= b.r.x + b.r.w + px && m.y >= b.r.y - py && m.y <= b.r.y + b.r.h + py)) out.push({ arr:l, x:m, code });
+      }
+    }
+    return out;
+  }
+  function clearDrawn(it){
+    const all = drawnOn(it); if (!all.length) return;
+    const paid = all.filter(d => d.it).length, people = new Set(all.map(d => d.code)).size;
+    if (!confirm('Remove the ' + plural(all.length, 'mark') + ' drawn on ' + itemLabel(it) + ' for ' + plural(people, 'student') + '?' +
+      (paid ? ' The ' + plural(paid, '✗') + ' that took off points give them back.' : ''))) return;
+    for (const d of all){ const i = d.arr.indexOf(d.x); if (i >= 0) d.arr.splice(i, 1); if (d.it){ handMarkedIf(d.it.id, d.code); offRecalc(d.it, d.code); } }
+    save(); render();
+    toast('Removed ' + plural(all.length, 'mark') + '.', 'ok');
+  }
+  const handMarkedIf = (item, code) => { if (typeof handMarked === 'function') handMarked(item, code); };
   // Every mark on one page of one copy: its drawings, and the ✗s of every Take off question.
   function marksOn(code, page){
     const out = [];

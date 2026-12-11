@@ -447,6 +447,12 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
     return { text: (await pg.getTextContent()).items.map(i => i.str).join(' '), red };
   }, fs.readFileSync(await hb3.path()).toString('base64'));
   check('hand back: the ✗ with its take-off, the circle and the score', hb3I.text.includes('16.5/20') && hb3I.text.includes('-2') && hb3I.red > 300, hb3I);
+  // Clear: every mark drawn on this question, for every student, in one go.
+  await page.click('#views button[data-v=mark]'); await page.waitForSelector('.mk-row .cw');
+  check('Clear is offered when something is drawn', !(await page.isDisabled('#mkTools button.clear')));
+  page.once('dialog', d => { check('Clear asks first, saying the points come back', d.message().includes('2 marks') && d.message().includes('give them back'), d.message()); d.accept(); });
+  await page.click('#mkTools button.clear');
+  check('Clear removes the ✗s and circles and gives the points back', (await tally(0)) === '20 −1 −0.5 = 18.5' && (await page.locator('.mk-row').nth(0).locator('svg.marks ellipse, svg.marks path').count()) === 0 && await page.isDisabled('#mkTools button.clear'), await tally(0));
   await page.click('#views button[data-v=print]');
 
   await page.uncheck('#duplex');
