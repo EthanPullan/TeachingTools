@@ -3087,7 +3087,7 @@
       for (const m of l){
         const sz = v.sizes[m.page]; if (!sz) continue;
         const px = 6 / sz.w, py = 6 / sz.h;
-        if (bs.some(b => b.page === m.page && m.x >= b.r.x - px && m.x <= b.r.x + b.r.w + px && m.y >= b.r.y - py && m.y <= b.r.y + b.r.h + py)) out.push({ arr:l, x:m, code });
+        if (m.item ? m.item === it.id : bs.some(b => b.page === m.page && m.x >= b.r.x - px && m.x <= b.r.x + b.r.w + px && m.y >= b.r.y - py && m.y <= b.r.y + b.r.h + py)) out.push({ arr:l, x:m, code });
       }
     }
     return out;
@@ -3103,11 +3103,14 @@
     toast('Removed ' + plural(all.length, 'mark') + (paid ? '; the points taken off by ' + plural(paid, '✗') + ' are back' : '') + '.', 'ok');
   }
   const handMarkedIf = (item, code) => { if (typeof handMarked === 'function') handMarked(item, code); };
-  // Every mark on one page of one copy: its drawings, and the ✗s of every Take off question.
-  function marksOn(code, page){
-    const out = [];
-    for (const m of A.ann[code] || []) if (m.page === page) out.push({ m, arr:A.ann[code] });
+  /* Every mark on one page of one copy: its drawings, and the ✗s of every Take off question (all of them for the
+     hand-back PDF). With a question (and the copy's version), only that question's: a drawing carries the question
+     it was drawn on (m.item); one drawn before that was kept counts where it sits inside the question's box. */
+  function marksOn(code, page, only, v){
+    const out = [], inBox = m => qBoxesOf(v).some(b => b.item === only && b.page === page && m.x >= b.r.x && m.x <= b.r.x + b.r.w && m.y >= b.r.y && m.y <= b.r.y + b.r.h);
+    for (const m of A.ann[code] || []) if (m.page === page && (!only || m.item === only || (!m.item && v && inBox(m)))) out.push({ m, arr:A.ann[code] });
     for (const [item, byCode] of Object.entries(A.offs)){
+      if (only && item !== only) continue;
       const it = itemById(item); if (!isOff(it)) continue;
       for (const o of byCode[code] || []) if (o.at && o.at.page === page) out.push({ m:Object.assign({ t:'x', a:o.a }, o.at), o, it, arr:byCode[code] });
     }
@@ -3116,7 +3119,7 @@
   function drawMarks(cw){
     const g = cw._g, lay = cw.querySelector('svg.marks'); if (!g || !lay) return;
     lay.innerHTML = '';
-    for (const { m } of marksOn(g.c.code, g.page)){
+    for (const { m } of marksOn(g.c.code, g.page, mItem, g.v)){
       const x = m.x * g.sz.w - g.ox, y = m.y * g.sz.h - g.oy, u = 6;
       if (m.t === 'o') svgEl('ellipse', { cx:x, cy:y, rx:m.rx * g.sz.w, ry:m.ry * g.sz.h }, lay);
       else {
@@ -3145,12 +3148,12 @@
     drag = null; cw._draft = null;
     const code = g.c.code, it = itemById(mItem), F = (x, y) => ({ page:g.page, x:x / g.sz.w, y:y / g.sz.h });
     if (mTool === 'o' && moved){
-      const m = Object.assign({ t:'o' }, F((p0.x + p.x) / 2, (p0.y + p.y) / 2), { rx:Math.max(4, Math.abs(p.x - p0.x) / 2) / g.sz.w, ry:Math.max(4, Math.abs(p.y - p0.y) / 2) / g.sz.h });
+      const m = Object.assign({ t:'o', item:it && it.id }, F((p0.x + p.x) / 2, (p0.y + p.y) / 2), { rx:Math.max(4, Math.abs(p.x - p0.x) / 2) / g.sz.w, ry:Math.max(4, Math.abs(p.y - p0.y) / 2) / g.sz.h });
       (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
       save(); render(); return;
     }
     // A click on a mark removes it (a ✗ worth points gives them back); anywhere else adds one.
-    const near = marksOn(code, g.page).map(h => {
+    const near = marksOn(code, g.page, it && it.id, g.v).map(h => {
       const x = h.m.x * g.sz.w, y = h.m.y * g.sz.h, dx = p.x - x, dy = p.y - y;
       if (h.m.t !== 'o') return { h, d:Math.hypot(dx, dy) <= 9 ? Math.hypot(dx, dy) : Infinity };
       const rx = h.m.rx * g.sz.w, ry = h.m.ry * g.sz.h, e2 = Math.sqrt(dx * dx / (rx * rx) + dy * dy / (ry * ry));
@@ -3160,13 +3163,13 @@
       const { h } = near, i = h.arr.indexOf(h.o || h.m); if (i >= 0) h.arr.splice(i, 1);
       if (h.it) offRecalc(h.it, code);
     } else if (mTool === 'o'){
-      const m = Object.assign({ t:'o' }, F(p.x, p.y), { rx:10 / g.sz.w, ry:10 / g.sz.h });
+      const m = Object.assign({ t:'o', item:it && it.id }, F(p.x, p.y), { rx:10 / g.sz.w, ry:10 / g.sz.h });
       (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
     } else if (/^x\d/.test(mTool) && isOff(it)){
       const o = { a:+mTool.slice(1), at:F(p.x, p.y) }; handMarked(it.id, code); offList(it, code).push(o); offRecalc(it, code);
       drawUndo.push({ asm:A.id, item:it.id, code, o });
     } else {
-      const m = Object.assign({ t:'x' }, F(p.x, p.y)); (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
+      const m = Object.assign({ t:'x', item:it && it.id }, F(p.x, p.y)); (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
     }
     save(); render();
   });
@@ -3243,7 +3246,7 @@
     }
     // Leaving Take off: the marks stay as points, and its ✗s stay on the page as plain marks.
     if (kind !== 'off' && isOff(it)){
-      for (const [c, l] of Object.entries(A.offs[it.id] || {})) for (const o of l) if (o.at) (A.ann[c] || (A.ann[c] = [])).push(Object.assign({ t:'x' }, o.at));
+      for (const [c, l] of Object.entries(A.offs[it.id] || {})) for (const o of l) if (o.at) (A.ann[c] || (A.ann[c] = [])).push(Object.assign({ t:'x', item:it.id }, o.at));
       delete A.offs[it.id];
     }
     if (kind === 'rw') delete it.kind; else it.kind = kind;

@@ -458,6 +458,22 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   page.once('dialog', d => { check('Clear all asks first, saying the points come back', d.message().includes('2 marks') && d.message().includes('2 students') && d.message().includes('give them back'), d.message()); d.accept(); });
   await page.click('#mkTools button.clear');
   check('Clear all removes every student’s marks on this question', (await page.locator('svg.marks path').count()) === 0 && await page.isDisabled('#mkTools button.clear'));
+  // Marks stay with the question they were drawn on, even where two questions' boxes overlap.
+  await page.click('#markMode button[data-v=box]');
+  while (!(await page.isDisabled('#mPrev'))) await page.click('#mPrev');
+  await page.click('#qList li:nth-child(2) .qadd'); await drag(50, 45, 380, 85);
+  await page.click('#markMode button[data-v=mark]');
+  await page.selectOption('#mkQ', { label: 'Q1' }); await page.waitForSelector('.mk-row .cw img');
+  await page.click('#mkTools button[data-tool=x1]');
+  const q1b = await page.locator('.mk-row').nth(0).locator('.cw').boundingBox(); await page.mouse.click(q1b.x + q1b.width * 0.6, q1b.y + q1b.height * 0.5);
+  await page.selectOption('#mkQ', { label: 'Q2a' }); await page.waitForSelector('.mk-row .cw img');
+  const q2Paths = await page.locator('.mk-row').nth(0).locator('svg.marks path').count();
+  await page.click('#mkTools button[data-tool=x]');
+  const q2b = await page.locator('.mk-row').nth(0).locator('.cw').nth(1).boundingBox(); await page.mouse.click(q2b.x + q2b.width * 0.3, q2b.y + q2b.height * 0.5);
+  const q2After = await page.locator('.mk-row').nth(0).locator('svg.marks path').count();
+  await page.click('#mkTools button[data-tool=""]');
+  await page.selectOption('#mkQ', { label: 'Q1' }); await page.waitForSelector('.mk-row .cw img');
+  check('another question’s ✗s are not shown on this one', q2Paths === 0 && q2After === 1 && (await page.locator('.mk-row').nth(0).locator('svg.marks path').count()) === 1 && (await tally(0)).endsWith('= 17.5'), { q2Paths, q2After, t: await tally(0) });
   await page.click('#views button[data-v=print]');
 
   await page.uncheck('#duplex');
