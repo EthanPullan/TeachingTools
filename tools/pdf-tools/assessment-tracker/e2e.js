@@ -391,6 +391,34 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('back to version A’s boxes', (await page.$$('.qb')).length === 1 && await page.isHidden('#qReuse'));
   await page.click('#views button[data-v=print]');
 
+  // ---- Backup: save every assessment to one file, open it in a fresh browser profile.
+  const before = await page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.filter(a => a.title.trim() || a.versions[0].file).map(a => a.id + ':' + Object.keys(a.marks).length + ':' + a.scans.length).sort().join(' ')); }; }));
+  await page.click('#bkBtn');
+  check('backup is due before the first one', await page.evaluate(() => document.getElementById('bkBtn').classList.contains('due')));
+  const [bk] = await Promise.all([page.waitForEvent('download'), page.click('#bkSave')]);
+  const bkFile = path.join(tmp, bk.suggestedFilename()); await bk.saveAs(bkFile);
+  check('backup file named by date', /^Assessment Tracker backup \d{4}-\d\d-\d\d\.atbackup$/.test(bk.suggestedFilename()), bk.suggestedFilename());
+  check('no longer due after a backup', !(await page.evaluate(() => document.getElementById('bkBtn').classList.contains('due'))));
+  const ctx2 = await browser.newContext({ acceptDownloads: true, viewport: { width: 1300, height: 1400 } });
+  const p2 = await ctx2.newPage(); p2.on('pageerror', e => errors.push('RESTORE ' + e.message));
+  await p2.goto(URL); await p2.waitForTimeout(500);
+  p2.once('dialog', d => { check('restore asks first, naming what it adds', d.message().includes('Add ') && d.message().includes('Unit 3 Test'), d.message()); d.accept(); });
+  await p2.click('#bkBtn'); await p2.setInputFiles('#bkFile', bkFile); await p2.waitForTimeout(1500);
+  const after = await p2.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.filter(a => a.title.trim() || a.versions[0].file).map(a => a.id + ':' + Object.keys(a.marks).length + ':' + a.scans.length).sort().join(' ')); }; }));
+  check('restored assessments, marks and scans match', after === before && before.length > 0, { before, after });
+  const fileCount = await p2.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('files').objectStore('files').count(); g.onsuccess = () => r(g.result); }; }));
+  check('restored the PDFs and scans', fileCount >= 3, fileCount);
+  await p2.selectOption('#asmSel', { index: (await p2.$$eval('#asmSel option', os => os.findIndex(o => o.textContent.startsWith('Unit 3 Test')))) });
+  await p2.waitForTimeout(500); await p2.click('#views button[data-v=scans]'); await p2.waitForTimeout(800);
+  check('restored scans open', (await p2.textContent('#scanPanel')).includes('page'), (await p2.textContent('#scanPanel')).slice(0, 200));
+  p2.once('dialog', d => { errors.push('unexpected dialog ' + d.message()); d.dismiss(); });
+  await p2.setInputFiles('#bkFile', bkFile); await p2.waitForTimeout(800);
+  check('opening the same backup again changes nothing', (await p2.textContent('#toasts')).includes('already has everything'), await p2.textContent('#toasts'));
+  fs.writeFileSync(path.join(tmp, 'junk.atbackup'), 'hello');
+  await p2.setInputFiles('#bkFile', path.join(tmp, 'junk.atbackup')); await p2.waitForTimeout(300);
+  check('a wrong file is refused', (await p2.textContent('#toasts')).includes('not an Assessment Tracker backup'));
+  await ctx2.close();
+
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);
   await browser.close();

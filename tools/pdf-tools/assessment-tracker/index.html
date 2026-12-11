@@ -53,6 +53,12 @@
   .btn.danger:hover{background:var(--danger-soft);}
   .btn.small{padding:5px 9px;font-size:12px;border-radius:7px;}
   .btn.wide{width:100%;justify-content:center;}
+  .btn.due{border-color:var(--accent);background:var(--accent-soft);}
+  .bk-wrap{position:relative;}
+  .bk-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:800;width:320px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;box-shadow:0 8px 24px rgba(20,40,33,.16);padding:12px 14px;}
+  .bk-pop .hint{margin:6px 0 10px;}
+  .bk-pop .btn{margin-bottom:6px;}
   .btn[disabled]{opacity:.45;cursor:not-allowed;pointer-events:none;}
   .btn .ic{font-size:15px;line-height:1;}
 
@@ -257,6 +263,16 @@
     <label class="field-label" for="asmSel" style="margin:0">Assessment</label>
     <select id="asmSel" aria-label="Open a saved assessment"></select>
     <button class="btn small" id="newBtn"><span class="ic">＋</span>New</button>
+    <div class="bk-wrap">
+      <button class="btn small" id="bkBtn" aria-expanded="false" aria-controls="bkPop">Backup</button>
+      <div class="bk-pop" id="bkPop" hidden>
+        <p class="hint" style="margin-top:0">Everything here lives only in this browser. Clearing the browser's data, or a new computer, loses it. A backup file holds every assessment with its test PDFs, scans and marks.</p>
+        <button class="btn primary wide" id="bkSave"><span class="ic">⬇</span>Save a backup file</button>
+        <button class="btn wide" id="bkOpen"><span class="ic">⬆</span>Open a backup file…</button>
+        <input type="file" id="bkFile" accept=".atbackup,application/octet-stream" hidden>
+        <p class="hint" id="bkNote" style="margin-bottom:0"></p>
+      </div>
+    </div>
   </header>
   <div class="main">
     <aside class="panel">
@@ -595,6 +611,92 @@
   const fileGet = k => dbRun('files', 'readonly', s => s.get(k));
   const filePut = (k, bytes) => dbRun('files', 'readwrite', s => s.put(bytes, k));
   const fileDel = k => dbRun('files', 'readwrite', s => s.delete(k));
+
+  /* ---------- Backup file: every assessment with the files it uses, in one download ----------
+     Layout: "ATBACKUP\n", the length of the header as 10 digits and "\n", the header (JSON:
+     { format:'assessment-tracker-backup', version:1, savedAt, assessments:[…], files:[{ key, offset, length }] },
+     offsets counted from the end of the header), then the files' bytes one after another. Opening one merges it:
+     an assessment not on this computer is added, one on both keeps whichever was changed last, and nothing is
+     deleted. The time of the last backup is kept in localStorage (a fact about this computer). */
+  const BK_MAGIC = 'ATBACKUP\n', BK_LS = 'teachingtools:assessmentTracker:lastBackup';
+  const fileKeys = a => a.versions.filter(v => v.file).map(v => v.file.key).concat((a.scans || []).map(sc => sc.key));
+  const fmtSize = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB';
+  async function saveBackup(){
+    await flushSave();
+    const list = all.filter(a => !untouched(a)).map(a => JSON.parse(JSON.stringify(a)));
+    if (!list.length){ toast('There is nothing to back up yet.'); return; }
+    const keys = [...new Set(list.flatMap(fileKeys))], files = [], parts = [];
+    let offset = 0, missing = 0;
+    for (const key of keys){
+      const bytes = await fileGet(key);
+      if (!bytes){ missing++; continue; }
+      const blob = new Blob([bytes]);
+      files.push({ key, offset, length:blob.size }); parts.push(blob); offset += blob.size;
+    }
+    const savedAt = Date.now();
+    const head = new TextEncoder().encode(JSON.stringify({ format:'assessment-tracker-backup', version:1, savedAt, assessments:list, files }));
+    const blob = new Blob([BK_MAGIC + String(head.length).padStart(10, '0') + '\n', head].concat(parts), { type:'application/octet-stream' });
+    const d = new Date(savedAt), stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url; link.download = 'Assessment Tracker backup ' + stamp + '.atbackup';
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    try { localStorage.setItem(BK_LS, String(savedAt)); } catch(e){}
+    toast('Backup saved: ' + plural(list.length, 'assessment') + ', ' + fmtSize(blob.size) + '.' + (missing ? ' ' + plural(missing, 'file') + ' could not be read and were left out.' : ''), missing ? 'err' : '');
+    renderBackup();
+  }
+  // Reads a backup file into { savedAt, assessments, files:Map(key → bytes) }, or throws a plain reason.
+  async function readBackup(file){
+    const buf = new Uint8Array(await file.arrayBuffer()), dec = new TextDecoder();
+    const bad = 'This is not an Assessment Tracker backup file.';
+    if (dec.decode(buf.subarray(0, 9)) !== BK_MAGIC || buf[19] !== 10) throw new Error(bad);
+    const n = +dec.decode(buf.subarray(9, 19)), start = 20 + n;
+    if (!(n > 0) || start > buf.length) throw new Error('This backup file is cut short.');
+    let h; try { h = JSON.parse(dec.decode(buf.subarray(20, start))); } catch(e){ throw new Error(bad); }
+    if (!h || h.format !== 'assessment-tracker-backup' || !Array.isArray(h.assessments) || !Array.isArray(h.files)) throw new Error(bad);
+    if (h.version > 1) throw new Error('This backup was made by a newer Assessment Tracker. Reload the page and try again.');
+    const files = new Map();
+    for (const f of h.files){
+      if (typeof f.key !== 'string' || !(f.offset >= 0) || !(f.length >= 0) || start + f.offset + f.length > buf.length) throw new Error('This backup file is cut short.');
+      files.set(f.key, buf.slice(start + f.offset, start + f.offset + f.length).buffer);
+    }
+    const ok = a => a && typeof a.id === 'string' && Array.isArray(a.versions) && a.versions.length && typeof a.title === 'string';
+    return { savedAt:h.savedAt, assessments:h.assessments.filter(ok), files };
+  }
+  async function openBackup(file){
+    let b; try { b = await readBackup(file); } catch(e){ toast(e.message, 'err'); return; }
+    await flushSave();
+    const here = new Map(all.filter(a => !untouched(a)).map(a => [a.id, a]));
+    const add = b.assessments.filter(a => !here.has(a.id)), newer = b.assessments.filter(a => here.has(a.id) && (a.modified || 0) > (here.get(a.id).modified || 0));
+    const same = b.assessments.length - add.length - newer.length;
+    const when = b.savedAt ? new Date(b.savedAt).toLocaleString([], { dateStyle:'medium', timeStyle:'short' }) : 'an unknown date';
+    if (!add.length && !newer.length){ toast('Nothing to bring in: this computer already has everything in the backup from ' + when + '.'); return; }
+    const t = (x, w) => x.map(a => '  • ' + (a.title.trim() || 'Untitled') + (a.date ? ' (' + a.date + ')' : '')).slice(0, 8).join('\n') + (x.length > 8 ? '\n  • …and ' + (x.length - 8) + ' more' : '');
+    if (!confirm('Backup from ' + when + '.\n\n' +
+      (add.length ? 'Add ' + plural(add.length, 'assessment') + ' not on this computer:\n' + t(add) + '\n\n' : '') +
+      (newer.length ? 'Replace ' + plural(newer.length, 'assessment') + ' with the backup’s newer copy:\n' + t(newer) + '\n\n' : '') +
+      (same ? plural(same, 'assessment') + ' on this computer ' + (same === 1 ? 'is' : 'are') + ' the same or newer and stay as they are. ' : '') +
+      'Nothing is deleted.')) return;
+    try {
+      for (const a of add.concat(newer)) for (const k of fileKeys(a)) if (b.files.has(k)) await filePut(k, b.files.get(k));
+      for (const a of add.concat(newer)) await dbPut(a);
+    } catch(e){ toast('The backup could not be stored in this browser: ' + (e && e.message || e), 'err'); return; }
+    const keep = A && A.id;
+    all = await dbAll();
+    const pick = keep && all.some(a => a.id === keep) && !newer.some(a => a.id === keep) ? keep : (add.concat(newer)[0] || {}).id;
+    if (pick) await openAssessment(pick);
+    toast('Brought in ' + plural(add.length + newer.length, 'assessment') + ' from the backup.');
+    $('bkPop').hidden = true; $('bkBtn').setAttribute('aria-expanded', 'false');
+  }
+  // Last backup, and a nudge on the button when there are changes a week or more after it.
+  function renderBackup(){
+    let last = 0; try { last = +localStorage.getItem(BK_LS) || 0; } catch(e){}
+    const real = all.filter(a => !untouched(a)), changed = Math.max(0, ...real.map(a => a.modified || 0));
+    const due = real.length > 0 && changed > last && Date.now() - last > 7 * 864e5;
+    $('bkBtn').classList.toggle('due', due);
+    $('bkBtn').title = due ? (last ? 'No backup for over a week' : 'Never backed up on this computer') : '';
+    $('bkNote').textContent = (last ? 'Last backup from this computer: ' + new Date(last).toLocaleString([], { dateStyle:'medium', timeStyle:'short' }) + '.' : 'No backup saved from this computer yet.') +
+      (changed > last && last ? ' There are changes since.' : '');
+  }
 
   let saveTimer = 0, saveWarned = false;
   function save(){
@@ -1314,7 +1416,7 @@
     }
     ps.value = previewCopy().n;
 
-    $('delBtn').hidden = untouched(A);
+    $('delBtn').hidden = untouched(A); renderBackup();
     renderDl(); renderSheet();
     const scans = view === 'scans', marking = view === 'mark', boxing = marking && markMode === 'box';
     $('views').querySelectorAll('button').forEach(b => { b.classList.toggle('active', b.dataset.v === view); b.setAttribute('aria-selected', b.dataset.v === view); });
@@ -2332,6 +2434,12 @@
     const b = e.target.closest('button'); if (!b || b.dataset.v === view) return;
     view = b.dataset.v; scanViewKey = ''; mKey = ''; qAddTo = null; $('scroller').scrollTop = 0; render();
   });
+
+  $('bkBtn').onclick = () => { const p = $('bkPop'); p.hidden = !p.hidden; $('bkBtn').setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) renderBackup(); };
+  document.addEventListener('pointerdown', e => { if (!$('bkPop').hidden && !e.target.closest('.bk-wrap')){ $('bkPop').hidden = true; $('bkBtn').setAttribute('aria-expanded', 'false'); } });
+  $('bkSave').onclick = () => saveBackup().catch(e => toast('The backup could not be made: ' + (e && e.message || e), 'err'));
+  $('bkOpen').onclick = () => $('bkFile').click();
+  $('bkFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openBackup(f); };
 
   // ---------- start
   // Saving waits a moment after each change; don't lose that moment when the tab is closed or hidden.
