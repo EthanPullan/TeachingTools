@@ -180,6 +180,18 @@
   .mk-row .rw button.pt[aria-pressed=true]{background:var(--board);border-color:var(--board);color:#fff;}
   .mk-row .rw .ptin{width:70px;font-family:var(--mono);font-size:16px;font-weight:700;text-align:right;}
   .mk-row .rw .of{align-self:center;font-family:var(--mono);color:var(--muted);}
+  .mk-row .tally{flex-basis:100%;text-align:right;font-family:var(--mono);font-size:12.5px;color:var(--muted);}
+  .mk-row .rw button.off,.mk-row .rw button.full,.mk-row .rw button.undo{width:auto;padding:0 9px;font-size:13.5px;}
+  .mk-row .rw button.off{color:var(--danger);} .mk-row .rw button.undo:disabled{opacity:.35;cursor:default;}
+  .mk-row .cw{position:relative;display:block;max-width:100%;}
+  .mk-row .cw img{width:100%;max-height:none;}
+  .mk-row .cw svg.marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;}
+  .mk-row .cw svg.marks path,.mk-row .cw svg.marks ellipse{fill:none;stroke:#cc1f1a;stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke;}
+  .mk-row .cw svg.marks ellipse.draft{stroke-dasharray:4 3;}
+  .mk-row .cw svg.marks text{fill:#cc1f1a;font:700 10px var(--mono);}
+  .mk-view.drawing .cw{cursor:crosshair;touch-action:none;}
+  .mk-view.drawing .cw img{cursor:crosshair;}
+  #mkTools{flex:none;margin-left:6px;} #mkTools[hidden]{display:none;} #mkTools button{white-space:nowrap;}
   .mk-row .sofar{font-family:var(--mono);font-size:13px;color:var(--muted);}
   #mMarkNav{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}
   #mkKindWrap{display:inline-flex;align-items:center;gap:6px;margin-left:6px;}
@@ -513,6 +525,8 @@
         <h2 class="section-title">2 · Marking</h2>
         <p class="hint" style="margin-top:0">Every student's answer to one question, one under the other, cut from their scanned page. A question is marked right or wrong unless you switch it to <b>Score</b> above the list, with the points it is out of.</p>
         <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, or the number of points (<b>Shift</b> + the number for a half more, or <b>.</b> to add or take off a half); <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
+        <p class="hint"><b>Take off</b> questions start full: <b>F</b> full marks, <b>1</b> or <b>2</b> take off that much, <b>.</b> takes off 0.5, <b>Backspace</b> undoes the last, <b>Enter</b> or <b>↓</b> next student.</p>
+        <p class="hint">To draw on the answers, pick <b>✗</b> or <b>○</b> above the list. On a Take off question each ✗ takes off its amount. Click a mark again to remove it; <b>Ctrl+Z</b> undoes the last one.</p>
         <p class="hint" id="mkVerHint" hidden>To mark one version at a time, pick it at the top. Its questions then come in that version's own order.</p>
         <label class="check"><input type="checkbox" id="hideNames"><span>Hide names while marking</span></label>
       </section>
@@ -579,9 +593,10 @@
           <select id="mkQ" aria-label="Question"></select>
           <button class="btn small" id="mkNext" aria-label="Next question">›</button>
           <span id="mkKindWrap">
-            <select id="mkKind" aria-label="How this question is marked"><option value="rw">Right / wrong</option><option value="score">Score</option></select>
+            <select id="mkKind" aria-label="How this question is marked"><option value="rw">Right / wrong</option><option value="score">Score</option><option value="off">Take off</option></select>
             <label class="mk-max"><span id="mkMaxLab">right is worth</span> <input type="number" id="mkMax" min="1" max="100" step="1" value="1"> pts</label>
           </span>
+          <span class="seg" id="mkTools" role="toolbar" aria-label="Draw on the answers"></span>
         </span>
         <span class="msg" id="mMsg"></span>
         <div class="spacer"></div>
@@ -843,7 +858,7 @@
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', verOrder:'alternate', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
       versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], boxes:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
-      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{}, grade:{ mode:'score', cuts:[50, 65, 80] }, levels:{} };
+      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{}, grade:{ mode:'score', cuts:[50, 65, 80] }, levels:{}, offs:{}, ann:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
   function upgrade(a){
@@ -868,6 +883,8 @@
     if (!a.grade || typeof a.grade !== 'object') a.grade = { mode:'score', cuts:[50, 65, 80] };
     if (!Array.isArray(a.grade.cuts) || a.grade.cuts.length !== 3) a.grade.cuts = [50, 65, 80];
     if (!a.levels || typeof a.levels !== 'object') a.levels = {};
+    if (!a.offs || typeof a.offs !== 'object') a.offs = {};
+    if (!a.ann || typeof a.ann !== 'object') a.ann = {};
     for (const v of a.versions) if (!Array.isArray(v.boxes)) v.boxes = [];
     return a;
   }
@@ -2338,6 +2355,17 @@
           if (m){ line(-1, 0, -0.3, -0.8); line(-0.3, -0.8, 1, 0.9); }
           else { line(-0.8, 0.8, 0.8, -0.8); line(-0.8, -0.8, 0.8, 0.8); }
         });
+        // What was drawn while marking: ✗s (with what they took off) and circles.
+        const szk = v.sizes[k];
+        if (szk) for (const { m } of marksOn(c.code, k)){
+          const [x, y] = at(m.x * szk.w, m.y * szk.h), u = 6 * al.k, t = 2 * al.k;
+          if (m.t === 'o') sheet.drawEllipse({ x, y, xScale:m.rx * szk.w * al.k, yScale:m.ry * szk.h * al.k, borderColor:RED, borderWidth:t });
+          else {
+            sheet.drawLine({ start:{ x:x - u, y:y + u }, end:{ x:x + u, y:y - u }, thickness:t, color:RED, lineCap:1 });
+            sheet.drawLine({ start:{ x:x - u, y:y - u }, end:{ x:x + u, y:y + u }, thickness:t, color:RED, lineCap:1 });
+            if (m.a) sheet.drawText('-' + m.a, { x:x + u + 2 * al.k, y:y + u - 9 * al.k, size:10 * al.k, font:bold, color:RED });
+          }
+        }
         if (k === scorePage){
           const nb = nameBoxesOf(v).find(b => b.page === k), sz = v.sizes[k];
           const text = row.score + ' / ' + row.outOf + (row.marked < row.total ? '  (' + (row.total - row.marked) + ' not marked)' : '  ' + pct(row.score, row.outOf) + '%') + (row.grade != null ? '  ·  Grade ' + row.grade : '');
@@ -2388,6 +2416,11 @@
      An item is right/wrong (A.marks[item][copy code] = 1 or 0, right worth it.max points, 1 by default) or, with
      kind 'score', marked in half points: A.marks[item][code] = 0, 0.5 … it.max (it.max itself is whole). The parts of a question (3a, 3b) are
      items of their own sharing it.group, kept next to each other in A.items; results add them up per question.
+     A 'Take off' item (kind 'off') is a score marked down from full: A.offs[item][code] is the list of take-offs
+     in the order given, [{ a: 0.5 | 1 | 2, at?: { page, x, y } }] (at: a ✗ drawn on the page, in page fractions),
+     and A.marks[item][code] always holds the result, max − the take-offs (not below 0), so everything that reads
+     marks works unchanged. Drawings that cost nothing (a ✗ on another kind of question, every circle) are kept
+     per copy in A.ann[code] = [{ t:'x' | 'o', page, x, y, rx?, ry? }].
      A box is cut from a scanned page by lining the scan up with the clean page: the scan is turned upright,
      its scale is taken from the page width (copiers scan the whole sheet), and the QR code's centre and tilt
      give the shift and the slight rotation. A page placed by hand, with no code read, is only turned. */
@@ -2395,7 +2428,8 @@
   const itemById = id => A.items.find(x => x.id === id);
   const itemLabel = it => (it.label || '').trim() || 'Q' + (A.items.indexOf(it) + 1);
   const maxOf = it => it && it.max > 0 ? it.max : 1;
-  const isScore = it => !!it && it.kind === 'score';
+  const isScore = it => !!it && (it.kind === 'score' || it.kind === 'off');   // marked in points
+  const isOff = it => !!it && it.kind === 'off';
   const markVal = m => typeof m === 'number' && m >= 0 ? m : null;
   const ptsOf = (it, m) => m == null ? null : isScore(it) ? m : m * maxOf(it);
   // A question's name without its part letter: "Q3a" → "Q3", "4 (b)" → "4".
@@ -2429,7 +2463,7 @@
   function deleteItem(it){
     const n = A.marks[it.id] ? Object.keys(A.marks[it.id]).length : 0;
     if (!confirm('Delete ' + itemLabel(it) + (A.versions.length > 1 ? ' from every version' : '') + (n ? ' and the ' + plural(n, 'mark') + ' given for it' : '') + '?')) return;
-    A.items = A.items.filter(x => x !== it); delete A.marks[it.id];
+    A.items = A.items.filter(x => x !== it); delete A.marks[it.id]; delete A.offs[it.id];
     // A question left with one part is a plain question again.
     const rest = it.group ? A.items.filter(x => x.group === it.group) : [];
     if (rest.length === 1) delete rest[0].group;
@@ -2624,17 +2658,18 @@
     mItem = it.id; sel.value = it.id;
     const qi = order.indexOf(it); $('mkPrev').disabled = qi <= 0; $('mkNext').disabled = qi >= order.length - 1;
     if (!isG){
-      if (document.activeElement !== $('mkKind')) $('mkKind').value = isScore(it) ? 'score' : 'rw';
+      if (document.activeElement !== $('mkKind')) $('mkKind').value = isOff(it) ? 'off' : isScore(it) ? 'score' : 'rw';
       if (document.activeElement !== $('mkMax')) $('mkMax').value = maxOf(it);
       $('mkMaxLab').textContent = isScore(it) ? 'out of' : 'right is worth';
     }
+    renderTools(isG ? null : it);
     const rows = markRows();
     if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">' + (mVer ? 'No scanned tests of version ' + mVer + ' yet.' : 'No scanned tests yet. Add the scans on the <b>Scans</b> tab.') + '</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
     const val = c => isG ? (A.levels[c.code] || null) : markOf(it, c.code);
     const done = rows.filter(c => val(c) != null).length, full = isG ? 0 : rows.filter(c => val(c) != null && ptsOf(it, val(c)) === maxOf(it)).length;
     $('mMsg').textContent = done + ' of ' + rows.length + ' ' + (isG ? 'graded' : 'marked') + (done && !isG ? ' · ' + full + (isScore(it) ? ' full marks' : ' right') : '') + '.';
     const RR = isG ? new Map(resultsOf(A).rows.map(r => [r.code, r])) : null;
-    const key = A.id + '|' + it.id + '|' + (isG ? '' : (it.kind || '') + maxOf(it)) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id)));
+    const key = A.id + '|' + it.id + '|' + (isG ? '' : (it.kind || '') + (isOff(it) ? '' : maxOf(it))) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id)));
     if (key !== mKey){
       mKey = key; box.innerHTML = '';
       // The answer key's answer to this question, for each version that has one scanned.
@@ -2655,7 +2690,10 @@
         if (kr.children.length) box.appendChild(kr);
       }
       // The buttons: ✓ ✗, or one per point (a box to type in past 10 points), or 1 to 4 for the overall grade.
-      const btns = isG ? [1, 2, 3, 4].map(n => '<button class="pt" data-v="' + n + '" aria-label="Grade ' + n + '">' + n + '</button>').join('')
+      const btns = isOff(it) ? '<span class="tally"></span><button class="pt full" data-off="full" title="Full marks, nothing taken off (F)">Full</button>' +
+          OFF_AMTS.map(a => '<button class="pt off" data-off="' + a + '" title="Take off ' + a + ' (' + (a === 0.5 ? '.' : a) + ')">−' + a + '</button>').join('') +
+          '<button class="pt undo" data-off="undo" title="Undo the last take-off (Backspace)">Undo</button>'
+        : isG ? [1, 2, 3, 4].map(n => '<button class="pt" data-v="' + n + '" aria-label="Grade ' + n + '">' + n + '</button>').join('')
         : !isScore(it) ? '<button class="r" data-v="1" aria-label="Right" title="Right (R)">✓</button><button class="w" data-v="0" aria-label="Wrong" title="Wrong (W)">✗</button>'
         : maxOf(it) <= 10 ? Array.from({ length:maxOf(it) + 1 }, (_, n) => '<button class="pt" data-v="' + n + '" aria-label="' + n + ' out of ' + maxOf(it) + '">' + n + '</button>').join('') +
           '<button class="pt half" data-half="1" aria-label="Add or take off a half point" title="Half a point more (. or H)">½</button>'
@@ -2671,11 +2709,16 @@
         for (const b of bs){
           const sp = c.pages[b.page];
           if (!sp){ crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Page ' + (b.page + 1) + ' was not scanned.' })); continue; }
-          const im = document.createElement('img'); im.alt = ''; im.onclick = () => openViewer(sp);
+          // The crop, with the marks drawn on it in a layer on top (in clean-page points, padding included).
+          const cw = document.createElement('span'), im = document.createElement('img'); cw.className = 'cw'; im.alt = ''; im.draggable = false;
+          im.onclick = () => { if (!mTool) openViewer(sp); };
           // Shown at its real width up to the row's width.
-          im.style.width = Math.min(100, b.r.w * 100 * 1.6) + '%';
-          cropImg(sp, v, b).then(u => { im.src = u; }, () => { im.replaceWith(Object.assign(document.createElement('span'), { className:'miss', textContent:'This page could not be drawn.' })); });
-          crops.appendChild(im);
+          cw.style.width = Math.min(100, b.r.w * 100 * 1.6) + '%';
+          const sz = v.sizes[b.page], pad = 6;
+          cw._g = { c, v, page:b.page, sz, ox:b.r.x * sz.w - pad, oy:b.r.y * sz.h - pad, w:b.r.w * sz.w + 2 * pad, h:b.r.h * sz.h + 2 * pad };
+          const lay = svgEl('svg', { class:'marks', viewBox:'0 0 ' + cw._g.w + ' ' + cw._g.h, preserveAspectRatio:'none', 'aria-hidden':'true' });
+          cropImg(sp, v, b).then(u => { im.src = u; }, () => { cw.replaceWith(Object.assign(document.createElement('span'), { className:'miss', textContent:'This page could not be drawn.' })); });
+          cw.appendChild(im); cw.appendChild(lay); crops.appendChild(cw);
         }
         box.appendChild(row);
       });
@@ -2692,6 +2735,12 @@
       const hb = row.querySelector('button.half');
       if (hb){ hb.setAttribute('aria-pressed', m != null && m % 1 !== 0); hb.disabled = m != null && m % 1 === 0 && m >= maxOf(it); }
       const inp = row.querySelector('.ptin'); if (inp && document.activeElement !== inp) inp.value = m == null ? '' : m;
+      if (!isG && isOff(it)){
+        const l = offsOf(it, c.code);
+        row.querySelector('.tally').textContent = m == null ? 'Not marked' : l.length ? maxOf(it) + ' ' + l.map(o => '−' + o.a + (o.at ? '✗' : '')).join(' ') + ' = ' + m : maxOf(it) + ' / ' + maxOf(it);
+        row.querySelector('.undo').disabled = !l.length;
+      }
+      row.querySelectorAll('.cw').forEach(drawMarks);
       if (isG){
         const r = RR.get(c.code), t = row.querySelector('.sofar');
         t.textContent = !r || !r.marked ? 'Nothing marked yet.' : 'Score ' + scoreText(r) + (r.marked === r.total ? ' · ' + pct(r.score, r.outOf) + '%' : '');
@@ -2721,10 +2770,135 @@
     const m = markOf(it, row.dataset.code), v = m == null ? 0.5 : m % 1 ? m - 0.5 : m + 0.5;
     if (v <= maxOf(it)) markRow(row, v, true);
   }
+  // ---------- Take off: full marks, then take-offs (buttons, or ✗ drawn on the answer); undo; clear.
+  const OFF_AMTS = [0.5, 1, 2];
+  const offsOf = (it, code) => (A.offs[it.id] || {})[code] || [];
+  const offList = (it, code) => { if (!A.offs[it.id]) A.offs[it.id] = {}; return A.offs[it.id][code] || (A.offs[it.id][code] = []); };
+  function offRecalc(it, code){
+    if (!A.marks[it.id]) A.marks[it.id] = {};
+    A.marks[it.id][code] = Math.max(0, maxOf(it) - offsOf(it, code).reduce((s, o) => s + o.a, 0));
+  }
+  let drawUndo = [];   // this visit's drawings and take-offs, newest last, for Ctrl+Z
+  function offAct(row, what){
+    const it = itemById(mItem), code = row && row.dataset.code; if (!it || !isOff(it) || !code) return;
+    if (what === 'full'){
+      const l = offsOf(it, code);
+      if (l.some(o => o.at) && !confirm('Full marks takes away the ' + plural(l.filter(o => o.at).length, '✗') + ' drawn on this answer too. Go ahead?')) return;
+      offList(it, code).length = 0; offRecalc(it, code);
+    } else if (what === 'undo'){
+      const l = offsOf(it, code); if (!l.length) return;
+      l.pop(); offRecalc(it, code);
+    } else if (what === 'clear'){
+      if (A.offs[it.id]) delete A.offs[it.id][code];
+      if (A.marks[it.id]) delete A.marks[it.id][code];
+    } else {
+      const o = { a:what }; offList(it, code).push(o); offRecalc(it, code);
+      drawUndo.push({ asm:A.id, item:it.id, code, o });
+    }
+    save(); render(); row.focus();
+  }
   $('markView').addEventListener('click', e => {
-    const row = e.target.closest('.mk-row'), b = e.target.closest('button[data-v]');
-    if (row && e.target.closest('button.half')) halfMark(row);
+    const row = e.target.closest('.mk-row'), b = e.target.closest('button[data-v]'), off = e.target.closest('button[data-off]');
+    if (row && off) offAct(row, off.dataset.off === 'full' || off.dataset.off === 'undo' ? off.dataset.off : +off.dataset.off);
+    else if (row && e.target.closest('button.half')) halfMark(row);
     else if (row && b) markRow(row, +b.dataset.v);
+  });
+
+  // ---------- Drawing on the answers: ✗ (worth a take-off on a Take off question) and circles.
+  let mTool = '';
+  function renderTools(it){
+    const box = $('mkTools'); box.hidden = !it;
+    if (!it){ return; }
+    if (isOff(it) && mTool === 'x') mTool = 'x1';
+    if (!isOff(it) && /^x\d/.test(mTool)) mTool = 'x';
+    const tools = [['', 'Off', 'Click an answer to open its whole page']].concat(isOff(it)
+      ? OFF_AMTS.map(a => ['x' + a, '✗ −' + a, 'Click to put a ✗ that takes off ' + a]) : [['x', '✗', 'Click to put a red ✗']]).concat([['o', '○', 'Drag to circle something; a click makes a small circle']]);
+    const k = tools.map(t => t[0]).join();
+    if (box.dataset.k !== k){
+      box.dataset.k = k; box.innerHTML = '';
+      for (const [v, t, tip] of tools){ const b = document.createElement('button'); b.dataset.tool = v; b.textContent = t; b.title = tip + (v ? '. Click a mark again to remove it.' : ''); box.appendChild(b); }
+    }
+    box.querySelectorAll('button').forEach(b => { b.classList.toggle('active', b.dataset.tool === mTool); b.setAttribute('aria-pressed', b.dataset.tool === mTool); });
+    $('markView').classList.toggle('drawing', !!mTool);
+  }
+  $('mkTools').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ mTool = b.dataset.tool; render(); } });
+  // Every mark on one page of one copy: its drawings, and the ✗s of every Take off question.
+  function marksOn(code, page){
+    const out = [];
+    for (const m of A.ann[code] || []) if (m.page === page) out.push({ m, arr:A.ann[code] });
+    for (const [item, byCode] of Object.entries(A.offs)){
+      const it = itemById(item); if (!isOff(it)) continue;
+      for (const o of byCode[code] || []) if (o.at && o.at.page === page) out.push({ m:Object.assign({ t:'x', a:o.a }, o.at), o, it, arr:byCode[code] });
+    }
+    return out;
+  }
+  function drawMarks(cw){
+    const g = cw._g, lay = cw.querySelector('svg.marks'); if (!g || !lay) return;
+    lay.innerHTML = '';
+    for (const { m } of marksOn(g.c.code, g.page)){
+      const x = m.x * g.sz.w - g.ox, y = m.y * g.sz.h - g.oy, u = 6;
+      if (m.t === 'o') svgEl('ellipse', { cx:x, cy:y, rx:m.rx * g.sz.w, ry:m.ry * g.sz.h }, lay);
+      else {
+        svgEl('path', { d:'M' + (x - u) + ',' + (y - u) + 'L' + (x + u) + ',' + (y + u) + 'M' + (x + u) + ',' + (y - u) + 'L' + (x - u) + ',' + (y + u) }, lay);
+        if (m.a) svgText(lay, x + u + 2, y - u + 2, '−' + m.a);
+      }
+    }
+    if (cw._draft){ const d = cw._draft; svgEl('ellipse', { cx:d.x - g.ox, cy:d.y - g.oy, rx:d.rx, ry:d.ry, class:'draft' }, lay); }
+  }
+  const cwPoint = (cw, e) => { const r = cw.getBoundingClientRect(), g = cw._g;
+    return { x:g.ox + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * g.w, y:g.oy + Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * g.h }; };
+  let drag = null;
+  $('markView').addEventListener('pointerdown', e => {
+    const cw = e.target.closest('.cw'); if (!cw || !mTool || e.button) return;
+    e.preventDefault(); cw.setPointerCapture(e.pointerId);
+    drag = { cw, p0:cwPoint(cw, e), x0:e.clientX, y0:e.clientY };
+  });
+  $('markView').addEventListener('pointermove', e => {
+    if (!drag || mTool !== 'o') return;
+    const p = cwPoint(drag.cw, e), a = drag.p0;
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6){ drag.cw._draft = { x:(a.x + p.x) / 2, y:(a.y + p.y) / 2, rx:Math.abs(p.x - a.x) / 2, ry:Math.abs(p.y - a.y) / 2 }; drawMarks(drag.cw); }
+  });
+  $('markView').addEventListener('pointerup', e => {
+    if (!drag) return;
+    const { cw, p0, x0, y0 } = drag, g = cw._g, p = cwPoint(cw, e), moved = Math.hypot(e.clientX - x0, e.clientY - y0) > 6;
+    drag = null; cw._draft = null;
+    const code = g.c.code, it = itemById(mItem), F = (x, y) => ({ page:g.page, x:x / g.sz.w, y:y / g.sz.h });
+    if (mTool === 'o' && moved){
+      const m = Object.assign({ t:'o' }, F((p0.x + p.x) / 2, (p0.y + p.y) / 2), { rx:Math.max(4, Math.abs(p.x - p0.x) / 2) / g.sz.w, ry:Math.max(4, Math.abs(p.y - p0.y) / 2) / g.sz.h });
+      (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
+      save(); render(); return;
+    }
+    // A click on a mark removes it (a ✗ worth points gives them back); anywhere else adds one.
+    const near = marksOn(code, g.page).map(h => {
+      const x = h.m.x * g.sz.w, y = h.m.y * g.sz.h, dx = p.x - x, dy = p.y - y;
+      if (h.m.t !== 'o') return { h, d:Math.hypot(dx, dy) <= 9 ? Math.hypot(dx, dy) : Infinity };
+      const rx = h.m.rx * g.sz.w, ry = h.m.ry * g.sz.h, e2 = Math.sqrt(dx * dx / (rx * rx) + dy * dy / (ry * ry));
+      return { h, d:Math.abs(e2 - 1) * Math.min(rx, ry) <= 5 || Math.hypot(dx, dy) <= 6 ? Math.abs(e2 - 1) * Math.min(rx, ry) : Infinity };
+    }).filter(x => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
+    if (near){
+      const { h } = near, i = h.arr.indexOf(h.o || h.m); if (i >= 0) h.arr.splice(i, 1);
+      if (h.it) offRecalc(h.it, code);
+    } else if (mTool === 'o'){
+      const m = Object.assign({ t:'o' }, F(p.x, p.y), { rx:10 / g.sz.w, ry:10 / g.sz.h });
+      (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
+    } else if (/^x\d/.test(mTool) && isOff(it)){
+      const o = { a:+mTool.slice(1), at:F(p.x, p.y) }; offList(it, code).push(o); offRecalc(it, code);
+      drawUndo.push({ asm:A.id, item:it.id, code, o });
+    } else {
+      const m = Object.assign({ t:'x' }, F(p.x, p.y)); (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
+    }
+    save(); render();
+  });
+  // Ctrl+Z (⌘Z): take back the last ✗, circle or take-off given on this visit.
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || view !== 'mark' || markMode !== 'mark') return;
+    if (e.target.closest('input, textarea, select')) return;
+    while (drawUndo.length){
+      const u = drawUndo.pop(); if (u.asm !== A.id) continue;
+      if (u.o){ const it = itemById(u.item), l = it ? offsOf(it, u.code) : [], i = l.indexOf(u.o); if (i < 0) continue; l.splice(i, 1); offRecalc(it, u.code); }
+      else { const l = A.ann[u.code] || [], i = l.indexOf(u.m); if (i < 0) continue; l.splice(i, 1); }
+      e.preventDefault(); save(); render(); return;
+    }
   });
   $('markView').addEventListener('change', e => {
     const inp = e.target.closest('.ptin'), row = inp && inp.closest('.mk-row'), it = itemById(mItem); if (!row || !it) return;
@@ -2737,12 +2911,15 @@
   $('markView').addEventListener('keydown', e => {
     const row = e.target.closest('.mk-row'); if (!row || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('.ptin')) return;
     const k = e.key.toLowerCase(), isG = mItem === GRADE, it = itemById(mItem);
-    if (isG && /^[1-4]$/.test(k)){ e.preventDefault(); markRow(row, +k); }
-    else if (!isG && it && isScore(it) && /^(Digit|Numpad)[0-9]$/.test(e.code) && +e.code.slice(-1) + (e.shiftKey ? 0.5 : 0) <= maxOf(it)){
+    if (!isG && isOff(it) && (k === '1' || k === '2' || k === '.' || k === ',' || k === 'f' || k === 'backspace' || k === 'delete')){
+      e.preventDefault(); offAct(row, k === 'f' ? 'full' : k === 'backspace' ? 'undo' : k === 'delete' ? 'clear' : k === '1' ? 1 : k === '2' ? 2 : 0.5);
+    }
+    else if (isG && /^[1-4]$/.test(k)){ e.preventDefault(); markRow(row, +k); }
+    else if (!isG && it && isScore(it) && !isOff(it) && /^(Digit|Numpad)[0-9]$/.test(e.code) && +e.code.slice(-1) + (e.shiftKey ? 0.5 : 0) <= maxOf(it)){
       // Shift + a number gives that number and a half.
       e.preventDefault(); markRow(row, +e.code.slice(-1) + (e.shiftKey ? 0.5 : 0));
     }
-    else if (!isG && it && isScore(it) && (k === '.' || k === 'h' || k === ',')){ e.preventDefault(); halfMark(row); }
+    else if (!isG && it && isScore(it) && !isOff(it) && (k === '.' || k === 'h' || k === ',')){ e.preventDefault(); halfMark(row); }
     else if (!isG && it && !isScore(it) && (k === 'r' || k === '1')){ e.preventDefault(); markRow(row, 1); }
     else if (!isG && it && !isScore(it) && (k === 'w' || k === '0' || k === 'x')){ e.preventDefault(); markRow(row, 0); }
     else if (k === 'delete' || k === 'backspace'){
@@ -2759,29 +2936,46 @@
   $('mkPrev').onclick = () => { const o = markOrder(), i = o.findIndex(x => x.id === mItem); if (i > 0) mkGo(o[i - 1].id); };
   $('mkNext').onclick = () => { const o = markOrder(), i = o.findIndex(x => x.id === mItem); if (i >= 0 && i < o.length - 1) mkGo(o[i + 1].id); };
   $('mkVer').onchange = e => { mVer = e.target.value; qMarkSelKey = ''; mkGo(mItem); };
-  // Right/wrong or a score, and its points. Marks already given are carried over where they mean the same.
+  // Right/wrong, a score or take off, and its points. Marks already given are carried over where they mean the same.
   function setScoring(it, kind, max){
     max = Math.round(max);
     if (!(max >= 1 && max <= 100)){ toast('Points go from 1 to 100.', 'err'); return false; }
-    const ms = A.marks[it.id] || {}, codes = Object.keys(ms);
-    if (kind === 'score' && !isScore(it)){
+    const ms = A.marks[it.id] || {}, codes = Object.keys(ms), oldMax = maxOf(it);
+    if (kind === (it.kind || 'rw') && max === oldMax) return true;   // e.g. the "out of" box losing focus
+    if (kind === 'rw' && isScore(it)){
+      const partial = codes.filter(c => ms[c] > 0 && ms[c] < oldMax);
+      if (partial.length && !confirm(plural(partial.length, 'student has', 'students have') + ' part marks on ' + itemLabel(it) + '. Right/wrong has no part marks, so those are cleared to mark again. Go ahead?')) return false;
+      for (const c of codes) if (ms[c] >= oldMax) ms[c] = 1; else if (ms[c] === 0) ms[c] = 0; else delete ms[c];
+    } else if (kind === 'score' && !isScore(it)){
       // ✓ becomes full marks at the new value, ✗ stays 0.
       for (const c of codes) ms[c] = ms[c] ? max : 0;
-    } else if (kind === 'rw' && isScore(it)){
-      const partial = codes.filter(c => ms[c] > 0 && ms[c] < maxOf(it));
-      if (partial.length && !confirm(plural(partial.length, 'student has', 'students have') + ' part marks on ' + itemLabel(it) + '. Right/wrong has no part marks, so those are cleared to mark again. Go ahead?')) return false;
-      for (const c of codes) if (ms[c] >= maxOf(it)) ms[c] = 1; else if (ms[c] === 0) ms[c] = 0; else delete ms[c];
     } else if (kind === 'score'){
       const over = codes.filter(c => ms[c] > max);
       if (over.length && !confirm(plural(over.length, 'student has', 'students have') + ' more than ' + max + ' on ' + itemLabel(it) + '. Those marks are cleared to mark again. Go ahead?')) return false;
       for (const c of over) delete ms[c];
+    } else if (kind === 'off' && !isOff(it)){
+      // A mark so far becomes one take-off from full, at the same share of the points (to the half point).
+      for (const c of codes){
+        const got = Math.round(ptsOf(it, ms[c]) / oldMax * max * 2) / 2;
+        offList(it, c).length = 0; if (got < max) offList(it, c).push({ a:max - got });
+      }
     }
-    if (kind === 'score') it.kind = 'score'; else delete it.kind;
+    // Leaving Take off: the marks stay as points, and its ✗s stay on the page as plain marks.
+    if (kind !== 'off' && isOff(it)){
+      for (const [c, l] of Object.entries(A.offs[it.id] || {})) for (const o of l) if (o.at) (A.ann[c] || (A.ann[c] = [])).push(Object.assign({ t:'x' }, o.at));
+      delete A.offs[it.id];
+    }
+    if (kind === 'rw') delete it.kind; else it.kind = kind;
     if (max === 1) delete it.max; else it.max = max;
+    if (kind === 'off') for (const c of Object.keys(A.marks[it.id] || {})) offRecalc(it, c);
     save(); mKey = ''; render(); return true;
   }
-  $('mkKind').onchange = e => { const it = itemById(mItem); if (it && !setScoring(it, e.target.value, e.target.value === 'score' && !isScore(it) && maxOf(it) === 1 ? 4 : maxOf(it))) render(); };
-  $('mkMax').onchange = e => { const it = itemById(mItem); if (it && !setScoring(it, isScore(it) ? 'score' : 'rw', +e.target.value)) { e.target.value = maxOf(it); } };
+  $('mkKind').onchange = e => {
+    const it = itemById(mItem), k = e.target.value; if (!it) return;
+    const max = k !== 'rw' && !isScore(it) && maxOf(it) === 1 ? (k === 'off' ? 10 : 4) : maxOf(it);
+    if (!setScoring(it, k, max)) render();
+  };
+  $('mkMax').onchange = e => { const it = itemById(mItem); if (it && !setScoring(it, isOff(it) ? 'off' : isScore(it) ? 'score' : 'rw', +e.target.value)) { e.target.value = maxOf(it); } };
 
   /* ---------- Results: this assessment, and the year across every saved assessment ----------
      A student is matched across assessments by name (letter case and extra spaces ignored), as the class
