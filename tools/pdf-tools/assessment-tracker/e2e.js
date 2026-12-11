@@ -25,7 +25,8 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
 
   await page.goto(URL);
   await page.evaluate(() => localStorage.setItem('teachingtools:rosters', JSON.stringify({ type: 'teachingtools-rosters', version: 1, classes: [
-    { name: 'Science 9A', students: ['Zoe Adams', 'Ben Carter', 'Ada Lovelace', 'Nguyễn Văn An'] }] })));
+    { name: 'Science 9A', students: ['Zoe Adams', 'Ben Carter', 'Ada Lovelace', 'Nguyễn Văn An'] },
+    { name: 'Science 9B', students: ['Omar Diaz', 'Mia Brown', 'Liam Chen'] }] })));
   // A three-page test with a Name line on page 1, made with the page's own pdf-lib.
   const b64 = await page.evaluate(async () => {
     const d = await PDFLib.PDFDocument.create(), f = await d.embedFont('Helvetica');
@@ -668,6 +669,22 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const stN = stamped.map(t => { const [q, who] = t.split('|'); const m = /^\w{6}(\w{5})([1-9A-Z])(\w*)$/.exec(q); return m && info3[m[1]] ? info3[m[1]].n + '.' + m[2] + ':' + m[3] + ':' + who : t; });
   check('every imported page stamped with its own code', stN.join(' ') === '1.1:ADALOVE:Ada Lovelace 1.2:ADALOVE:Ada Lovelace 2.1:BENCART:Ben Carter 2.2:BENCART:Ben Carter 3.1:NGUYAN:Nguyen Van An 3.2:NGUYAN:Nguyen Van An 4.1:ZOEADAM:Zoe Adams 4.2:ZOEADAM:Zoe Adams', stN);
   check('import mode cannot switch back to printing', await (async () => { await page.click('#mode button[data-v=named]'); return (await page.textContent('#toasts')).includes('imported'); })());
+  // a second class's PDF joins the same assessment
+  check('importer stays open for another class', await page.isVisible('#impDrop') && (await page.textContent('#impBtn')).includes('Import another class') && (await page.inputValue('#impClass')) === '');
+  const wB = path.join(tmp, 'Old Quiz 9B.pdf'); fs.writeFileSync(wB, await mkWritten(['Liam Chen', 'Mia Brown']));
+  await page.setInputFiles('#impFile', wB); await page.waitForTimeout(500);
+  await page.fill('#impPer', '2'); await page.selectOption('#impClass', 'Science 9B');
+  await page.click('#impBtn');
+  await page.waitForFunction(() => document.getElementById('impDoneNote').textContent.includes('6 students'), null, { timeout: 30000 });
+  check('second batch added, both classes named', (await page.textContent('#impDoneNote')).includes('from Science 9A, Science 9B'), await page.textContent('#impDoneNote'));
+  await page.waitForTimeout(1000); const info4 = Object.values(await copyInfo()).filter(c => c.cls);
+  check('copies numbered on from the first batch', info4.map(c => c.n).sort((a, b) => a - b).join() === '1,2,3,4,5,6' && info4.filter(c => c.cls === 'Science 9B').map(c => c.n).sort().join() === '5,6', info4.map(c => c.n + c.cls));
+  await page.click('#impNames'); await page.waitForSelector('.ctable input[data-code]');
+  await page.waitForFunction(() => document.querySelectorAll('.ctable input[data-code]').length === 6, null, { timeout: 30000 });
+  const guessed2 = await page.$$eval('.ctable input[data-code]', is => is.map(i => i.value));
+  check('first class kept, second guessed from its own class', JSON.stringify(guessed2) === JSON.stringify(['Ada Lovelace', 'Ben Carter', 'Nguyen Van An', 'Zoe Adams', 'Liam Chen', 'Mia Brown']), guessed2);
+  check('name suggestions cover both classes', await page.$$eval('#nameSuggest option', os => ['Zoe Adams', 'Omar Diaz'].every(n => os.some(o => o.value === n))));
+  await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Mark bubbles: place them, print them, "fill them in" on a fake scan, read them back.
   await page.click('#newBtn'); await page.waitForTimeout(300);
