@@ -433,6 +433,65 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('back to version A’s boxes', (await page.$$('.qb')).length === 1 && await page.isHidden('#qReuse'));
   await page.click('#views button[data-v=print]');
 
+  // ---- Already written: import a class's scanned tests, match names, stamp QR codes.
+  await page.click('#newBtn'); await page.waitForTimeout(300);
+  await page.fill('#title', 'Old Quiz');
+  await page.click('#mode button[data-v=import]');
+  check('import mode shows its importer', await page.isVisible('#impDrop') && !(await page.isVisible('#classSel')));
+  const mkWritten = async (names) => Buffer.from(await page.evaluate(async names => {
+    const d = await PDFLib.PDFDocument.create(), f = await d.embedFont('Helvetica'), fi = await d.embedFont('Helvetica-Oblique');
+    for (const nm of names) for (let k = 0; k < 2; k++){
+      const pg = d.addPage([612, 792]); pg.drawText('Old Quiz, page ' + (k + 1), { x: 60, y: 720, size: 20, font: f });
+      if (!k){ pg.drawText('Name:', { x: 60, y: 680, size: 14, font: f }); pg.drawText(nm, { x: 110, y: 682, size: 16, font: fi }); }
+      pg.drawText('answer ' + nm.length, { x: 80, y: 500 - k * 40, size: 14, font: fi });
+    }
+    const bytes = await d.save(); let t = ''; bytes.forEach(c => t += String.fromCharCode(c)); return btoa(t);
+  }, names), 'base64');
+  const w1 = path.join(tmp, 'Student 1.pdf'), w2 = path.join(tmp, 'Student 2.pdf'), wAll = path.join(tmp, 'Old Quiz class.pdf');
+  fs.writeFileSync(w1, await mkWritten(['Ada L'])); fs.writeFileSync(w2, await mkWritten(['Ben C']));
+  fs.writeFileSync(wAll, await mkWritten(['Ada Lovelace', 'Ben Carter', 'Nguyen Van An', 'Zoe Adams']));
+  await page.setInputFiles('#impFile', [w2, w1]); await page.waitForTimeout(500);
+  check('one PDF per student: one test each', (await page.textContent('#impNote')).startsWith('2 students.') && await page.isHidden('#impPerRow'), await page.textContent('#impNote'));
+  await page.setInputFiles('#impFile', wAll); await page.waitForTimeout(500);
+  await page.fill('#impPer', '2');
+  await page.selectOption('#impClass', 'Science 9A');
+  check('one big PDF: split by pages per student', (await page.textContent('#impNote')).startsWith('4 students, 2 pages each.'), await page.textContent('#impNote'));
+  await page.click('#impBtn');
+  await page.waitForSelector('#impDone:not([hidden])', { timeout: 30000 });
+  await page.waitForSelector('.sheet img[src]');
+  check('imported: the first student’s pages stand in for the test', (await page.textContent('#dropText')).includes('First student') && (await page.textContent('#pgLabel')) === 'Page 1 / 2');
+  // the name box goes over where they wrote their name
+  const ib = await page.locator('.sheet').boundingBox(), ik = ib.width / 612;
+  await page.mouse.move(ib.x + 100 * ik, ib.y + 95 * ik); await page.mouse.down(); await page.mouse.move(ib.x + 330 * ik, ib.y + 118 * ik, { steps: 5 }); await page.mouse.up();
+  check('import: a box over the handwritten name', (await page.textContent('#boxNote')).includes('handwritten name'), await page.textContent('#boxNote'));
+  await page.click('#impNames'); await page.waitForSelector('.ctable input[data-code]');
+  const guessed = await page.$$eval('.ctable input[data-code]', is => is.map(i => i.value));
+  check('names guessed in alphabetical order', JSON.stringify(guessed) === JSON.stringify(['Ada Lovelace', 'Ben Carter', 'Nguyễn Văn An', 'Zoe Adams']), guessed);
+  await page.waitForFunction(() => [...document.querySelectorAll('.ctable img.strip')].length === 4 && [...document.querySelectorAll('.ctable img.strip')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 30000 });
+  const strips = await page.$$eval('.ctable img.strip', ims => ims.map(im => im.naturalWidth / im.naturalHeight));
+  check('each row shows the name box as written', strips.every(r => r > 4), strips);
+  await shot('import-names');
+  await page.fill('.ctable input[data-code] >> nth=2', 'Nguyen Van An'); await page.press('.ctable input[data-code] >> nth=2', 'Tab');
+  await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
+  const [stp] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+  await shot('import-print');
+  check('stamped file name', stp.suggestedFilename() === 'Old Quiz - with QR codes.pdf', stp.suggestedFilename());
+  const stamped = await page.evaluate(async b64 => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise, got = [];
+    for (let n = 1; n <= doc.numPages; n++){
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1.5 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      const x = c.getContext('2d'); await pg.render({ canvasContext: x, viewport: vp }).promise;
+      const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      const text = (await pg.getTextContent()).items.map(i => i.str).join(' ');
+      got.push((r ? r.data : '-') + '|' + (text.match(/Nguyen Van An|Ada Lovelace|Ben Carter|Zoe Adams/) || [''])[0]);
+    }
+    return got;
+  }, fs.readFileSync(await stp.path()).toString('base64'));
+  const info3 = await copyInfo();
+  const stN = stamped.map(t => { const [q, who] = t.split('|'); const m = /^\w{6}(\w{5})([1-9A-Z])(\w*)$/.exec(q); return m && info3[m[1]] ? info3[m[1]].n + '.' + m[2] + ':' + m[3] + ':' + who : t; });
+  check('every imported page stamped with its own code', stN.join(' ') === '1.1:ADALOVE:Ada Lovelace 1.2:ADALOVE:Ada Lovelace 2.1:BENCART:Ben Carter 2.2:BENCART:Ben Carter 3.1:NGUYAN:Nguyen Van An 3.2:NGUYAN:Nguyen Van An 4.1:ZOEADAM:Zoe Adams 4.2:ZOEADAM:Zoe Adams', stN);
+  check('import mode cannot switch back to printing', await (async () => { await page.click('#mode button[data-v=named]'); return (await page.textContent('#toasts')).includes('imported'); })());
+
   // ---- Backup: save every assessment to one file, open it in a fresh browser profile.
   const before = await page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.filter(a => a.title.trim() || a.versions[0].file).map(a => a.id + ':' + Object.keys(a.marks).length + ':' + a.scans.length).sort().join(' ')); }; }));
   await page.click('#bkBtn');

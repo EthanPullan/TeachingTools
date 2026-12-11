@@ -334,6 +334,7 @@
         <div class="seg" id="mode" role="group" aria-label="Kind of copies">
           <button data-v="named" class="active">Named</button>
           <button data-v="codes">Unnamed</button>
+          <button data-v="import" title="Tests your students have already written, scanned in for your records">Already written</button>
         </div>
         <div id="namedOpts">
           <label class="field-label" for="classSel">Class</label>
@@ -363,6 +364,27 @@
           </div>
           <p class="hint">No class list. Students write their names, and you match each copy to a student after you scan them.</p>
         </div>
+        <div id="importOpts" hidden>
+          <p class="hint" style="margin-top:0">For tests already written: bring in the scans, match each to a student, and every page gets a QR code for your records. The blank test above is optional; without it, the first student's pages stand in for it.</p>
+          <label class="field-label" for="impClass">Class</label>
+          <select id="impClass"></select>
+          <div id="impPick">
+            <label class="drop" id="impDrop" style="margin-top:10px">
+              <input type="file" id="impFile" accept="application/pdf,.pdf" multiple>
+              <span id="impDropText">Drop the scanned tests here: one PDF with the whole class, or one PDF per student.</span>
+            </label>
+            <div class="row" id="impPerRow" hidden>
+              <label class="field-label" for="impPer">Pages per student</label>
+              <input type="number" id="impPer" min="1" max="99" step="1" value="2">
+            </div>
+            <p class="hint" id="impNote"></p>
+            <div class="row"><button class="btn primary wide" id="impBtn" disabled><span class="ic">⬆</span>Import the tests</button></div>
+          </div>
+          <div id="impDone" hidden>
+            <p class="hint" id="impDoneNote" style="margin-top:10px"></p>
+            <div class="row"><button class="btn small" id="impNames">Check the names</button><button class="btn small danger" id="impUndo">Start the import over</button></div>
+          </div>
+        </div>
         <div class="count" id="countLine"></div>
       </section>
 
@@ -386,15 +408,15 @@
       </section>
 
       <section class="section" id="nameSec">
-        <h2 class="section-title">4 · Where the name goes</h2>
+        <h2 class="section-title" id="nameTitle">4 · Where the name goes</h2>
         <p class="hint" id="boxNote" style="margin-top:0"></p>
         <div class="row">
-          <label class="field-label" for="fontSize">Text size</label>
+          <span id="fontWrap" style="display:contents"><label class="field-label" for="fontSize">Text size</label>
           <input type="number" id="fontSize" min="6" max="48" step="1" value="14">
-          <span class="hint" style="margin:0">pt</span>
+          <span class="hint" style="margin:0">pt</span></span>
           <button class="btn small" id="boxClear" hidden>Remove box</button>
         </div>
-        <p class="hint">A long name shrinks to fit the box.</p>
+        <p class="hint" id="longNote">A long name shrinks to fit the box.</p>
         <p class="hint" id="nameShared" hidden><span></span><button class="btn small" id="nameReuse">Use version A’s again</button></p>
       </section>
 
@@ -422,7 +444,7 @@
 
       <section class="section">
         <h2 class="section-title" id="printTitle">6 · Print</h2>
-        <label class="check"><input type="checkbox" id="duplex" checked><span>I'll print double-sided. A copy that ends on a front gets a blank back, so the next copy starts on its own sheet.</span></label>
+        <label class="check" id="duplexRow"><input type="checkbox" id="duplex" checked><span>I'll print double-sided. A copy that ends on a front gets a blank back, so the next copy starts on its own sheet.</span></label>
         <div class="row" style="margin-top:14px"><button class="btn primary wide" id="dlBtn" disabled><span class="ic">⬇</span>Download the class set</button></div>
         <p class="hint" id="dlNote"></p>
         <p class="hint" id="photoNote">Every copy is different, so print this file from the computer rather than photocopying one.</p>
@@ -954,6 +976,13 @@
   }
   // Rebuild the copy list from the settings, keeping each name's code (and each spare's, by position).
   function syncCopies(){
+    if (A.mode === 'import'){
+      // Imported copies come from the scans, not the settings; only their versions can change.
+      const ids = A.versions.map(v => v.id);
+      for (const c of A.copies){ const w = A.verOverride[c.code] || c.version; c.version = ids.includes(w) ? w : ids[0]; if (A.printed[c.code]) A.printed[c.code].version = c.version; }
+      previewN = Math.min(previewN, A.copies.length) || 1;
+      return;
+    }
     const old = A.copies || [], byName = new Map(), spareCodes = [];
     for (const c of old){
       if (c.name){ if (!byName.has(c.name)) byName.set(c.name, []); byName.get(c.name).push(c.code); }
@@ -1096,7 +1125,7 @@
   // ---------- the page you draw on
   let sheetKey = '', draft = null;
   const place = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
-  const showsName = () => A && A.mode === 'named';
+  const showsName = () => A && (A.mode === 'named' || A.mode === 'import');
   let markMode = 'box';
   const drawMode = () => view === 'mark' ? (markMode === 'box' ? 'q' : null) : view === 'print' && showsName() ? 'name' : null;
   function renderSheet(){
@@ -1243,6 +1272,9 @@
   $('date').addEventListener('change', e => { A.date = e.target.value; save(); fillAsmSel(); });
   $('mode').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.v === A.mode) return;
+    if (A.mode === 'import' && A.importedAt){ toast('These tests were imported. Start a new assessment to print copies.'); return; }
+    if (b.dataset.v === 'import' && A.printedAt){ toast('Copies of this one have been printed. Start a new assessment for tests already written.'); return; }
+    if (b.dataset.v === 'import') A.copies = [];
     A.mode = b.dataset.v; syncCopies(); save(); render(); scheduleCover();
   });
   $('classSel').addEventListener('change', e => {
@@ -1318,7 +1350,7 @@
       const row = document.createElement('div'), set = !!A.verOverride[c.code];
       row.className = 'vrow' + (set ? ' set' : '');
       row.innerHTML = '<span class="vn"></span><select></select>';
-      row.querySelector('.vn').textContent = c.n + ' · ' + (c.name || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
+      row.querySelector('.vn').textContent = c.n + ' · ' + (c.name || A.assign[c.code] || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
       const sel = row.querySelector('select'); sel.dataset.code = c.code; sel.setAttribute('aria-label', 'Version for copy ' + c.n);
       for (const x of A.versions){ const o = document.createElement('option'); o.value = o.textContent = x.id; sel.appendChild(o); }
       sel.value = c.version;
@@ -1369,10 +1401,15 @@
 
   function render(){
     if (!A) return;
-    const v = ver(), has = !!(v && v.file && js), named = A.mode === 'named';
+    const v = ver(), has = !!(v && v.file && js), named = A.mode === 'named', imp = A.mode === 'import';
     $('mode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === A.mode));
-    $('namedOpts').hidden = !named; $('codesOpts').hidden = named; $('nameSec').hidden = !named;
-    $('qrTitle').textContent = (named ? 5 : 4) + ' · QR codes'; $('printTitle').textContent = (named ? 6 : 5) + ' · Print';
+    $('namedOpts').hidden = !named; $('codesOpts').hidden = named || imp; $('importOpts').hidden = !imp; $('nameSec').hidden = !named && !imp;
+    $('nameTitle').textContent = '4 · ' + (imp ? 'Where students wrote their name' : 'Where the name goes');
+    $('fontWrap').hidden = $('longNote').hidden = imp; $('fontWrap').style.display = imp ? 'none' : 'contents';
+    $('qrTitle').textContent = (named || imp ? 5 : 4) + ' · QR codes'; $('printTitle').textContent = (named || imp ? 6 : 5) + ' · ' + (imp ? 'Stamp' : 'Print');
+    $('dlBtn').lastChild.textContent = imp ? 'Download the tests with QR codes' : 'Download the class set';
+    $('photoNote').hidden = $('duplexRow').hidden = imp;
+    if (imp) renderImport();
     $('qrSize').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === A.qrSize));
     const qside = 41 * QR_MODULE_MM[A.qrSize];
     $('qrSizeNote').textContent = 'About ' + (qside / 10).toFixed(1) + ' cm square, with a line of small text under it. Leave that much clear space in the corner.';
@@ -1393,7 +1430,7 @@
     const nNamed = A.copies.filter(c => c.name).length, nSpare = A.copies.length - nNamed;
     $('countLine').innerHTML = named
       ? '<b>' + nNamed + '</b> named + <b>' + nSpare + '</b> spare = <b>' + plural(A.copies.length, 'copy', 'copies') + '</b>'
-      : '<b>' + plural(A.copies.length, 'unnamed copy', 'unnamed copies') + '</b>';
+      : imp ? '<b>' + plural(A.copies.length, 'student') + '</b> imported' : '<b>' + plural(A.copies.length, 'unnamed copy', 'unnamed copies') + '</b>';
 
     const multi = A.versions.length > 1, vs = $('verSeg');
     vs.innerHTML = '';
@@ -1408,8 +1445,9 @@
     if (multi){
       const counts = A.versions.map(x => x.id + ': ' + A.copies.filter(c => c.version === x.id).length);
       const runs = !named && A.verOrder === 'grouped';
-      $('verOrderWrap').hidden = named; $('verDetails').hidden = !named; $('seatRow').hidden = !named;
-      $('verNote').textContent = (runs ? 'All copies of each version print together, ' + A.versions.map(x => x.id).join(' then ') + '.'
+      $('verOrderWrap').hidden = A.mode !== 'codes'; $('verDetails').hidden = A.mode === 'codes'; $('seatRow').hidden = !named;
+      $('verNote').textContent = imp ? 'Each imported test starts as version ' + A.versions[0].id + '; set the others below. Tests: ' + counts.join(' · ') + '.'
+        : (runs ? 'All copies of each version print together, ' + A.versions.map(x => x.id).join(' then ') + '.'
         : 'Versions alternate down the list (' + A.versions.map(x => x.id).join(', ') + ', …).') + ' Copies: ' + counts.join(' · ') + '.' +
         (A.printedAt ? ' Copies already printed keep the version they were printed with.' : '');
       renderVerList();
@@ -1422,7 +1460,9 @@
     } else $('dropText').textContent = multi ? 'Drop the PDF for version ' + v.id + ' here, or click to choose it.' : 'Drop the test PDF here, or click to choose it.';
 
     const nbs = nameBoxesOf(v), here = nameBoxOn(v, page), shared = v && nameSrc(v) !== v;
-    $('boxNote').textContent = !has ? 'Choose the test PDF first.'
+    $('boxNote').textContent = !has ? (imp ? 'Choose the blank test, or import the students’ tests first.' : 'Choose the test PDF first.')
+      : imp ? (nbs.length ? 'Each student’s handwritten name is cut from the box on page ' + (nbs[0].page + 1) + ', so you can match it to the class list on the Scans tab. Drag again to move it.'
+        : 'Drag a box over where students wrote their name. Their handwriting shows beside the class list when you match names.')
       : nbs.length ? 'The name goes in the box on ' + (nbs.length > 1 ? 'pages ' + nbs.map(b => b.page + 1).join(', ') : 'page ' + (nbs[0].page + 1)) +
         '. Drag a box on another page to print it there too; drag again on a page to move its box.'
       : 'Drag a box over the Name: line on the page. You can add one on each page.';
@@ -1439,14 +1479,14 @@
     $('pgNext').disabled = !has || page >= sizes().length - 1;
     $('pgLabel').textContent = has ? 'Page ' + (page + 1) + ' / ' + sizes().length : '–';
     $('msg').textContent = !has ? '' : covered.has(page) ? '⚠ The QR code covers something on this page. Drag it to a clear spot.'
-      : named ? (here ? 'Drag again to move the name box on this page.' : nbs.length ? 'Drag a box to print the name on this page too.' : 'Drag a box over the Name: line.') : 'Drag the QR code to move it on this page.';
+      : named || imp ? (here ? 'Drag again to move the name box on this page.' : nbs.length ? 'Drag a box to print the name on this page too.' : 'Drag a box over the Name: line.') : 'Drag the QR code to move it on this page.';
 
     const ps = $('previewSel');
     ps.hidden = $('previewLab').hidden = !has;
     ps.innerHTML = '';
     for (const c of A.copies.filter(x => x.version === v.id)){
       const o = document.createElement('option'); o.value = c.n;
-      o.textContent = c.n + ' · ' + (c.name || (named ? 'Spare' : 'Unnamed')) + ' · ' + c.code; ps.appendChild(o);
+      o.textContent = c.n + ' · ' + (c.name || A.assign[c.code] || (named ? 'Spare' : 'Unnamed')) + ' · ' + c.code; ps.appendChild(o);
     }
     ps.value = previewCopy().n;
 
@@ -1483,6 +1523,12 @@
     $('dlBtn').disabled = !!problem || building;
     $('keyBtn').disabled = !A.versions.some(x => x.file) || building;
     $('keyBtn').lastChild.textContent = A.versions.filter(x => x.file).length > 1 ? 'Download answer key copies' : 'Download an answer key copy';
+    if (A.mode === 'import'){
+      const p2 = !A.importedAt ? 'Import the students’ tests first.' : noFile ? 'Choose the PDF for version ' + noFile.id + ' first.' : '';
+      $('dlBtn').disabled = !!p2 || building;
+      $('dlNote').textContent = p2 || plural(A.copies.length, 'student') + '’ own pages, each with its QR code, in one PDF to keep or print.';
+      return;
+    }
     const per = c => { const n = verById(c.version).sizes.length; return n + (A.duplex && n % 2 ? 1 : 0); };
     const total = problem ? 0 : A.copies.reduce((a, c) => a + per(c), 0), same = new Set(A.copies.map(per)).size === 1;
     $('dlNote').textContent = problem || (plural(A.copies.length, 'copy', 'copies') + (same ? ' × ' + plural(per(A.copies[0]), 'page') : '') + ' = ' + plural(total, 'page') +
@@ -1551,7 +1597,26 @@
         sheet.drawText(line, { x:X + (b.w - w) / 2, y:top - b.side - 5.5 - li * 6.5, size:5.5, font, color:rgb(0, 0, 0) });
       });
     }
+    // Already written: each student's own scanned pages, upright and fitted to the test's page size, get the code.
+    const imported = A.mode === 'import' ? new Map(sortScans().list.map(c => [c.code, c])) : null, scanLibs = new Map();
+    async function drawImported(copy, v){
+      const c = imported.get(copy.code); if (!c) return;
+      const who = Object.assign({}, copy, { name:studentOf(c) });
+      const pages = c.pages.map((sp, k) => sp && { sp, k }).filter(Boolean).concat(c.extras.map(sp => ({ sp, k:-1 })));
+      for (const { sp, k } of pages){
+        if (!scanLibs.has(sp.key)) scanLibs.set(sp.key, await PDFDocument.load(await fileGet(sp.key), { ignoreEncryption:true }));
+        const p = scanLibs.get(sp.key).getPage(sp.i), cb = p.getCropBox();
+        const rot = (((p.getRotation().angle + effRot(sp)) % 360) + 360) % 360, swap = rot === 90 || rot === 270;
+        const W = swap ? cb.height : cb.width, H = swap ? cb.width : cb.height, sz = k >= 0 && v.sizes[k] ? v.sizes[k] : { w:W, h:H };
+        const sheet = out.addPage([sz.w, sz.h]), f = Math.min(sz.w / W, sz.h / H), dx = (sz.w - W * f) / 2, dy = (sz.h - H * f) / 2;
+        const e = await out.embedPage(p, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
+        const o = rot === 90 ? [0, H] : rot === 180 ? [W, H] : rot === 270 ? [W, 0] : [0, 0];
+        sheet.drawPage(e, { x:dx + o[0] * f, y:dy + o[1] * f, width:cb.width * f, height:cb.height * f, rotate:degrees(-rot) });
+        if (k >= 0) drawQr(sheet, who, k, { h:sz.h }, v, { length:v.sizes.length });
+      }
+    }
     for (const copy of list){
+      if (imported && !copy.key){ await drawImported(copy, verById(copy.version)); continue; }
       const v = verById(copy.version), emb = embs.get(v.id), named = A.mode === 'named' || copy.key;
       for (let i = 0; i < emb.length; i++){
         const pg = emb[i], sheet = out.addPage([pg.w, pg.h]);
@@ -1573,7 +1638,7 @@
       if (A.duplex && emb.length % 2){ const last = emb[emb.length - 1]; out.addPage([last.w, last.h]); }
     }
     const title = A.title.trim() || 'Assessment';
-    const what = list === A.copies ? 'class set' : 'answer key';
+    const what = list !== A.copies ? 'answer key' : imported ? 'with QR codes' : 'class set';
     out.setTitle(title + ' · ' + what); out.setProducer('Teaching Tools · Assessment Tracker'); out.setCreator('Teaching Tools · Assessment Tracker');
     return { bytes:await out.save(), name:safeName(title + ' - ' + what) + '.pdf' };
   }
@@ -1607,6 +1672,136 @@
       toast('The class set could not be made: ' + (e && e.message || e), 'err');
     } finally { building = false; render(); }
   };
+
+  /* ---------- Already written: import scanned tests ----------
+     One PDF with the whole class (split every "pages per student" pages, in order) or one PDF per student. Each
+     student becomes a copy with a fresh code; the files go into A.scans and each page into A.scanPages already
+     placed (status 'ok', the copy's code and page, imported:true, no QR location, so crops line up by page size).
+     Names are guessed in alphabetical order from the chosen class into A.assign and checked on the Scans tab.
+     Without a blank test, the first student's pages become version A's PDF to box the name and questions on.
+     Pages past the test's length join their student as extra pages. Download stamps a QR code on every page. */
+  let impPending = [];   // [{ file, bytes, pages }] chosen but not imported yet
+  function fillImpClass(){
+    const sel = $('impClass'), keep = A.namesFrom || sel.value;
+    sel.innerHTML = '';
+    const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
+    add('', rosters.length ? 'Choose a class…' : 'No Class Lists saved on this computer');
+    rosters.forEach(c => add(c.name, c.name + ' (' + c.students.length + ')'));
+    sel.value = rosters.some(c => c.name === keep) ? keep : '';
+  }
+  function impChunks(){
+    if (impPending.length > 1) return impPending.map((f, k) => ({ f:k, from:0, count:f.pages }));
+    if (!impPending.length) return [];
+    const n = impPending[0].pages, per = Math.max(1, +$('impPer').value || 1), out = [];
+    for (let from = 0; from < n; from += per) out.push({ f:0, from, count:Math.min(per, n - from) });
+    return out;
+  }
+  function renderImport(){
+    if (document.activeElement !== $('impClass')) fillImpClass();
+    const done = !!A.importedAt;
+    $('impPick').hidden = done; $('impDone').hidden = !done;
+    if (done){
+      const pages = A.scanPages.filter(p => p.imported).length;
+      $('impDoneNote').textContent = 'Imported ' + plural(A.copies.length, 'student') + '’ tests (' + plural(pages, 'page') + ') on ' + new Date(A.importedAt).toLocaleDateString() + '.';
+      return;
+    }
+    const one = impPending.length === 1;
+    $('impPerRow').hidden = !one;
+    $('impDropText').textContent = impPending.length ? impPending.map(f => f.file.name + ' (' + plural(f.pages, 'page') + ')').join(', ') + ' · click or drop to change'
+      : 'Drop the scanned tests here: one PDF with the whole class, or one PDF per student.';
+    const ch = impChunks(), uneven = one && ch.length && ch[ch.length - 1].count !== ch[0].count;
+    $('impNote').textContent = !impPending.length ? '' : plural(ch.length, 'student') + (one ? ', ' + plural(ch[0].count, 'page') + ' each' : '') + '.' +
+      (uneven ? ' The last one has only ' + plural(ch[ch.length - 1].count, 'page') + ': check the pages per student.' : '') +
+      ($('impClass').value ? ' Names are guessed in alphabetical order from ' + $('impClass').value + '; you check each one against the handwriting.' : ' Choose a class to have names suggested.');
+    $('impBtn').disabled = !impPending.length || building;
+  }
+  async function pickImport(files){
+    files = [...files].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+    if (!files.length) return;
+    const got = [];
+    for (const f of files){
+      const bytes = await f.arrayBuffer();
+      try { const doc = await openJs(bytes); got.push({ file:f, bytes, pages:doc.numPages }); doc.destroy(); }
+      catch(e){ toast(f.name + ': ' + e.message, 'err'); }
+    }
+    // Several files in the order a person would read them: "Student 2" before "Student 10".
+    impPending = got.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric:true, sensitivity:'base' }));
+    const v = A.versions[0];
+    if (impPending.length === 1 && v.sizes.length) $('impPer').value = v.sizes.length;
+    render();
+  }
+  async function runImport(){
+    const chunks = impChunks(); if (!chunks.length || building) return;
+    building = true; render();
+    try {
+      const keys = [];
+      for (const f of impPending){
+        const key = 'scan:' + randCode(10);
+        await filePut(key, f.bytes);
+        A.scans.push({ key, name:f.file.name, size:f.file.size, pages:f.pages, added:Date.now(), imported:true });
+        keys.push(key);
+      }
+      const used = new Set(Object.keys(A.printed || {}).concat(Object.values(A.keys || {})));
+      const fresh = () => { let c; do { c = randCode(5); } while (used.has(c)); used.add(c); return c; };
+      const v = A.versions[0], at = Date.now();
+      A.copies = chunks.map((ch, i) => ({ n:i + 1, name:'', code:fresh(), version:v.id }));
+      // Without a blank test, the first student's pages stand in for it.
+      if (!v.file){
+        const { PDFDocument } = PDFLib, src = await PDFDocument.load(impPending[chunks[0].f].bytes, { ignoreEncryption:true }), out = await PDFDocument.create();
+        const idx = Array.from({ length:chunks[0].count }, (_, j) => chunks[0].from + j);
+        for (const pg of await out.copyPages(src, idx)) out.addPage(pg);
+        const bytes = await out.save(), doc = await openJs(bytes.buffer.slice(0)), sz = [];
+        for (let i = 1; i <= doc.numPages; i++){ const vp = (await doc.getPage(i)).getViewport({ scale:1 }); sz.push({ w:vp.width, h:vp.height }); }
+        doc.destroy();
+        const key = A.id + ':' + v.id + ':' + Date.now().toString(36);
+        await filePut(key, bytes.buffer);
+        v.file = { key, name:'First student’s pages (from the import)', size:bytes.length, stand:true }; v.sizes = sz;
+        if (!A.title.trim()){ A.title = impPending[0].file.name.replace(/\.pdf$/i, ''); $('title').value = A.title; }
+      }
+      chunks.forEach((ch, i) => {
+        const code = A.copies[i].code;
+        for (let j = 0; j < ch.count; j++){
+          const sp = { key:keys[ch.f], i:ch.from + j, status:'ok', asm:A.id, code, page:j + 1, rot:0, skew:0, imported:true };
+          if (j >= v.sizes.length) sp.fix = { extra:code };
+          A.scanPages.push(sp);
+        }
+      });
+      for (const c of A.copies) A.printed[c.code] = { n:c.n, name:'', version:c.version, at };
+      const cls = rosters.find(c => c.name === $('impClass').value);
+      if (cls){
+        A.namesFrom = cls.name;
+        const names = cls.students.slice().sort((x, y) => x.localeCompare(y, undefined, { sensitivity:'base' }));
+        A.copies.forEach((c, i) => { if (names[i]) A.assign[c.code] = names[i]; });
+      }
+      A.importedAt = at; impPending = [];
+      save(); clearScanCaches(); scanViewKey = '';
+      await showVersion(); syncPanel(); fillAsmSel();
+      toast('Imported ' + plural(A.copies.length, 'student') + '. Check the names on the Scans tab.', 'ok');
+    } catch(e){ console.error(e); toast('The tests could not be imported: ' + (e && e.message || e), 'err'); }
+    finally { building = false; render(); }
+  }
+  async function undoImport(){
+    const marked = Object.values(A.marks || {}).reduce((a, m) => a + Object.keys(m).length, 0);
+    if (!confirm('Remove the imported tests' + (marked ? ', the ' + plural(marked, 'mark') + ' given on them' : '') + ' and the names matched to them? The blank test and question boxes stay.')) return;
+    const imported = A.scans.filter(s => s.imported).map(s => s.key);
+    A.scans = A.scans.filter(s => !s.imported); A.scanPages = A.scanPages.filter(p => !imported.includes(p.key));
+    for (const k of imported){ dropScanDoc(k); fileDel(k).catch(() => {}); }
+    for (const c of A.copies){ delete A.printed[c.code]; delete A.assign[c.code]; delete A.verOverride[c.code]; }
+    for (const it of A.items) A.marks[it.id] = {};
+    const v = A.versions[0];
+    if (v.file && v.file.stand){ fileDel(v.file.key).catch(() => {}); v.file = null; v.sizes = []; await showVersion(); }
+    A.copies = []; A.importedAt = null; A.printedAt = null;
+    save(); clearScanCaches(); scanViewKey = ''; render();
+  }
+  $('impFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; pickImport(f); };
+  for (const ev of ['dragenter', 'dragover']) $('impDrop').addEventListener(ev, e => { e.preventDefault(); $('impDrop').classList.add('over'); });
+  $('impDrop').addEventListener('dragleave', () => $('impDrop').classList.remove('over'));
+  $('impDrop').addEventListener('drop', e => { e.preventDefault(); $('impDrop').classList.remove('over'); pickImport(e.dataTransfer.files); });
+  $('impPer').addEventListener('input', () => renderImport());
+  $('impClass').addEventListener('change', () => renderImport());
+  $('impBtn').onclick = () => runImport();
+  $('impUndo').onclick = () => undoImport();
+  $('impNames').onclick = () => { view = 'scans'; scanViewKey = ''; render(); };
 
   /* ---------- Scans: read the code on every scanned page and sort the pages back to their copies ----------
      A scanned PDF is kept in the 'files' store (key 'scan:…') and listed in A.scans. Each of its pages gets an
@@ -1840,7 +2035,7 @@
     const box = $('scanView');
     if (!A.versions.some(v => v.file)){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">Choose the test PDF on the Print side first: the scans are sorted against its pages.</p></div>'; scanViewKey = ''; return; }
     const S = sortScans();
-    const key = JSON.stringify([A.id, A.scanPages.length, A.scanPages.map(p => [p.fix, p.turn]), A.assign, A.copies.map(c => c.code + c.name), A.namesFrom, rosters.length]);
+    const key = JSON.stringify([A.id, A.versions.map(v => nameBoxesOf(v)), A.scanPages.length, A.scanPages.map(p => [p.fix, p.turn]), A.assign, A.copies.map(c => c.code + c.name), A.namesFrom, rosters.length]);
     if (key === scanViewKey && document.activeElement && box.contains(document.activeElement)) return;   // keep typing undisturbed
     scanViewKey = key;
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
@@ -1944,7 +2139,10 @@
         const inp = el('input'); inp.type = 'text'; inp.value = A.assign[c.code] || ''; inp.placeholder = 'Type the name…';
         inp.setAttribute('list', 'nameSuggest'); inp.setAttribute('aria-label', 'Student for copy ' + c.n); inp.dataset.code = c.code;
         td.appendChild(inp);
-        if (c.pages[0]){ const im = el('img', 'strip'); im.alt = 'Top of page 1'; scanImg(c.pages[0], 520, 0.22).then(u => { im.src = u; }, () => {}); im.onclick = () => openViewer(c.pages[0]); td.appendChild(im); }
+        // The name as the student wrote it: the name box when there is one, else the top of page 1.
+        const nv = verById(c.version), nb = nameBoxesOf(nv)[0], nsp = nb && c.pages[nb.page];
+        if (nsp){ const im = el('img', 'strip'); im.alt = 'The name as written'; cropImg(nsp, nv, nb).then(u => { im.src = u; }, () => {}); im.onclick = () => openViewer(nsp); td.appendChild(im); }
+        else if (c.pages[0]){ const im = el('img', 'strip'); im.alt = 'Top of page 1'; scanImg(c.pages[0], 520, 0.22).then(u => { im.src = u; }, () => {}); im.onclick = () => openViewer(c.pages[0]); td.appendChild(im); }
       }
       if (!c.scanned) td.appendChild(el('span', 'code', '  · not scanned'));
       tr.appendChild(td);
