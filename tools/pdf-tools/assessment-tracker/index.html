@@ -149,6 +149,9 @@
   .qlist li.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
   .qlist input[type=text]{flex:1;min-width:0;width:auto;font-weight:700;padding:4px 7px;font-family:var(--mono);}
   .qlist .vs{display:flex;gap:2px;}
+  .qlist li.part{margin-left:16px;}
+  .qlist .pts{font-family:var(--mono);font-size:10.5px;color:var(--accent-deep);font-weight:700;white-space:nowrap;}
+  .qlist .qpart{padding-left:6px;padding-right:6px;}
   .qlist .vs span{font-family:var(--mono);font-size:10.5px;padding:1px 4px;border-radius:4px;background:var(--panel-2);color:var(--muted);border:1px solid var(--line);}
   .qlist .vs span.on{background:#e3f2ea;color:#22643f;border-color:#bfe0cd;}
   .mk-view{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:8px;}
@@ -169,10 +172,26 @@
   .mk-row .rw button{width:44px;height:40px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer;}
   .mk-row .rw button.r[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff;}
   .mk-row .rw button.w[aria-pressed=true]{background:var(--danger);border-color:var(--danger);color:#fff;}
+  .mk-row.part{border-left:5px solid var(--accent);} .mk-row.graded{border-left:5px solid var(--board);}
+  .mk-row .rw.pts{flex-wrap:wrap;justify-content:flex-end;max-width:300px;gap:4px;}
+  .mk-row .rw.pts button{width:38px;height:36px;font-size:15px;font-family:var(--mono);font-weight:700;}
+  .mk-row .rw button.pt[aria-pressed=true]{background:var(--board);border-color:var(--board);color:#fff;}
+  .mk-row .rw .ptin{width:70px;font-family:var(--mono);font-size:16px;font-weight:700;text-align:right;}
+  .mk-row .rw .of{align-self:center;font-family:var(--mono);color:var(--muted);}
+  .mk-row .sofar{font-family:var(--mono);font-size:13px;color:var(--muted);}
+  #mMarkNav{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  #mkKindWrap{display:inline-flex;align-items:center;gap:6px;margin-left:6px;}
+  .mk-max{font-size:12.5px;color:var(--muted);white-space:nowrap;}
+  .mk-max input{width:56px;padding:4px 6px;font-family:var(--mono);}
   .ctable.res th.c,.ctable.res td.c{text-align:center;}
   .ctable.res th small{display:block;font-weight:400;letter-spacing:0;text-transform:none;font-family:var(--mono);}
   .ctable.res td.mk{cursor:pointer;font-weight:700;}
-  .ctable.res td.yes{color:#22643f;} .ctable.res td.no{color:var(--danger);}
+  .ctable.res td.yes{color:#22643f;} .ctable.res td.no{color:var(--danger);} .ctable.res td.some{color:var(--accent-deep);}
+  .ctable.res th.grp{border-bottom:2px solid var(--line);} .ctable.res .gt{font-family:var(--mono);background:var(--panel-2);white-space:nowrap;}
+  .cuts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;}
+  .cuts label{display:flex;align-items:center;gap:3px;white-space:nowrap;}
+  .cuts input{width:52px;padding:4px 5px;font-family:var(--mono);}
+  .ctable.res select.gsel{padding:2px 4px;font-family:var(--mono);font-weight:700;width:auto;}
   .ctable.res td.tot{font-family:var(--mono);font-weight:600;white-space:nowrap;}
   .ctable.res td.lo{background:var(--danger-soft);} .ctable.res td.mid{background:var(--accent-soft);} .ctable.res td.hi{background:#e3f2ea;}
   .ctable.res tfoot td{font-weight:600;border-top:2px solid var(--line);}
@@ -184,7 +203,7 @@
     .rep h1{font-size:22pt;margin:0 0 4pt;} .rep .meta{font-size:11pt;margin:0 0 10pt;color:#333;}
     .rep .score{font-size:16pt;font-weight:700;margin:0 0 12pt;}
     .rep table{border-collapse:collapse;min-width:60%;} .rep td{border-bottom:1px solid #999;padding:4pt 10pt 4pt 0;font-size:12pt;}
-    .rep td.no{font-weight:700;}
+    .rep td.no{font-weight:700;} .rep tr.gt td{font-weight:700;}
   }
   /* scans */
   .views{display:inline-flex;}
@@ -476,6 +495,7 @@
         <h2 class="section-title" id="saveTitle">3 · Save the sorted pages</h2>
         <div class="row"><button class="btn wide" id="dlSorted" disabled><span class="ic">⬇</span>One PDF, sorted by student</button></div>
         <div class="row"><button class="btn wide" id="dlEach" disabled><span class="ic">⬇</span>One PDF per student</button></div>
+        <div class="row" id="dlVerRow" hidden><button class="btn wide" id="dlVer" disabled><span class="ic">⬇</span>One PDF per version, sorted by student</button></div>
         <p class="hint">Pages are turned the right way up and put in order, with any extra pages at the end of that student's test.</p>
       </section>
      </div>
@@ -489,21 +509,36 @@
       </section>
       <section class="section">
         <h2 class="section-title">2 · Marking</h2>
-        <p class="hint" style="margin-top:0">Every student's answer to one question, one under the other, cut from their scanned page. Mark each one right or wrong.</p>
-        <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
+        <p class="hint" style="margin-top:0">Every student's answer to one question, one under the other, cut from their scanned page. A question is marked right or wrong unless you switch it to <b>Score</b> above the list, with the points it is out of.</p>
+        <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, or the number of points; <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
+        <p class="hint" id="mkVerHint" hidden>To mark one version at a time, pick it at the top. Its questions then come in that version's own order.</p>
         <label class="check"><input type="checkbox" id="hideNames"><span>Hide names while marking</span></label>
       </section>
      </div>
      <div id="resPanel" hidden>
       <section class="section">
         <h2 class="section-title">This assessment</h2>
-        <div class="row" style="margin-top:0"><button class="btn wide" id="printReports"><span class="ic">🖨</span>Print a report for each student</button></div>
+        <label class="field-label" for="gradeMode" style="margin-top:0">Overall grade</label>
+        <select id="gradeMode">
+          <option value="score">The score (points and %)</option>
+          <option value="hand">1–4, chosen by hand</option>
+          <option value="map">1–4 from the score</option>
+        </select>
+        <div id="cutsBox" hidden>
+          <div class="cuts">
+            <label>2 from <input type="number" id="cut0" min="1" max="100" step="1">%</label>
+            <label>3 from <input type="number" id="cut1" min="1" max="100" step="1">%</label>
+            <label>4 from <input type="number" id="cut2" min="1" max="100" step="1">%</label>
+          </div>
+        </div>
+        <p class="hint" id="gradeHint"></p>
+        <div class="row"><button class="btn wide" id="printReports"><span class="ic">🖨</span>Print a report for each student</button></div>
         <div class="row"><button class="btn wide" id="csvOne"><span class="ic">⬇</span>Results as a spreadsheet (CSV)</button></div>
-        <p class="hint">A report is one page: the student's score and each question right or wrong.</p>
+        <p class="hint">A report is one page: the student's score, grade, and how they did on each question.</p>
         <h3 class="field-label" style="margin-top:14px">Hand back marked work</h3>
         <div class="row" style="margin-top:4px"><button class="btn wide" id="hbAll"><span class="ic">⬇</span>One PDF for the class, in order</button></div>
         <div class="row"><button class="btn wide" id="hbEach"><span class="ic">⬇</span>One PDF per student</button></div>
-        <p class="hint" id="hbNote">Each student's own scanned pages, the right way up, with ✓ or ✗ beside every marked question and their score by the name.</p>
+        <p class="hint" id="hbNote">Each student's own scanned pages, the right way up, with ✓ or ✗ (or the points, such as 3/4) beside every marked question and their score by the name.</p>
       </section>
       <section class="section">
         <h2 class="section-title">The year</h2>
@@ -537,9 +572,14 @@
           <button class="btn small" id="mNext" aria-label="Next page">›</button>
         </span>
         <span id="mMarkNav" hidden>
+          <select id="mkVer" aria-label="Version to mark" hidden></select>
           <button class="btn small" id="mkPrev" aria-label="Previous question">‹</button>
           <select id="mkQ" aria-label="Question"></select>
           <button class="btn small" id="mkNext" aria-label="Next question">›</button>
+          <span id="mkKindWrap">
+            <select id="mkKind" aria-label="How this question is marked"><option value="rw">Right / wrong</option><option value="score">Score</option></select>
+            <label class="mk-max"><span id="mkMaxLab">right is worth</span> <input type="number" id="mkMax" min="1" max="100" step="1" value="1"> pts</label>
+          </span>
         </span>
         <span class="msg" id="mMsg"></span>
         <div class="spacer"></div>
@@ -801,7 +841,7 @@
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', verOrder:'alternate', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
       versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], boxes:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
-      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{} };
+      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{}, grade:{ mode:'score', cuts:[50, 65, 80] }, levels:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
   function upgrade(a){
@@ -823,6 +863,9 @@
     if (!Array.isArray(a.items)) a.items = [];
     if (!a.keys || typeof a.keys !== 'object') a.keys = {};
     if (!a.marks || typeof a.marks !== 'object') a.marks = {};
+    if (!a.grade || typeof a.grade !== 'object') a.grade = { mode:'score', cuts:[50, 65, 80] };
+    if (!Array.isArray(a.grade.cuts) || a.grade.cuts.length !== 3) a.grade.cuts = [50, 65, 80];
+    if (!a.levels || typeof a.levels !== 'object') a.levels = {};
     for (const v of a.versions) if (!Array.isArray(v.boxes)) v.boxes = [];
     return a;
   }
@@ -1498,7 +1541,7 @@
     $('printPanel').hidden = view !== 'print'; $('scanPanel').hidden = !scans; $('markPanel').hidden = !marking; $('resPanel').hidden = !results;
     $('printBar').hidden = view !== 'print'; $('markBar').hidden = !marking; $('resBar').hidden = !results;
     $('sheetWrap').hidden = !(view === 'print' || boxing); $('scanView').hidden = !scans; $('markView').hidden = !marking || boxing; $('resView').hidden = !results;
-    if (results){ $('empty').hidden = true; fillYearClass(); $('hideNames2').checked = hideNames; renderResults(); }
+    if (results){ $('empty').hidden = true; fillYearClass(); $('hideNames2').checked = hideNames; renderGradeOpts(); renderResults(); }
     if (scans){ $('empty').hidden = true; renderScanPanel(); renderScanView(); }
     if (marking){
       $('empty').hidden = !boxing || has;
@@ -1510,7 +1553,7 @@
         const add = itemById(qAddTo);
         $('mMsg').textContent = !has ? 'Choose the test PDF on the Print tab first.' : add ? 'Draw another box for ' + itemLabel(add) + ', e.g. where its answer carries on.' : 'Drag a box around each question, answer space included.';
       }
-      $('hideNames').checked = hideNames;
+      $('hideNames').checked = hideNames; $('mkVerHint').hidden = A.versions.length < 2;
       renderQList(); if (!boxing) renderMarkView();
     }
   }
@@ -2026,7 +2069,8 @@
     for (const c of rosters){ const o = document.createElement('option'); o.value = c.name; o.textContent = c.name + ' (' + c.students.length + ')'; sel.appendChild(o); }
     sel.value = rosters.some(c => c.name === keep) ? keep : '';
     const any = A.scanPages.some(p => p.status === 'ok' || p.fix);
-    $('dlSorted').disabled = $('dlEach').disabled = !any || scanBusy || building;
+    $('dlSorted').disabled = $('dlEach').disabled = $('dlVer').disabled = !any || scanBusy || building;
+    $('dlVerRow').hidden = A.versions.length < 2;
   }
   $('namesFrom').addEventListener('change', e => { A.namesFrom = e.target.value; save(); render(); });
 
@@ -2216,6 +2260,21 @@
     catch(e){ console.error(e); toast('The PDF could not be made: ' + (e && e.message || e), 'err'); }
     finally { building = false; render(); }
   };
+  $('dlVer').onclick = async () => {
+    const got = sortScans().list.filter(c => c.scanned);
+    if (!got.length) return;
+    building = true; render();
+    try {
+      let n = 0;
+      for (const v of A.versions){
+        const mine = got.filter(c => c.version === v.id); if (!mine.length) continue;
+        if (n++) await new Promise(r => setTimeout(r, 350));   // browsers drop downloads that come too fast
+        saveBytes(await sortedPdf(mine), safeName(fileStem() + ' - version ' + v.id + ' sorted') + '.pdf');
+      }
+      toast('Saved ' + plural(n, 'PDF') + '.', 'ok');
+    } catch(e){ console.error(e); toast('The PDFs could not be made: ' + (e && e.message || e), 'err'); }
+    finally { building = false; render(); }
+  };
   $('dlEach').onclick = async () => {
     const S = sortScans(), got = S.list.filter(c => c.scanned);
     if (!got.length) return;
@@ -2242,7 +2301,7 @@
   async function handBackPdf(copies){
     const { PDFDocument, StandardFonts, degrees, rgb } = PDFLib;
     const out = await PDFDocument.create(), bold = await out.embedFont(StandardFonts.HelveticaBold), docs = new Map();
-    const RED = rgb(0.80, 0.12, 0.10), GREEN = rgb(0.10, 0.50, 0.22);
+    const RED = rgb(0.80, 0.12, 0.10), GREEN = rgb(0.10, 0.50, 0.22), AMBER = rgb(0.72, 0.42, 0.02);
     const R = resultsOf(A), rowOf = new Map(R.rows.map(r => [r.code, r]));
     for (const c of copies){
       const v = verById(c.version), row = rowOf.get(c.code), boxes = qBoxesOf(v);
@@ -2265,6 +2324,13 @@
         R.items.forEach((it, j) => {
           const m = row.got[j], b = firstBox.get(it.id), sz = v.sizes[k];
           if (m == null || !b || b.page !== k || !sz) return;
+          if (isScore(it)){
+            // A scored question gets its points, e.g. 3/4, in green (full), amber (part) or red (none).
+            const text = m + '/' + maxOf(it), size = 14 * al.k, tw = bold.widthOfTextAtSize(text, size);
+            const [x, y] = at((b.r.x + b.r.w) * sz.w - 6, b.r.y * sz.h + 6);
+            sheet.drawText(text, { x:x - tw, y:y - size * 0.8, size, font:bold, color:m >= maxOf(it) ? GREEN : m === 0 ? RED : AMBER });
+            return;
+          }
           const [x, y] = at((b.r.x + b.r.w) * sz.w - 16, b.r.y * sz.h + 16), u = 10 * al.k, col = m ? GREEN : RED;
           const line = (x0, y0, x1, y1) => sheet.drawLine({ start:{ x:x + x0 * u, y:y + y0 * u }, end:{ x:x + x1 * u, y:y + y1 * u }, thickness:2.6 * al.k, color:col, lineCap:1 });
           if (m){ line(-1, 0, -0.3, -0.8); line(-0.3, -0.8, 1, 0.9); }
@@ -2272,7 +2338,7 @@
         });
         if (k === scorePage){
           const nb = nameBoxesOf(v).find(b => b.page === k), sz = v.sizes[k];
-          const text = row.right + ' / ' + row.total + (row.marked < row.total ? '  (' + (row.total - row.marked) + ' not marked)' : '  ' + pct(row.right, row.total) + '%');
+          const text = row.score + ' / ' + row.outOf + (row.marked < row.total ? '  (' + (row.total - row.marked) + ' not marked)' : '  ' + pct(row.score, row.outOf) + '%') + (row.grade != null ? '  ·  Grade ' + row.grade : '');
           const size = 15 * al.k, tw = bold.widthOfTextAtSize(text, size), pad = 5 * al.k;
           let [x, y] = nb ? at((nb.r.x + nb.r.w) * sz.w, (nb.r.y + nb.r.h) * sz.h + 6) : at(sz.w - 30, 30);
           x -= tw + 2 * pad; y -= size + 2 * pad;
@@ -2316,14 +2382,33 @@
   /* ---------- Questions and marking ----------
      A.items are the assessment's questions as a whole: [{ id, label }]. Each version boxes them on its own
      clean PDF: v.boxes = [{ item, page, r }] (r in page fractions; an answer that carries on gets a second
-     box). So question 3 on version A and question 5 on version B can be the same item. Marks are right or
-     wrong for now: A.marks[item][copy code] = 1 or 0.
+     box). So question 3 on version A and question 5 on version B can be the same item.
+     An item is right/wrong (A.marks[item][copy code] = 1 or 0, right worth it.max points, 1 by default) or, with
+     kind 'score', marked in whole points: A.marks[item][code] = 0…it.max. The parts of a question (3a, 3b) are
+     items of their own sharing it.group, kept next to each other in A.items; results add them up per question.
      A box is cut from a scanned page by lining the scan up with the clean page: the scan is turned upright,
      its scale is taken from the page width (copiers scan the whole sheet), and the QR code's centre and tilt
      give the shift and the slight rotation. A page placed by hand, with no code read, is only turned. */
   let qSel = null, qAddTo = null, mItem = null, hideNames = false;
   const itemById = id => A.items.find(x => x.id === id);
   const itemLabel = it => (it.label || '').trim() || 'Q' + (A.items.indexOf(it) + 1);
+  const maxOf = it => it && it.max > 0 ? it.max : 1;
+  const isScore = it => !!it && it.kind === 'score';
+  const markVal = m => typeof m === 'number' && m >= 0 ? m : null;
+  const ptsOf = (it, m) => m == null ? null : isScore(it) ? m : m * maxOf(it);
+  // A question's name without its part letter: "Q3a" → "Q3", "4 (b)" → "4".
+  const groupLabel = it => { const t = itemLabel(it); return t.replace(/(\d)\s*[\(.]?[a-z][\).]?$/i, '$1').replace(/\s+[\(]?[a-z][\)]?$/i, '') || t; };
+  const partLabel = (base, l) => /\d$/.test(base) ? base + l : base + ' ' + l;
+  // Columns of the results: each item, with a total after the last part of each question split into parts.
+  function columnsOf(items){
+    const cols = [];
+    items.forEach((it, j) => {
+      const g = it.group, js = g ? items.map((x, i) => x.group === g ? i : -1).filter(i => i >= 0) : [];
+      cols.push(js.length > 1 ? { j, it, g } : { j, it });
+      if (js.length > 1 && j === js[js.length - 1]) cols.push({ total:true, g, js, label:groupLabel(items[js[0]]) });
+    });
+    return cols;
+  }
   function addQBox(r){
     const v = ver();
     let it = itemById(qAddTo);
@@ -2343,8 +2428,26 @@
     const n = A.marks[it.id] ? Object.keys(A.marks[it.id]).length : 0;
     if (!confirm('Delete ' + itemLabel(it) + (A.versions.length > 1 ? ' from every version' : '') + (n ? ' and the ' + plural(n, 'mark') + ' given for it' : '') + '?')) return;
     A.items = A.items.filter(x => x !== it); delete A.marks[it.id];
+    // A question left with one part is a plain question again.
+    const rest = it.group ? A.items.filter(x => x.group === it.group) : [];
+    if (rest.length === 1) delete rest[0].group;
     for (const v of A.versions) v.boxes = v.boxes.filter(b => b.item !== it.id);
     if (qSel === it.id) qSel = null; if (mItem === it.id) mItem = null;
+    save(); render();
+  }
+  // Splits a question into parts: "Q3" becomes "Q3a" (keeping its boxes and marks) and "Q3b" is added after
+  // its last part, ready for its box to be drawn.
+  function addPart(it){
+    if (!it.group){
+      it.group = 'g' + Date.now().toString(36) + randCode(3);
+      if (groupLabel(it) === itemLabel(it)) it.label = partLabel(itemLabel(it), 'a');
+    }
+    const parts = A.items.filter(x => x.group === it.group), last = parts[parts.length - 1];
+    const letters = parts.map(x => (/([a-z])[\).]?$/i.exec(itemLabel(x)) || [])[1]).filter(Boolean).map(l => l.toLowerCase().charCodeAt(0));
+    const next = String.fromCharCode(Math.max(96, ...letters) + 1);
+    const nu = { id:'q' + Date.now().toString(36) + randCode(3), label:partLabel(groupLabel(it), next), group:it.group };
+    A.items.splice(A.items.indexOf(last) + 1, 0, nu);
+    qSel = nu.id; qAddTo = nu.id; markMode = 'box'; qMarkSelKey = '';
     save(); render();
   }
   function renderQBoxes(c, v){
@@ -2369,13 +2472,15 @@
   }
   let qListKey = '';
   function renderQList(){
-    const ul = $('qList'), v = ver(), key = A.id + '|' + A.items.map(x => x.id).join(',');
+    const ul = $('qList'), v = ver(), key = A.id + '|' + A.items.map(x => x.id + ':' + (x.group || '')).join(',');
     if (key !== qListKey){
       qListKey = key; ul.innerHTML = '';
       for (const it of A.items){
         const li = document.createElement('li'); li.dataset.id = it.id;
-        li.innerHTML = '<input type="text" aria-label="Question name" spellcheck="false" autocomplete="off"><span class="vs"></span>' +
+        if (it.group) li.className = 'part';
+        li.innerHTML = '<input type="text" aria-label="Question name" spellcheck="false" autocomplete="off"><span class="vs"></span><span class="pts"></span>' +
           '<button class="btn small qadd" title="Draw another box for this question on this version, e.g. where its answer carries on">+ box</button>' +
+          '<button class="btn small qpart" title="Split this question into parts (3a, 3b…), each boxed and marked on its own">+ part</button>' +
           '<button class="xbtn" aria-label="Delete this question">×</button>';
         ul.appendChild(li);
       }
@@ -2385,6 +2490,9 @@
       const inp = li.querySelector('input'); if (document.activeElement !== inp) inp.value = itemLabel(it);
       li.classList.toggle('sel', it.id === qSel);
       li.querySelector('.qadd').classList.toggle('primary', it.id === qAddTo);
+      const pt = li.querySelector('.pts'), dflt = !isScore(it) && maxOf(it) === 1;
+      pt.hidden = dflt; pt.textContent = isScore(it) ? '/' + maxOf(it) : maxOf(it) + ' pts';
+      pt.title = isScore(it) ? 'Scored out of ' + maxOf(it) : 'Right or wrong, worth ' + maxOf(it) + ' points';
       const vs = li.querySelector('.vs'); vs.innerHTML = '';
       if (A.versions.length > 1) for (const x of A.versions){
         const sp = document.createElement('span'), n = qBoxesOf(x).filter(b => b.item === it.id).length;
@@ -2414,6 +2522,7 @@
   $('qList').addEventListener('click', e => {
     const li = e.target.closest('li'), it = li && itemById(li.dataset.id); if (!it) return;
     if (e.target.closest('.xbtn')) return deleteItem(it);
+    if (e.target.closest('.qpart')) return addPart(it);
     qSel = it.id;
     if (e.target.closest('.qadd')){ qAddTo = qAddTo === it.id ? null : it.id; markMode = 'box'; }
     else if (markMode === 'mark'){ mItem = it.id; mKey = ''; }
@@ -2476,8 +2585,11 @@
   }
 
   // ---------- the marking list: every student's answer to one question
-  let mKey = '', qMarkSelKey = '';
-  const markOf = (it, code) => { const m = A.marks[it.id]; return m && (m[code] === 1 || m[code] === 0) ? m[code] : null; };
+  /* mVer narrows the list to one version's copies, and then the questions come in that version's own order (by
+     where their first box sits). In 1–4 by hand grading, an "Overall grade" step comes after the last question. */
+  let mKey = '', qMarkSelKey = '', mVer = '';
+  const GRADE = '__grade';
+  const markOf = (it, code) => { const m = A.marks[it.id]; return m ? markVal(m[code]) : null; };
   function setMark(it, code, v){
     if (!A.marks[it.id]) A.marks[it.id] = {};
     if (v == null) delete A.marks[it.id][code]; else A.marks[it.id][code] = v;
@@ -2485,24 +2597,46 @@
   }
   function markRows(){
     const S = sortScans();
-    return S.list.filter(c => c.scanned);
+    return S.list.filter(c => c.scanned && (!mVer || c.version === mVer));
+  }
+  function markOrder(){
+    let list = A.items.slice();
+    if (mVer && A.versions.length > 1){
+      const bs = qBoxesOf(verById(mVer)), at = it => { const b = bs.filter(x => x.item === it.id).sort((x, y) => x.page - y.page || x.r.y - y.r.y)[0]; return b ? [b.page, b.r.y, b.r.x] : [1e9, 0, 0]; };
+      list = list.map((it, i) => ({ it, i, k:at(it) })).sort((x, y) => x.k[0] - y.k[0] || x.k[1] - y.k[1] || x.k[2] - y.k[2] || x.i - y.i).map(x => x.it);
+    }
+    if (A.grade.mode === 'hand' && list.length) list.push({ id:GRADE, label:'Overall grade (1–4)' });
+    return list;
   }
   function renderMarkView(){
-    const box = $('markView'), it = itemById(mItem) || A.items[0];
-    const sel = $('mkQ'), sk = A.items.map(x => x.id + itemLabel(x)).join();
-    if (qMarkSelKey !== sk){ qMarkSelKey = sk; sel.innerHTML = ''; for (const x of A.items){ const o = document.createElement('option'); o.value = x.id; o.textContent = itemLabel(x); sel.appendChild(o); } }
+    const box = $('markView'), order = markOrder(), it = order.find(x => x.id === mItem) || order[0], isG = !!it && it.id === GRADE;
+    const sel = $('mkQ'), sk = order.map(x => x.id + (x.id === GRADE ? x.label : itemLabel(x))).join();
+    if (qMarkSelKey !== sk){ qMarkSelKey = sk; sel.innerHTML = ''; for (const x of order){ const o = document.createElement('option'); o.value = x.id; o.textContent = x.id === GRADE ? x.label : itemLabel(x); sel.appendChild(o); } }
+    const vs = $('mkVer'); vs.hidden = A.versions.length < 2;
+    const vk = A.versions.map(v => v.id).join();
+    if (vs.dataset.k !== vk){ vs.dataset.k = vk; vs.innerHTML = '<option value="">All versions</option>' + A.versions.map(v => '<option value="' + v.id + '">Version ' + v.id + '</option>').join(''); }
+    if (mVer && !A.versions.some(v => v.id === mVer)) mVer = '';
+    vs.value = mVer;
+    $('mkKindWrap').hidden = !it || isG;
     if (!it){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">Box the questions first: choose <b>Box questions</b> above and drag a box around each one on the clean test.</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
     mItem = it.id; sel.value = it.id;
-    const qi = A.items.indexOf(it); $('mkPrev').disabled = qi <= 0; $('mkNext').disabled = qi >= A.items.length - 1;
+    const qi = order.indexOf(it); $('mkPrev').disabled = qi <= 0; $('mkNext').disabled = qi >= order.length - 1;
+    if (!isG){
+      if (document.activeElement !== $('mkKind')) $('mkKind').value = isScore(it) ? 'score' : 'rw';
+      if (document.activeElement !== $('mkMax')) $('mkMax').value = maxOf(it);
+      $('mkMaxLab').textContent = isScore(it) ? 'out of' : 'right is worth';
+    }
     const rows = markRows();
-    if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">No scanned tests yet. Add the scans on the <b>Scans</b> tab.</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
-    const done = rows.filter(c => markOf(it, c.code) != null).length, right = rows.filter(c => markOf(it, c.code) === 1).length;
-    $('mMsg').textContent = done + ' of ' + rows.length + ' marked' + (done ? ' · ' + right + ' right' : '') + '.';
-    const key = A.id + '|' + it.id + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id)));
+    if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">' + (mVer ? 'No scanned tests of version ' + mVer + ' yet.' : 'No scanned tests yet. Add the scans on the <b>Scans</b> tab.') + '</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
+    const val = c => isG ? (A.levels[c.code] || null) : markOf(it, c.code);
+    const done = rows.filter(c => val(c) != null).length, full = isG ? 0 : rows.filter(c => val(c) != null && ptsOf(it, val(c)) === maxOf(it)).length;
+    $('mMsg').textContent = done + ' of ' + rows.length + ' ' + (isG ? 'graded' : 'marked') + (done && !isG ? ' · ' + full + (isScore(it) ? ' full marks' : ' right') : '') + '.';
+    const RR = isG ? new Map(resultsOf(A).rows.map(r => [r.code, r])) : null;
+    const key = A.id + '|' + it.id + '|' + (isG ? '' : (it.kind || '') + maxOf(it)) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id)));
     if (key !== mKey){
       mKey = key; box.innerHTML = '';
       // The answer key's answer to this question, for each version that has one scanned.
-      const keys = sortScans().keys;
+      const keys = isG ? [] : sortScans().keys.filter(c => !mVer || c.version === mVer);
       if (keys.length){
         const kr = document.createElement('div'); kr.className = 'mk-key';
         for (const c of keys){
@@ -2518,13 +2652,19 @@
         }
         if (kr.children.length) box.appendChild(kr);
       }
+      // The buttons: ✓ ✗, or one per point (a box to type in past 10 points), or 1 to 4 for the overall grade.
+      const btns = isG ? [1, 2, 3, 4].map(n => '<button class="pt" data-v="' + n + '" aria-label="Grade ' + n + '">' + n + '</button>').join('')
+        : !isScore(it) ? '<button class="r" data-v="1" aria-label="Right" title="Right (R)">✓</button><button class="w" data-v="0" aria-label="Wrong" title="Wrong (W)">✗</button>'
+        : maxOf(it) <= 10 ? Array.from({ length:maxOf(it) + 1 }, (_, n) => '<button class="pt" data-v="' + n + '" aria-label="' + n + ' out of ' + maxOf(it) + '">' + n + '</button>').join('')
+        : '<input type="number" class="ptin" min="0" max="' + maxOf(it) + '" step="1" aria-label="Points out of ' + maxOf(it) + '"><span class="of">/ ' + maxOf(it) + '</span>';
       rows.forEach((c, k) => {
         const row = document.createElement('div'); row.className = 'mk-row'; row.tabIndex = 0; row.dataset.k = k; row.dataset.code = c.code;
-        row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div>' +
-          '<div class="rw"><button class="r" aria-label="Right" title="Right (R)">✓</button><button class="w" aria-label="Wrong" title="Wrong (W)">✗</button></div>';
+        row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div><div class="rw' + (isScore(it) || isG ? ' pts' : '') + '">' + btns + '</div>';
         row.querySelector('.num').textContent = c.n;
-        const v = verById(c.version), bs = qBoxesOf(v).filter(b => b.item === it.id), crops = row.querySelector('.crops');
-        if (!bs.length) crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Not boxed on version ' + v.id + ' yet.' }));
+        const v = verById(c.version), crops = row.querySelector('.crops');
+        if (isG) crops.appendChild(Object.assign(document.createElement('span'), { className:'sofar' }));
+        const bs = isG ? [] : qBoxesOf(v).filter(b => b.item === it.id);
+        if (!isG && !bs.length) crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Not boxed on version ' + v.id + ' yet.' }));
         for (const b of bs){
           const sp = c.pages[b.page];
           if (!sp){ crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Page ' + (b.page + 1) + ' was not scanned.' })); continue; }
@@ -2541,34 +2681,55 @@
       const c = rows[+row.dataset.k]; if (!c) return;
       row.querySelector('.nm').textContent = hideNames ? 'Copy ' + c.n : (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed') + ' #' + c.n);
       row.querySelector('small').textContent = A.versions.length > 1 ? 'Version ' + c.version : '';
-      const m = markOf(it, c.code);
-      row.classList.toggle('right', m === 1); row.classList.toggle('wrong', m === 0);
-      row.querySelector('.r').setAttribute('aria-pressed', m === 1); row.querySelector('.w').setAttribute('aria-pressed', m === 0);
+      const m = val(c), p = isG || m == null ? null : ptsOf(it, m);
+      row.classList.toggle('right', !isG && m != null && p === maxOf(it)); row.classList.toggle('wrong', !isG && m === 0);
+      row.classList.toggle('part', !isG && m != null && m > 0 && p < maxOf(it)); row.classList.toggle('graded', isG && m != null);
+      row.querySelectorAll('button[data-v]').forEach(b => b.setAttribute('aria-pressed', m === +b.dataset.v));
+      const inp = row.querySelector('.ptin'); if (inp && document.activeElement !== inp) inp.value = m == null ? '' : m;
+      if (isG){
+        const r = RR.get(c.code), t = row.querySelector('.sofar');
+        t.textContent = !r || !r.marked ? 'Nothing marked yet.' : 'Score ' + scoreText(r) + (r.marked === r.total ? ' · ' + pct(r.score, r.outOf) + '%' : '');
+      }
     });
   }
   function markRow(row, v){
-    const it = itemById(mItem); if (!it || !row) return;
-    const code = row.dataset.code, cur = markOf(it, code);
-    setMark(it, code, v === cur ? null : v);
+    if (!row) return;
+    const code = row.dataset.code, isG = mItem === GRADE, it = isG ? null : itemById(mItem);
+    if (!isG && !it) return;
+    const cur = isG ? (A.levels[code] || null) : markOf(it, code), nv = v === cur ? null : v;
+    if (isG){ if (nv == null) delete A.levels[code]; else A.levels[code] = nv; save(); } else setMark(it, code, nv);
     render();
-    if (v != null && v !== cur){
+    if (nv != null){
       // On to the next student still to mark, or simply the next one.
       const rows = [...$('markView').children], i = rows.indexOf(row);
-      const next = rows.slice(i + 1).find(r => r.dataset.code && markOf(it, r.dataset.code) == null) || rows[i + 1];
+      const left = r => r.dataset.code && (isG ? !A.levels[r.dataset.code] : markOf(it, r.dataset.code) == null);
+      const next = rows.slice(i + 1).find(left) || rows[i + 1];
       if (next){ next.focus(); next.scrollIntoView({ block:'nearest' }); }
     }
   }
   $('markView').addEventListener('click', e => {
-    const row = e.target.closest('.mk-row'); if (!row) return;
-    if (e.target.closest('.r')) markRow(row, 1);
-    else if (e.target.closest('.w')) markRow(row, 0);
+    const row = e.target.closest('.mk-row'), b = e.target.closest('button[data-v]');
+    if (row && b) markRow(row, +b.dataset.v);
+  });
+  $('markView').addEventListener('change', e => {
+    const inp = e.target.closest('.ptin'), row = inp && inp.closest('.mk-row'), it = itemById(mItem); if (!row || !it) return;
+    const t = inp.value.trim(), n = Math.round(+t);
+    if (t === ''){ setMark(it, row.dataset.code, null); render(); return; }
+    if (!Number.isFinite(n) || n < 0 || n > maxOf(it)){ toast('Type a whole number from 0 to ' + maxOf(it) + '.', 'err'); inp.value = markOf(it, row.dataset.code) ?? ''; return; }
+    setMark(it, row.dataset.code, n); render();
+    const next = row.nextElementSibling; if (next){ const ni = next.querySelector('.ptin'); (ni || next).focus(); next.scrollIntoView({ block:'nearest' }); }
   });
   $('markView').addEventListener('keydown', e => {
-    const row = e.target.closest('.mk-row'); if (!row || e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
-    if (k === 'r' || k === '1'){ e.preventDefault(); markRow(row, 1); }
-    else if (k === 'w' || k === '0' || k === 'x'){ e.preventDefault(); markRow(row, 0); }
-    else if (k === 'delete' || k === 'backspace'){ e.preventDefault(); const it = itemById(mItem); if (it){ setMark(it, row.dataset.code, null); render(); } }
+    const row = e.target.closest('.mk-row'); if (!row || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('.ptin')) return;
+    const k = e.key.toLowerCase(), isG = mItem === GRADE, it = itemById(mItem);
+    if (isG && /^[1-4]$/.test(k)){ e.preventDefault(); markRow(row, +k); }
+    else if (!isG && it && isScore(it) && /^[0-9]$/.test(k) && +k <= maxOf(it)){ e.preventDefault(); markRow(row, +k); }
+    else if (!isG && it && !isScore(it) && (k === 'r' || k === '1')){ e.preventDefault(); markRow(row, 1); }
+    else if (!isG && it && !isScore(it) && (k === 'w' || k === '0' || k === 'x')){ e.preventDefault(); markRow(row, 0); }
+    else if (k === 'delete' || k === 'backspace'){
+      e.preventDefault();
+      if (isG){ delete A.levels[row.dataset.code]; save(); render(); } else if (it){ setMark(it, row.dataset.code, null); render(); }
+    }
     else if (k === 'arrowdown' || k === 'arrowup' || k === 'enter'){
       e.preventDefault(); const t = k === 'arrowup' ? row.previousElementSibling : row.nextElementSibling;
       if (t){ t.focus(); t.scrollIntoView({ block:'nearest' }); }
@@ -2576,8 +2737,32 @@
   });
   const mkGo = id => { mItem = id; mKey = ''; $('scroller').scrollTop = 0; render(); const r = $('markView').querySelector('.mk-row'); if (r) r.focus(); };
   $('mkQ').onchange = e => mkGo(e.target.value);
-  $('mkPrev').onclick = () => { const i = A.items.findIndex(x => x.id === mItem); if (i > 0) mkGo(A.items[i - 1].id); };
-  $('mkNext').onclick = () => { const i = A.items.findIndex(x => x.id === mItem); if (i < A.items.length - 1) mkGo(A.items[i + 1].id); };
+  $('mkPrev').onclick = () => { const o = markOrder(), i = o.findIndex(x => x.id === mItem); if (i > 0) mkGo(o[i - 1].id); };
+  $('mkNext').onclick = () => { const o = markOrder(), i = o.findIndex(x => x.id === mItem); if (i >= 0 && i < o.length - 1) mkGo(o[i + 1].id); };
+  $('mkVer').onchange = e => { mVer = e.target.value; qMarkSelKey = ''; mkGo(mItem); };
+  // Right/wrong or a score, and its points. Marks already given are carried over where they mean the same.
+  function setScoring(it, kind, max){
+    max = Math.round(max);
+    if (!(max >= 1 && max <= 100)){ toast('Points go from 1 to 100.', 'err'); return false; }
+    const ms = A.marks[it.id] || {}, codes = Object.keys(ms);
+    if (kind === 'score' && !isScore(it)){
+      // ✓ becomes full marks at the new value, ✗ stays 0.
+      for (const c of codes) ms[c] = ms[c] ? max : 0;
+    } else if (kind === 'rw' && isScore(it)){
+      const partial = codes.filter(c => ms[c] > 0 && ms[c] < maxOf(it));
+      if (partial.length && !confirm(plural(partial.length, 'student has', 'students have') + ' part marks on ' + itemLabel(it) + '. Right/wrong has no part marks, so those are cleared to mark again. Go ahead?')) return false;
+      for (const c of codes) if (ms[c] >= maxOf(it)) ms[c] = 1; else if (ms[c] === 0) ms[c] = 0; else delete ms[c];
+    } else if (kind === 'score'){
+      const over = codes.filter(c => ms[c] > max);
+      if (over.length && !confirm(plural(over.length, 'student has', 'students have') + ' more than ' + max + ' on ' + itemLabel(it) + '. Those marks are cleared to mark again. Go ahead?')) return false;
+      for (const c of over) delete ms[c];
+    }
+    if (kind === 'score') it.kind = 'score'; else delete it.kind;
+    if (max === 1) delete it.max; else it.max = max;
+    save(); mKey = ''; render(); return true;
+  }
+  $('mkKind').onchange = e => { const it = itemById(mItem); if (it && !setScoring(it, e.target.value, e.target.value === 'score' && !isScore(it) && maxOf(it) === 1 ? 4 : maxOf(it))) render(); };
+  $('mkMax').onchange = e => { const it = itemById(mItem); if (it && !setScoring(it, isScore(it) ? 'score' : 'rw', +e.target.value)) { e.target.value = maxOf(it); } };
 
   /* ---------- Results: this assessment, and the year across every saved assessment ----------
      A student is matched across assessments by name (letter case and extra spaces ignored), as the class
@@ -2586,28 +2771,46 @@
   let resMode = 'one';
   const normName = n => n.replace(/\s+/g, ' ').trim().toLowerCase();
   function resultsOf(a){
-    const items = a.items || [], marks = a.marks || {}, rows = new Map();
+    const items = a.items || [], marks = a.marks || {}, rows = new Map(), outOf = items.reduce((s, it) => s + maxOf(it), 0);
     const copies = new Map();
     for (const c of a.copies || []) copies.set(c.code, c);
     for (const [code, c] of Object.entries(a.printed || {})) if (!copies.has(code)) copies.set(code, Object.assign({ code }, c));
     for (const c of copies.values()){
-      const got = items.map(it => { const m = marks[it.id]; return m && (m[c.code] === 1 || m[c.code] === 0) ? m[c.code] : null; });
-      if (!got.some(x => x != null)) continue;
-      const name = (c.name || (a.assign || {})[c.code] || '').trim();
-      rows.set(c.code, { code:c.code, n:c.n, version:c.version, name, got,
-        right:got.filter(x => x === 1).length, marked:got.filter(x => x != null).length, total:items.length });
+      const got = items.map(it => { const m = marks[it.id]; return m ? markVal(m[c.code]) : null; });
+      const lvl = (a.levels || {})[c.code];
+      if (!got.some(x => x != null) && !lvl) continue;
+      const name = (c.name || (a.assign || {})[c.code] || '').trim(), pts = got.map((g, j) => ptsOf(items[j], g));
+      const r = { code:c.code, n:c.n, version:c.version, name, got, pts, score:pts.reduce((s, p) => s + (p || 0), 0), outOf,
+        marked:got.filter(x => x != null).length, total:items.length };
+      r.grade = gradeOf(a, r);
+      rows.set(c.code, r);
     }
-    return { items, rows:[...rows.values()].sort((x, y) => x.n - y.n) };
+    return { items, outOf, cols:columnsOf(items), rows:[...rows.values()].sort((x, y) => x.n - y.n) };
   }
   const pct = (r, n) => n ? Math.round(r / n * 100) : null;
   const band = p => p == null ? '' : p < 50 ? 'lo' : p < 80 ? 'mid' : 'hi';
-  const scoreText = r => r.right + ' / ' + r.total + (r.marked < r.total ? ' (' + (r.total - r.marked) + ' to mark)' : '');
+  const gradeBand = g => g == null ? '' : g <= 1 ? 'lo' : g === 2 ? 'mid' : 'hi';
+  const scoreText = r => r.score + ' / ' + r.outOf + (r.marked < r.total ? ' (' + plural(r.total - r.marked, 'question') + ' to mark)' : '');
+  /* The overall grade: a.grade.mode is 'score' (none, just points and %), 'hand' (a 1–4 chosen per student, in
+     a.levels[code]) or 'map' (the % shown, once every question is marked, against the cut-offs for 2, 3 and 4). */
+  const cutsOf = a => [0, 1, 2].map(i => { const c = +((a.grade || {}).cuts || [])[i]; return Number.isFinite(c) ? c : [50, 65, 80][i]; });
+  function gradeOf(a, r){
+    const mode = (a.grade || {}).mode;
+    if (mode === 'hand'){ const l = (a.levels || {})[r.code]; return l >= 1 && l <= 4 ? l : null; }
+    if (mode !== 'map' || !r.total || r.marked < r.total) return null;
+    const p = pct(r.score, r.outOf), c = cutsOf(a);
+    return p >= c[2] ? 4 : p >= c[1] ? 3 : p >= c[0] ? 2 : 1;
+  }
+  const graded = a => ['hand', 'map'].includes((a.grade || {}).mode);
 
   /* ---------- Statistics (classical test theory) ----------
-     From the students with every question marked. Per question: difficulty p (share right), discrimination as the
-     corrected point-biserial (the item against the score on the other questions) and the upper–lower index
-     (top 27% minus bottom 27%), and KR-20 if the question were dropped. For the test: mean, median, SD (population),
-     range, KR-20 reliability and the standard error of measurement. Versions are compared on mean % with a
+     From the students with every question marked, in points (each part of a question is an item). Per question:
+     difficulty p (average points ÷ its points: the share right for a right/wrong one), discrimination as the
+     corrected item–total correlation (the item against the score on the other questions; the point-biserial for a
+     right/wrong one) and the upper–lower index (top 27% minus bottom 27%, ÷ its points), and reliability if the
+     question were dropped. For the test: mean, median, SD (population), range, reliability as Cronbach's alpha
+     (k/(k−1)·(1 − Σ item variances / total variance), which is KR-20 exactly when every item is right/wrong for one
+     point, and is called that then) and the standard error of measurement. Versions are compared on mean % with a
      standardised difference (Cohen's d, pooled SD). Flag thresholds are common rules of thumb, not fixed laws. */
   const mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN;
   const pvar = xs => { const m = mean(xs); return xs.length ? mean(xs.map(x => (x - m) * (x - m))) : NaN; };
@@ -2618,33 +2821,34 @@
   }
   function kr20(rows, cols){
     const k = cols.length; if (k < 2 || rows.length < 2) return null;
-    const tot = rows.map(r => cols.reduce((a, j) => a + r.got[j], 0)), v = pvar(tot);
+    const tot = rows.map(r => cols.reduce((a, j) => a + r.pts[j], 0)), v = pvar(tot);
     if (!(v > 0)) return null;
-    const pq = cols.reduce((a, j) => { const p = mean(rows.map(r => r.got[j])); return a + p * (1 - p); }, 0);
-    return k / (k - 1) * (1 - pq / v);
+    const iv = cols.reduce((a, j) => a + pvar(rows.map(r => r.pts[j])), 0);
+    return k / (k - 1) * (1 - iv / v);
   }
   function statsOf(a){
     const R = resultsOf(a), k = R.items.length, full = R.rows.filter(r => k && r.marked === k), n = full.length;
-    const out = { R, k, n, all:R.rows.length, full, ready:k >= 1 && n >= 2 };
+    const out = { R, k, n, all:R.rows.length, full, ready:k >= 1 && n >= 2, out:R.outOf, binary:R.items.every(it => !isScore(it) && maxOf(it) === 1) };
+    out.relName = out.binary ? 'KR-20' : 'Cronbach’s alpha';
     if (!out.ready) return out;
-    const tot = full.map(r => r.right), sorted = tot.slice().sort((x, y) => x - y);
+    const tot = full.map(r => r.score), sorted = tot.slice().sort((x, y) => x - y);
     out.mean = mean(tot); out.sd = Math.sqrt(pvar(tot)); out.min = sorted[0]; out.max = sorted[n - 1];
     out.median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
     const cols = R.items.map((_, j) => j);
     out.kr20 = kr20(full, cols);
     out.sem = out.kr20 != null ? out.sd * Math.sqrt(Math.max(0, 1 - out.kr20)) : null;
-    const byTotal = full.slice().sort((x, y) => x.right - y.right), g = Math.max(1, Math.round(n * 0.27));
+    const byTotal = full.slice().sort((x, y) => x.score - y.score), g = Math.max(1, Math.round(n * 0.27));
     const low = byTotal.slice(0, g), high = byTotal.slice(n - g);
     const vers = [...new Set(full.map(r => r.version))].sort();
     out.items = R.items.map((it, j) => {
-      const x = full.map(r => r.got[j]), p = mean(x);
-      const rpb = corr(x, full.map(r => r.right - r.got[j]));
-      const D = mean(high.map(r => r.got[j])) - mean(low.map(r => r.got[j]));
+      const mx = maxOf(it), x = full.map(r => r.pts[j]), p = mean(x) / mx;
+      const rpb = corr(x, full.map(r => r.score - r.pts[j]));
+      const D = (mean(high.map(r => r.pts[j])) - mean(low.map(r => r.pts[j]))) / mx;
       const ifDropped = kr20(full, cols.filter(c => c !== j));
       const byVer = {};
-      for (const v of vers){ const xs = full.filter(r => r.version === v).map(r => r.got[j]); if (xs.length) byVer[v] = mean(xs); }
+      for (const v of vers){ const xs = full.filter(r => r.version === v).map(r => r.pts[j]); if (xs.length) byVer[v] = mean(xs) / mx; }
       const flags = [];
-      if (rpb == null) flags.push(['info', p === 1 ? 'Everyone got it right' : 'Everyone got it wrong']);
+      if (rpb == null) flags.push(['info', p === 1 ? (isScore(it) ? 'Everyone got full marks' : 'Everyone got it right') : p === 0 ? (isScore(it) ? 'Everyone got 0' : 'Everyone got it wrong') : 'Everyone got the same score']);
       else if (rpb <= 0) flags.push(['crit', 'Works backwards: check the key and the wording']);
       else if (rpb < 0.2) flags.push(['warn', 'Weak at telling stronger from weaker students']);
       if (rpb != null && p >= 0.9) flags.push(['info', 'Very easy']);
@@ -2653,7 +2857,7 @@
       return { it, j, p, rpb, D, ifDropped, byVer, flags };
     });
     out.versions = vers.map(v => {
-      const t = full.filter(r => r.version === v).map(r => r.right / k * 100);
+      const t = full.filter(r => r.version === v).map(r => r.score / R.outOf * 100);
       return { v, n:t.length, mean:mean(t), sd:Math.sqrt(pvar(t)) };
     });
     if (out.versions.length > 1){
@@ -2665,9 +2869,9 @@
       }
     }
     out.students = full.map(r => {
-      const below = tot.filter(t => t < r.right).length, same = tot.filter(t => t === r.right).length;
-      return { r, z:out.sd > 0 ? (r.right - out.mean) / out.sd : 0, pr:Math.round((below + same / 2) / n * 100) };
-    }).sort((x, y) => y.r.right - x.r.right || x.r.n - y.r.n);
+      const below = tot.filter(t => t < r.score).length, same = tot.filter(t => t === r.score).length;
+      return { r, z:out.sd > 0 ? (r.score - out.mean) / out.sd : 0, pr:Math.round((below + same / 2) / n * 100) };
+    }).sort((x, y) => y.r.score - x.r.score || x.r.n - y.r.n);
     return out;
   }
   const fx = (x, d) => x == null || isNaN(x) ? '–' : x.toFixed(d);
@@ -2691,9 +2895,9 @@
 
   // Scores: one column per possible score (grouped when there are many questions), the mean marked.
   function scoreChart(S){
-    const k = S.k, step = Math.max(1, Math.ceil((k + 1) / 25)), bins = [];
+    const k = S.out, step = Math.max(1, Math.ceil((k + 1) / 25)), bins = [];
     for (let lo = 0; lo <= k; lo += step) bins.push({ lo, hi:Math.min(k, lo + step - 1), n:0 });
-    for (const r of S.full) bins[Math.floor(r.right / step)].n++;
+    for (const r of S.full) bins[Math.floor(r.score / step)].n++;
     const W = 640, H = 220, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B;
     const top = Math.max(1, ...bins.map(b => b.n)), tickStep = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / tickStep) * tickStep;
     const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each score' });
@@ -2709,7 +2913,7 @@
       const every = Math.ceil(bins.length / 13);
       if (i % every === 0 || i === bins.length - 1) svgText(svg, cx, H - B + 16, label, { 'text-anchor':'middle' });
     });
-    svgText(svg, L + pw / 2, H - 2, 'score (questions right)', { 'text-anchor':'middle' });
+    svgText(svg, L + pw / 2, H - 2, S.binary ? 'score (questions right)' : 'score (points)', { 'text-anchor':'middle' });
     const mx = L + slot * (S.mean / step + 0.5);
     svgEl('line', { x1:mx, x2:mx, y1:T - 4, y2:T + ph, class:'ref' }, svg);
     svgText(svg, mx, T - 8, 'mean ' + fx(S.mean, 1), { 'text-anchor':'middle', class:'lbl' });
@@ -2725,7 +2929,7 @@
     for (let p = 0; p <= 1.0001; p += 0.25){ svgText(svg, X(p), H - B + 16, Math.round(p * 100) + '%', { 'text-anchor':'middle' }); }
     svgEl('line', { x1:L, x2:W - Rm, y1:Y(0.2), y2:Y(0.2), class:'ref' }, svg);
     svgText(svg, W - Rm, Y(0.2) - 5, 'weak below 0.2', { 'text-anchor':'end' });
-    svgText(svg, L + pw / 2, H - 2, 'share of students right', { 'text-anchor':'middle' });
+    svgText(svg, L + pw / 2, H - 2, S.binary ? 'share of students right' : 'share of the points (right, for ✓/✗ questions)', { 'text-anchor':'middle' });
     svgText(svg, 4, 10, 'discrimination', { 'text-anchor':'start' });
     // Questions that land on the same spot share one dot, one tooltip and one label.
     const spots = [];
@@ -2738,7 +2942,7 @@
       const names = qs.map(q => itemLabel(q.it)).join(', '), q = qs[0];
       const hit = svgEl('circle', { cx, cy, r:12, class:'hit', tabindex:0 }, svg);
       svgEl('circle', { cx, cy, r:5, class:'dot' }, svg);
-      tipOn(hit, [names, Math.round(q.p * 100) + '% right', 'discrimination ' + fx(q.rpb, 2)].concat([...new Set(qs.flatMap(x => x.flags.map(f => f[1])))]));
+      tipOn(hit, [names, Math.round(q.p * 100) + (S.binary ? '% right' : '% of the points'), 'discrimination ' + fx(q.rpb, 2)].concat([...new Set(qs.flatMap(x => x.flags.map(f => f[1])))]));
       if (qs.some(x => x.flags.some(f => f[0] !== 'info'))) svgText(svg, cx + 8, cy - 7, names.length > 24 ? names.slice(0, 22) + '…' : names, { class:'lbl' });
     }
     return svg;
@@ -2756,18 +2960,18 @@
       (S.n < 20 ? ' With fewer than about 20 students these figures move a lot from one class to the next: read them as hints.' : '')));
     const tiles = el('div', 'tiles'); head.appendChild(tiles);
     const tile = (lab, val, small, note) => { const t = el('div', 'tile'); t.appendChild(el('div', 'lab', lab)); const v = el('div', 'val', val); if (small) v.appendChild(el('small', '', small)); t.appendChild(v); if (note) t.appendChild(el('div', 'note', note)); tiles.appendChild(t); };
-    tile('Mean', fx(S.mean, 1), '/ ' + S.k, Math.round(S.mean / S.k * 100) + '%');
-    tile('Median', fx(S.median, S.median % 1 ? 1 : 0), '/ ' + S.k);
-    tile('Spread (SD)', fx(S.sd, 2), '', Math.round(S.sd / S.k * 100) + ' points of %');
-    tile('Range', S.min + '–' + S.max, '/ ' + S.k);
-    tile('Reliability', fx(S.kr20, 2), '', S.kr20 == null ? 'needs 2+ questions' : 'KR-20 · ' + relWord(S.kr20));
-    tile('Error of measurement', S.sem == null ? '–' : '± ' + fx(S.sem, 1), '', 'questions, either way');
+    tile('Mean', fx(S.mean, 1), '/ ' + S.out, Math.round(S.mean / S.out * 100) + '%');
+    tile('Median', fx(S.median, S.median % 1 ? 1 : 0), '/ ' + S.out);
+    tile('Spread (SD)', fx(S.sd, 2), '', Math.round(S.sd / S.out * 100) + ' points of %');
+    tile('Range', S.min + '–' + S.max, '/ ' + S.out);
+    tile('Reliability', fx(S.kr20, 2), '', S.kr20 == null ? 'needs 2+ questions' : S.relName + ' · ' + relWord(S.kr20));
+    tile('Error of measurement', S.sem == null ? '–' : '± ' + fx(S.sem, 1), '', (S.binary ? 'questions' : 'points') + ', either way');
     const how = el('details', 'howto'); how.appendChild(el('summary', '', 'What these mean'));
     const dl = el('dl'); how.appendChild(dl);
-    [['Share right (difficulty)', 'The share of students who got the question right. Above 90% is very easy, below 30% very hard.'],
+    [['Share right (difficulty)', 'The share of students who got the question right. For a scored question, the average share of its points. Above 90% is very easy, below 30% very hard.'],
      ['Discrimination', 'Whether the students who did well on the rest of the test got this one right more often (a correlation from −1 to 1). Above 0.3 is good, 0.2 to 0.3 fair, below 0.2 weak; at 0 or below the question works backwards, often a wrong key or a misleading question.'],
      ['Top − bottom', 'The share right among the top 27% of scores minus the share among the bottom 27%. Another view of discrimination, easier to explain.'],
-     ['Reliability (KR-20)', 'How consistently the test as a whole measures, from 0 to 1. Around 0.7 is usual for a class test, 0.8 and up is good. Short tests and very easy or very hard tests score lower.'],
+     ['Reliability (' + S.relName + ')', 'How consistently the test as a whole measures, from 0 to 1. Around 0.7 is usual for a class test, 0.8 and up is good. Short tests and very easy or very hard tests score lower. With scored questions this is Cronbach’s alpha, the same measure as KR-20 extended to points; each part of a question counts as its own question.'],
      ['Reliability if dropped', 'The reliability the test would have without this question. When it goes up, the question is pulling against the others.'],
      ['Error of measurement', 'About how far a student’s score could move on another day from chance alone (±1 is roughly two in three times).'],
      ['Versions', 'The difference in average % between versions, with d (the difference in standard deviations): under 0.2 small, around 0.5 medium, 0.8 and up large. With small groups a difference can be chance.']].forEach(([t, d]) => { dl.appendChild(el('dt', '', t)); dl.appendChild(el('dd', '', d)); });
@@ -2784,12 +2988,13 @@
     c2.appendChild(itemChart(S));
     const tw = el('div'); tw.style.overflowX = 'auto'; tw.style.marginTop = '10px';
     const t = el('table', 'ctable st'), hr = t.createTHead().insertRow();
-    const cols = ['Question', 'Right', 'Discrimination', 'Top − bottom', 'Reliability if dropped'].concat(multi ? S.versions.map(x => 'Right · ' + x.v) : []).concat(['Look at']);
+    const cols = ['Question'].concat(S.binary ? [] : ['Points']).concat([S.binary ? 'Right' : 'Average', 'Discrimination', 'Top − bottom', 'Reliability if dropped']).concat(multi ? S.versions.map(x => (S.binary ? 'Right · ' : 'Average · ') + x.v) : []).concat(['Look at']);
     cols.forEach((c, i) => hr.appendChild(el('th', i && i < cols.length - 1 ? 'n' : '', c)));
     const tb = t.createTBody();
     for (const q of S.items){
       const tr = tb.insertRow();
       tr.appendChild(el('td', '', itemLabel(q.it)));
+      if (!S.binary) tr.appendChild(el('td', 'n', isScore(q.it) ? '0–' + maxOf(q.it) : '✓ = ' + maxOf(q.it)));
       tr.appendChild(el('td', 'n', Math.round(q.p * 100) + '%'));
       tr.appendChild(el('td', 'n', fx(q.rpb, 2)));
       tr.appendChild(el('td', 'n', fx(q.D, 2)));
@@ -2824,16 +3029,16 @@
       const tr = sb.insertRow();
       tr.appendChild(el('td', '', x.r.n)); tr.appendChild(el('td', '', hideNames ? 'Copy ' + x.r.n : x.r.name || 'Copy ' + x.r.n));
       if (multi) tr.appendChild(el('td', 'n', x.r.version));
-      tr.appendChild(el('td', 'n', x.r.right + ' / ' + S.k)); tr.appendChild(el('td', 'n', pct(x.r.right, S.k) + '%'));
+      tr.appendChild(el('td', 'n', x.r.score + ' / ' + S.out)); tr.appendChild(el('td', 'n', pct(x.r.score, S.out) + '%'));
       tr.appendChild(el('td', 'n', (x.z > 0 ? '+' : '') + fx(x.z, 2))); tr.appendChild(el('td', 'n', x.pr));
     }
     c4.appendChild(st);
     csv.onclick = () => {
-      const head = ['Question', 'Share right', 'Discrimination (corrected point-biserial)', 'Top 27% minus bottom 27%', 'KR-20 if dropped'].concat(multi ? S.versions.map(x => 'Share right, version ' + x.v) : []).concat(['Flags']);
-      const lines = [head].concat(S.items.map(q => [itemLabel(q.it), fx(q.p, 3), fx(q.rpb, 3), fx(q.D, 3), fx(q.ifDropped, 3)]
+      const head = ['Question', 'Points', S.binary ? 'Share right' : 'Share of points', S.binary ? 'Discrimination (corrected point-biserial)' : 'Discrimination (corrected item-total correlation)', 'Top 27% minus bottom 27%', S.relName + ' if dropped'].concat(multi ? S.versions.map(x => 'Share right, version ' + x.v) : []).concat(['Flags']);
+      const lines = [head].concat(S.items.map(q => [itemLabel(q.it), maxOf(q.it), fx(q.p, 3), fx(q.rpb, 3), fx(q.D, 3), fx(q.ifDropped, 3)]
         .concat(multi ? S.versions.map(x => q.byVer[x.v] == null ? '' : fx(q.byVer[x.v], 3)) : []).concat([q.flags.map(f => f[1]).join('; ')])));
-      lines.push([]); lines.push(['Students', S.n]); lines.push(['Questions', S.k]); lines.push(['Mean', fx(S.mean, 3)]); lines.push(['Median', S.median]);
-      lines.push(['SD', fx(S.sd, 3)]); lines.push(['Min', S.min]); lines.push(['Max', S.max]); lines.push(['KR-20', fx(S.kr20, 3)]); lines.push(['SEM', fx(S.sem, 3)]);
+      lines.push([]); lines.push(['Students', S.n]); lines.push(['Questions', S.k]); lines.push(['Points', S.out]); lines.push(['Mean', fx(S.mean, 3)]); lines.push(['Median', S.median]);
+      lines.push(['SD', fx(S.sd, 3)]); lines.push(['Min', S.min]); lines.push(['Max', S.max]); lines.push([S.relName, fx(S.kr20, 3)]); lines.push(['SEM', fx(S.sem, 3)]);
       saveText('\ufeff' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + ' - statistics') + '.csv', 'text/csv');
     };
   }
@@ -2844,41 +3049,62 @@
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
     if (resMode === 'stats') return renderStats(box, el);
     if (resMode === 'one'){
-      const R = resultsOf(A), card = el('div', 'card');
+      const R = resultsOf(A), card = el('div', 'card'), gr = graded(A), hand = A.grade.mode === 'hand';
       card.appendChild(el('h3', '', (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));
       if (!R.items.length || !R.rows.length){ card.appendChild(el('p', 'sub', 'Nothing marked yet. Box the questions and mark them on the Mark tab.')); box.appendChild(card); return; }
-      card.appendChild(el('p', 'sub', 'Shading: red under 50%, amber under 80%, green 80% and up. Click a mark to change it.'));
+      card.appendChild(el('p', 'sub', 'Shading: red under 50%, amber under 80%, green 80% and up' + (gr ? ' (for the grade: 1 red, 2 amber, 3 and 4 green)' : '') + '. Click a mark to change it.' + (hand ? ' Choose each student’s grade in the last column.' : '')));
       const multi = A.versions.length > 1, wrap = el('div'); wrap.style.overflowX = 'auto';
-      const t = el('table', 'ctable res'), hr = t.createTHead().insertRow();
-      hr.appendChild(el('th', '', '#')); hr.appendChild(el('th', '', 'Student')); if (multi) hr.appendChild(el('th', '', 'Ver.'));
-      for (const it of R.items) hr.appendChild(el('th', 'c', itemLabel(it)));
-      hr.appendChild(el('th', 'c', 'Right')); hr.appendChild(el('th', 'c', '%'));
+      const t = el('table', 'ctable res'), th = t.createTHead(), hr = th.insertRow(), parts = R.cols.some(c => c.g), hr2 = parts ? th.insertRow() : null;
+      const head = (text, cls) => { const x = el('th', cls || '', text); if (parts) x.rowSpan = 2; hr.appendChild(x); return x; };
+      head('#'); head('Student'); if (multi) head('Ver.');
+      R.cols.forEach((c, i) => {
+        if (!c.g){ head(itemLabel(c.it), 'c'); return; }
+        if (!i || R.cols[i - 1].g !== c.g){ const x = el('th', 'c grp', groupLabel(R.items[R.cols.find(y => y.g === c.g).j])); x.colSpan = R.cols.filter(y => y.g === c.g).length; hr.appendChild(x); }
+        hr2.appendChild(el('th', 'c' + (c.total ? ' gt' : ''), c.total ? 'Total' : itemLabel(c.it)));
+      });
+      head('Score', 'c'); head('%', 'c'); if (gr) head('Grade', 'c');
+      const sumOf = (r, js) => js.reduce((s, j) => s + (r.pts[j] || 0), 0), outOfJs = js => js.reduce((s, j) => s + maxOf(R.items[j]), 0);
       const tb = t.createTBody();
       for (const r of R.rows){
         const tr = tb.insertRow();
         tr.appendChild(el('td', 'num', r.n)); tr.appendChild(el('td', '', hideNames ? 'Copy ' + r.n : r.name || 'Copy ' + r.n));
         if (multi) tr.appendChild(el('td', 'code', r.version));
-        r.got.forEach((g, k) => {
-          const td = el('td', 'c mk ' + (g === 1 ? 'yes' : g === 0 ? 'no' : ''), g === 1 ? '✓' : g === 0 ? '✗' : '·');
-          td.dataset.item = R.items[k].id; td.title = itemLabel(R.items[k]) + ': ' + (g === 1 ? 'right' : g === 0 ? 'wrong' : 'not marked');
+        for (const c of R.cols){
+          if (c.total){
+            const any = c.js.some(j => r.got[j] != null), all = c.js.every(j => r.got[j] != null);
+            const td = el('td', 'c gt', any ? sumOf(r, c.js) + ' / ' + outOfJs(c.js) + (all ? '' : ' …') : '·');
+            td.title = c.label + (all ? '' : ': not every part marked yet'); tr.appendChild(td); continue;
+          }
+          const g = r.got[c.j], it = c.it, p = r.pts[c.j], full = g != null && p === maxOf(it);
+          const txt = g == null ? '·' : isScore(it) ? String(g) : g ? '✓' : '✗';
+          const td = el('td', 'c mk ' + (g == null ? '' : full ? 'yes' : g === 0 ? 'no' : 'some'), txt);
+          td.dataset.item = it.id; td.title = itemLabel(it) + ': ' + (g == null ? 'not marked' : isScore(it) ? g + ' out of ' + maxOf(it) : (g ? 'right' : 'wrong') + (maxOf(it) > 1 ? ' (' + maxOf(it) + ' points)' : ''));
           tr.appendChild(td);
-        });
+        }
         tr.appendChild(el('td', 'c tot', scoreText(r)));
-        const p = r.marked === r.total ? pct(r.right, r.total) : null;
+        const p = r.marked === r.total ? pct(r.score, r.outOf) : null;
         tr.appendChild(el('td', 'c tot ' + band(p), p == null ? '–' : p + '%'));
+        if (hand){
+          const td = el('td', 'c tot ' + gradeBand(r.grade)), s = el('select', 'gsel');
+          s.setAttribute('aria-label', 'Grade for ' + (r.name || 'copy ' + r.n)); s.dataset.code = r.code;
+          s.innerHTML = '<option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option>';
+          s.value = r.grade ? String(r.grade) : ''; td.appendChild(s); tr.appendChild(td);
+        } else if (gr) tr.appendChild(el('td', 'c tot ' + gradeBand(r.grade), r.grade == null ? '–' : String(r.grade)));
       }
-      // How each question went, across the class and by version.
+      // How each question went, across the class and by version: the average % of its points.
       const tf = t.createTFoot(), rows = [['Class', null]].concat(multi ? A.versions.map(v => ['Version ' + v.id, v.id]) : []);
       for (const [label, vid] of rows){
-        const tr = tf.insertRow(); tr.appendChild(el('td')); tr.appendChild(el('td', '', label + ' · % right')); if (multi) tr.appendChild(el('td'));
-        R.items.forEach((it, k) => {
-          const vs = R.rows.filter(r => !vid || r.version === vid).map(r => r.got[k]).filter(x => x != null);
-          const p = vs.length ? pct(vs.filter(x => x === 1).length, vs.length) : null;
+        const tr = tf.insertRow(); tr.appendChild(el('td')); tr.appendChild(el('td', '', label + ' · average')); if (multi) tr.appendChild(el('td'));
+        const mine = R.rows.filter(r => !vid || r.version === vid);
+        for (const c of R.cols){
+          const js = c.total ? c.js : [c.j], rs = mine.filter(r => js.every(j => r.got[j] != null));
+          const p = rs.length ? Math.round(rs.reduce((s, r) => s + sumOf(r, js), 0) / rs.length / outOfJs(js) * 100) : null;
           tr.appendChild(el('td', 'c ' + band(p), p == null ? '–' : p + '%'));
-        });
-        const full = R.rows.filter(r => (!vid || r.version === vid) && r.marked === r.total);
-        const avg = full.length ? Math.round(full.reduce((s, r) => s + r.right / r.total * 100, 0) / full.length) : null;
+        }
+        const full = mine.filter(r => r.marked === r.total);
+        const avg = full.length ? Math.round(full.reduce((s, r) => s + r.score / r.outOf * 100, 0) / full.length) : null;
         tr.appendChild(el('td')); tr.appendChild(el('td', 'c tot ' + band(avg), avg == null ? '–' : avg + '%'));
+        if (gr){ const gs = mine.map(r => r.grade).filter(x => x != null), ga = gs.length ? mean(gs) : null; tr.appendChild(el('td', 'c tot', ga == null ? '–' : fx(ga, 1))); }
       }
       wrap.appendChild(t); card.appendChild(wrap); box.appendChild(card);
       return;
@@ -2889,7 +3115,7 @@
     const card = el('div', 'card');
     card.appendChild(el('h3', '', 'The year'));
     if (!list.length){ card.appendChild(el('p', 'sub', 'No marked assessments yet.')); box.appendChild(card); return; }
-    card.appendChild(el('p', 'sub', 'Every marked assessment saved in this browser, with each student’s % right. Students are matched by name.'));
+    card.appendChild(el('p', 'sub', 'Every marked assessment saved in this browser, with each student’s % (or their 1–4 grade, where the assessment has one). The average is of the %. Students are matched by name.'));
     const cls = rosters.find(c => c.name === $('yearClass').value);
     const people = new Map();   // normalised name → { name, scores: Map(assessment id → row) }
     if (cls) for (const n of cls.students) people.set(normName(n), { name:n, scores:new Map() });
@@ -2911,10 +3137,12 @@
       const tr = tb.insertRow(); tr.appendChild(el('td', '', hideNames ? '—' : p.name));
       const ps = [];
       for (const [a] of shown){
-        const r = p.scores.get(a.id), v = r && r.marked === r.total ? pct(r.right, r.total) : null;
+        const r = p.scores.get(a.id), v = r && r.marked === r.total ? pct(r.score, r.outOf) : null, gd = graded(a);
         if (v != null) ps.push(v);
-        const td = el('td', 'c ' + band(v), !r ? '·' : v == null ? '…' : v + '%');
-        td.title = r ? (a.title || 'Untitled') + ': ' + scoreText(r) : 'No marked test';
+        // A graded assessment shows the grade (1–4); the % is in the tooltip and the average.
+        const td = gd ? el('td', 'c ' + gradeBand(r && r.grade), !r ? '·' : r.grade == null ? '…' : String(r.grade))
+          : el('td', 'c ' + band(v), !r ? '·' : v == null ? '…' : v + '%');
+        td.title = r ? (a.title || 'Untitled') + ': ' + scoreText(r) + (v != null && gd ? ' · ' + v + '%' : '') + (gd && r.grade != null ? ' · grade ' + r.grade : '') : 'No marked test';
         tr.appendChild(td);
       }
       const av = ps.length ? Math.round(ps.reduce((x, y) => x + y, 0) / ps.length) : null;
@@ -2924,6 +3152,25 @@
   }
   $('resMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ resMode = b.dataset.v; render(); } });
   $('yearClass').addEventListener('change', () => render());
+  function renderGradeOpts(force){
+    const m = A.grade.mode, c = cutsOf(A);
+    $('gradeMode').value = m; $('cutsBox').hidden = m !== 'map';
+    c.forEach((x, i) => { const inp = $('cut' + i); if (force || document.activeElement !== inp) inp.value = x; });
+    $('gradeHint').textContent = m === 'hand' ? 'Choose each student’s 1–4 in the Grade column, or on the Mark tab, where it comes after the last question.'
+      : m === 'map' ? 'Below ' + c[0] + '% is a 1. The % is the one shown, rounded to a whole number, and the grade appears once every question is marked.'
+      : 'Results show each student’s points and %.';
+  }
+  $('gradeMode').onchange = e => { A.grade.mode = e.target.value; qMarkSelKey = ''; mKey = ''; save(); render(); };
+  for (const i of [0, 1, 2]) $('cut' + i).onchange = () => {
+    const c = [0, 1, 2].map(k => Math.round(+$('cut' + k).value));
+    if (!c.every(x => x >= 1 && x <= 100) || !(c[0] < c[1] && c[1] < c[2])){ toast('Cut-offs go up from 2 to 4, each a whole % from 1 to 100.', 'err'); renderGradeOpts(true); return; }
+    A.grade.cuts = c; save(); render();
+  };
+  $('resView').addEventListener('change', e => {
+    const s = e.target.closest('select.gsel'); if (!s) return;
+    if (s.value) A.levels[s.dataset.code] = +s.value; else delete A.levels[s.dataset.code];
+    save(); render();
+  });
   $('resView').addEventListener('click', e => {
     const td = e.target.closest('td.mk'); if (!td) return;
     mItem = td.dataset.item; mKey = ''; view = 'mark'; markMode = 'mark'; render();
@@ -2944,15 +3191,18 @@
   }
   $('csvOne').onclick = () => {
     const R = resultsOf(A); if (!R.rows.length) return toast('Nothing marked yet.', 'err');
-    const lines = [['Copy', 'Student', 'Version'].concat(R.items.map(itemLabel), ['Right', 'Out of', 'Marked', '%'])];
-    for (const r of R.rows) lines.push([r.n, r.name, r.version].concat(r.got.map(g => g == null ? '' : g), [r.right, r.total, r.marked, r.marked === r.total ? pct(r.right, r.total) : '']));
+    // Points per question (✓ counts its points, ✗ is 0), with each split question's total after its parts.
+    const gr = graded(A);
+    const lines = [['Copy', 'Student', 'Version'].concat(R.cols.map(c => c.total ? c.label + ' total' : itemLabel(c.it) + ' (/' + maxOf(c.it) + ')'), ['Score', 'Out of', 'Questions marked', 'Questions', '%'], gr ? ['Grade'] : [])];
+    for (const r of R.rows) lines.push([r.n, r.name, r.version].concat(R.cols.map(c => c.total ? (c.js.some(j => r.got[j] != null) ? c.js.reduce((s, j) => s + (r.pts[j] || 0), 0) : '') : r.pts[c.j] == null ? '' : r.pts[c.j]),
+      [r.score, r.outOf, r.marked, r.total, r.marked === r.total ? pct(r.score, r.outOf) : ''], gr ? [r.grade == null ? '' : r.grade] : []));
     saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + ' - results') + '.csv', 'text/csv');
   };
   $('csvYear').onclick = () => {
     const list = all.filter(a => (a.items || []).length).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
-    const lines = [['Assessment', 'Date', 'Student', 'Copy', 'Version', 'Right', 'Out of', 'Marked', '%']];
+    const lines = [['Assessment', 'Date', 'Student', 'Copy', 'Version', 'Score', 'Out of', 'Questions marked', 'Questions', '%', 'Grade (1-4)']];
     for (const a of list) for (const r of resultsOf(a).rows)
-      lines.push([a.title || 'Untitled', a.date || '', r.name, r.n, r.version, r.right, r.total, r.marked, r.marked === r.total ? pct(r.right, r.total) : '']);
+      lines.push([a.title || 'Untitled', a.date || '', r.name, r.n, r.version, r.score, r.outOf, r.marked, r.total, r.marked === r.total ? pct(r.score, r.outOf) : '', r.grade == null ? '' : r.grade]);
     if (lines.length < 2) return toast('Nothing marked yet.', 'err');
     saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'Assessment results - year.csv', 'text/csv');
   };
@@ -2965,10 +3215,21 @@
       const pg = el('section', 'rep');
       pg.appendChild(el('h1', '', r.name || 'Copy ' + r.n));
       pg.appendChild(el('p', 'meta', (A.title.trim() || 'Assessment') + (A.date ? ' · ' + A.date : '') + (A.versions.length > 1 ? ' · version ' + r.version : '')));
-      const p = r.marked === r.total ? pct(r.right, r.total) : null;
-      pg.appendChild(el('p', 'score', r.right + ' / ' + r.total + (p != null ? '  ·  ' + p + '%' : '  ·  not finished marking')));
+      const p = r.marked === r.total ? pct(r.score, r.outOf) : null;
+      pg.appendChild(el('p', 'score', r.score + ' / ' + r.outOf + (p != null ? '  ·  ' + p + '%' : '  ·  not finished marking') + (r.grade != null ? '  ·  Grade ' + r.grade : '')));
       const t = el('table'), tb = t.createTBody();
-      r.got.forEach((g, k) => { const tr = tb.insertRow(); tr.appendChild(el('td', '', itemLabel(R.items[k]))); tr.appendChild(el('td', g === 1 ? 'yes' : g === 0 ? 'no' : '', g === 1 ? '✓ right' : g === 0 ? '✗ wrong' : 'not marked')); });
+      for (const c of R.cols){
+        const tr = tb.insertRow();
+        if (c.total){
+          const all = c.js.every(j => r.got[j] != null);
+          tr.className = 'gt'; tr.appendChild(el('td', '', c.label + ' total'));
+          tr.appendChild(el('td', '', all ? c.js.reduce((s, j) => s + r.pts[j], 0) + ' / ' + c.js.reduce((s, j) => s + maxOf(R.items[j]), 0) : 'not finished marking'));
+          continue;
+        }
+        const g = r.got[c.j], it = c.it, full = g != null && r.pts[c.j] === maxOf(it);
+        tr.appendChild(el('td', '', itemLabel(it)));
+        tr.appendChild(el('td', g == null ? '' : full ? 'yes' : g === 0 ? 'no' : '', g == null ? 'not marked' : isScore(it) ? g + ' / ' + maxOf(it) : (g ? '✓ right' : '✗ wrong') + (maxOf(it) > 1 ? '  (' + r.pts[c.j] + ' / ' + maxOf(it) + ')' : '')));
+      }
       pg.appendChild(t); area.appendChild(pg);
     }
     document.body.classList.add('printing-reports');
