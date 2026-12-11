@@ -173,7 +173,9 @@
   .mk-row .rw button.r[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff;}
   .mk-row .rw button.w[aria-pressed=true]{background:var(--danger);border-color:var(--danger);color:#fff;}
   .mk-row.part{border-left:5px solid var(--accent);} .mk-row.graded{border-left:5px solid var(--board);}
-  .mk-row .rw.pts{flex-wrap:wrap;justify-content:flex-end;max-width:300px;gap:4px;}
+  .mk-row .rw.pts{flex-wrap:wrap;justify-content:flex-end;max-width:340px;gap:4px;}
+  .mk-row .rw button.half{margin-left:6px;} .mk-row .rw button.pt.half[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--ink);}
+  .mk-row .rw button.half:disabled{opacity:.35;cursor:default;}
   .mk-row .rw.pts button{width:38px;height:36px;font-size:15px;font-family:var(--mono);font-weight:700;}
   .mk-row .rw button.pt[aria-pressed=true]{background:var(--board);border-color:var(--board);color:#fff;}
   .mk-row .rw .ptin{width:70px;font-family:var(--mono);font-size:16px;font-weight:700;text-align:right;}
@@ -510,7 +512,7 @@
       <section class="section">
         <h2 class="section-title">2 · Marking</h2>
         <p class="hint" style="margin-top:0">Every student's answer to one question, one under the other, cut from their scanned page. A question is marked right or wrong unless you switch it to <b>Score</b> above the list, with the points it is out of.</p>
-        <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, or the number of points; <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
+        <p class="hint">Keys: <b>R</b> or <b>1</b> right, <b>W</b> or <b>0</b> wrong, or the number of points (<b>Shift</b> + the number for a half more, or <b>.</b> to add or take off a half); <b>Delete</b> clears, <b>↑ ↓</b> move. Marking jumps to the next student.</p>
         <p class="hint" id="mkVerHint" hidden>To mark one version at a time, pick it at the top. Its questions then come in that version's own order.</p>
         <label class="check"><input type="checkbox" id="hideNames"><span>Hide names while marking</span></label>
       </section>
@@ -2384,7 +2386,7 @@
      clean PDF: v.boxes = [{ item, page, r }] (r in page fractions; an answer that carries on gets a second
      box). So question 3 on version A and question 5 on version B can be the same item.
      An item is right/wrong (A.marks[item][copy code] = 1 or 0, right worth it.max points, 1 by default) or, with
-     kind 'score', marked in whole points: A.marks[item][code] = 0…it.max. The parts of a question (3a, 3b) are
+     kind 'score', marked in half points: A.marks[item][code] = 0, 0.5 … it.max (it.max itself is whole). The parts of a question (3a, 3b) are
      items of their own sharing it.group, kept next to each other in A.items; results add them up per question.
      A box is cut from a scanned page by lining the scan up with the clean page: the scan is turned upright,
      its scale is taken from the page width (copiers scan the whole sheet), and the QR code's centre and tilt
@@ -2655,8 +2657,9 @@
       // The buttons: ✓ ✗, or one per point (a box to type in past 10 points), or 1 to 4 for the overall grade.
       const btns = isG ? [1, 2, 3, 4].map(n => '<button class="pt" data-v="' + n + '" aria-label="Grade ' + n + '">' + n + '</button>').join('')
         : !isScore(it) ? '<button class="r" data-v="1" aria-label="Right" title="Right (R)">✓</button><button class="w" data-v="0" aria-label="Wrong" title="Wrong (W)">✗</button>'
-        : maxOf(it) <= 10 ? Array.from({ length:maxOf(it) + 1 }, (_, n) => '<button class="pt" data-v="' + n + '" aria-label="' + n + ' out of ' + maxOf(it) + '">' + n + '</button>').join('')
-        : '<input type="number" class="ptin" min="0" max="' + maxOf(it) + '" step="1" aria-label="Points out of ' + maxOf(it) + '"><span class="of">/ ' + maxOf(it) + '</span>';
+        : maxOf(it) <= 10 ? Array.from({ length:maxOf(it) + 1 }, (_, n) => '<button class="pt" data-v="' + n + '" aria-label="' + n + ' out of ' + maxOf(it) + '">' + n + '</button>').join('') +
+          '<button class="pt half" data-half="1" aria-label="Add or take off a half point" title="Half a point more (. or H)">½</button>'
+        : '<input type="number" class="ptin" min="0" max="' + maxOf(it) + '" step="0.5" aria-label="Points out of ' + maxOf(it) + '"><span class="of">/ ' + maxOf(it) + '</span>';
       rows.forEach((c, k) => {
         const row = document.createElement('div'); row.className = 'mk-row'; row.tabIndex = 0; row.dataset.k = k; row.dataset.code = c.code;
         row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div><div class="rw' + (isScore(it) || isG ? ' pts' : '') + '">' + btns + '</div>';
@@ -2684,7 +2687,10 @@
       const m = val(c), p = isG || m == null ? null : ptsOf(it, m);
       row.classList.toggle('right', !isG && m != null && p === maxOf(it)); row.classList.toggle('wrong', !isG && m === 0);
       row.classList.toggle('part', !isG && m != null && m > 0 && p < maxOf(it)); row.classList.toggle('graded', isG && m != null);
-      row.querySelectorAll('button[data-v]').forEach(b => b.setAttribute('aria-pressed', m === +b.dataset.v));
+      // A half mark presses its whole number and ½: 3.5 is 3 and ½.
+      row.querySelectorAll('button[data-v]').forEach(b => b.setAttribute('aria-pressed', m != null && (isG ? m : Math.floor(m)) === +b.dataset.v));
+      const hb = row.querySelector('button.half');
+      if (hb){ hb.setAttribute('aria-pressed', m != null && m % 1 !== 0); hb.disabled = m != null && m % 1 === 0 && m >= maxOf(it); }
       const inp = row.querySelector('.ptin'); if (inp && document.activeElement !== inp) inp.value = m == null ? '' : m;
       if (isG){
         const r = RR.get(c.code), t = row.querySelector('.sofar');
@@ -2692,13 +2698,15 @@
       }
     });
   }
-  function markRow(row, v){
+  // stay: set the value as given (no clearing on a second press) and keep the focus on this student.
+  function markRow(row, v, stay){
     if (!row) return;
     const code = row.dataset.code, isG = mItem === GRADE, it = isG ? null : itemById(mItem);
     if (!isG && !it) return;
-    const cur = isG ? (A.levels[code] || null) : markOf(it, code), nv = v === cur ? null : v;
+    const cur = isG ? (A.levels[code] || null) : markOf(it, code), nv = v === cur && !stay ? null : v;
     if (isG){ if (nv == null) delete A.levels[code]; else A.levels[code] = nv; save(); } else setMark(it, code, nv);
     render();
+    if (stay){ row.focus(); return; }
     if (nv != null){
       // On to the next student still to mark, or simply the next one.
       const rows = [...$('markView').children], i = rows.indexOf(row);
@@ -2707,15 +2715,22 @@
       if (next){ next.focus(); next.scrollIntoView({ block:'nearest' }); }
     }
   }
+  // ½ adds half a point to the whole number given, or takes the half off again.
+  function halfMark(row){
+    const it = itemById(mItem); if (!row || !it || !isScore(it)) return;
+    const m = markOf(it, row.dataset.code), v = m == null ? 0.5 : m % 1 ? m - 0.5 : m + 0.5;
+    if (v <= maxOf(it)) markRow(row, v, true);
+  }
   $('markView').addEventListener('click', e => {
     const row = e.target.closest('.mk-row'), b = e.target.closest('button[data-v]');
-    if (row && b) markRow(row, +b.dataset.v);
+    if (row && e.target.closest('button.half')) halfMark(row);
+    else if (row && b) markRow(row, +b.dataset.v);
   });
   $('markView').addEventListener('change', e => {
     const inp = e.target.closest('.ptin'), row = inp && inp.closest('.mk-row'), it = itemById(mItem); if (!row || !it) return;
-    const t = inp.value.trim(), n = Math.round(+t);
+    const t = inp.value.trim().replace(',', '.'), n = +t;
     if (t === ''){ setMark(it, row.dataset.code, null); render(); return; }
-    if (!Number.isFinite(n) || n < 0 || n > maxOf(it)){ toast('Type a whole number from 0 to ' + maxOf(it) + '.', 'err'); inp.value = markOf(it, row.dataset.code) ?? ''; return; }
+    if (!Number.isFinite(n) || n < 0 || n > maxOf(it) || (n * 2) % 1){ toast('Type a number from 0 to ' + maxOf(it) + ', in whole or half points.', 'err'); inp.value = markOf(it, row.dataset.code) ?? ''; return; }
     setMark(it, row.dataset.code, n); render();
     const next = row.nextElementSibling; if (next){ const ni = next.querySelector('.ptin'); (ni || next).focus(); next.scrollIntoView({ block:'nearest' }); }
   });
@@ -2723,7 +2738,11 @@
     const row = e.target.closest('.mk-row'); if (!row || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('.ptin')) return;
     const k = e.key.toLowerCase(), isG = mItem === GRADE, it = itemById(mItem);
     if (isG && /^[1-4]$/.test(k)){ e.preventDefault(); markRow(row, +k); }
-    else if (!isG && it && isScore(it) && /^[0-9]$/.test(k) && +k <= maxOf(it)){ e.preventDefault(); markRow(row, +k); }
+    else if (!isG && it && isScore(it) && /^(Digit|Numpad)[0-9]$/.test(e.code) && +e.code.slice(-1) + (e.shiftKey ? 0.5 : 0) <= maxOf(it)){
+      // Shift + a number gives that number and a half.
+      e.preventDefault(); markRow(row, +e.code.slice(-1) + (e.shiftKey ? 0.5 : 0));
+    }
+    else if (!isG && it && isScore(it) && (k === '.' || k === 'h' || k === ',')){ e.preventDefault(); halfMark(row); }
     else if (!isG && it && !isScore(it) && (k === 'r' || k === '1')){ e.preventDefault(); markRow(row, 1); }
     else if (!isG && it && !isScore(it) && (k === 'w' || k === '0' || k === 'x')){ e.preventDefault(); markRow(row, 0); }
     else if (k === 'delete' || k === 'backspace'){
@@ -2895,8 +2914,9 @@
 
   // Scores: one column per possible score (grouped when there are many questions), the mean marked.
   function scoreChart(S){
-    const k = S.out, step = Math.max(1, Math.ceil((k + 1) / 25)), bins = [];
-    for (let lo = 0; lo <= k; lo += step) bins.push({ lo, hi:Math.min(k, lo + step - 1), n:0 });
+    const k = S.out, step = Math.max(1, Math.ceil((k + 1) / 25)), bins = [], half = S.full.some(r => r.score % 1);
+    // With half marks, a column covers its whole number and the half above it (5–5.5).
+    for (let lo = 0; lo <= k; lo += step) bins.push({ lo, hi:Math.min(k, lo + step - (half ? 0.5 : 1)), n:0 });
     for (const r of S.full) bins[Math.floor(r.score / step)].n++;
     const W = 640, H = 220, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B;
     const top = Math.max(1, ...bins.map(b => b.n)), tickStep = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / tickStep) * tickStep;
@@ -2961,7 +2981,7 @@
     const tiles = el('div', 'tiles'); head.appendChild(tiles);
     const tile = (lab, val, small, note) => { const t = el('div', 'tile'); t.appendChild(el('div', 'lab', lab)); const v = el('div', 'val', val); if (small) v.appendChild(el('small', '', small)); t.appendChild(v); if (note) t.appendChild(el('div', 'note', note)); tiles.appendChild(t); };
     tile('Mean', fx(S.mean, 1), '/ ' + S.out, Math.round(S.mean / S.out * 100) + '%');
-    tile('Median', fx(S.median, S.median % 1 ? 1 : 0), '/ ' + S.out);
+    tile('Median', fx(S.median, (S.median * 2) % 1 ? 2 : S.median % 1 ? 1 : 0), '/ ' + S.out);
     tile('Spread (SD)', fx(S.sd, 2), '', Math.round(S.sd / S.out * 100) + ' points of %');
     tile('Range', S.min + '–' + S.max, '/ ' + S.out);
     tile('Reliability', fx(S.kr20, 2), '', S.kr20 == null ? 'needs 2+ questions' : S.relName + ' · ' + relWord(S.kr20));

@@ -340,12 +340,21 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.click('#markMode button[data-v=mark]');
   await page.selectOption('#mkQ', { label: 'Q1' }); await page.waitForSelector('.mk-row');
   await page.selectOption('#mkKind', 'score');
-  check('switched to a score out of 4, right becomes 4', (await page.inputValue('#mkMax')) === '4' && (await page.locator('.mk-row').nth(0).locator('.rw button.pt').count()) === 5 &&
+  check('switched to a score out of 4, right becomes 4', (await page.inputValue('#mkMax')) === '4' && (await page.locator('.mk-row').nth(0).locator('.rw button.pt:not(.half)').count()) === 5 &&
     (await page.locator('.mk-row').nth(0).locator('button[data-v="4"]').getAttribute('aria-pressed')) === 'true');
   await page.locator('.mk-row').nth(0).locator('button[data-v="3"]').click();
   await page.locator('.mk-row').nth(1).focus(); await page.keyboard.press('2');
   check('part marks by click and key', (await page.locator('.mk-row').nth(0).getAttribute('class')).includes('part') && (await page.locator('.mk-row').nth(1).locator('button[data-v="2"]').getAttribute('aria-pressed')) === 'true');
   await shot('score-marking');
+  await page.locator('.mk-row').nth(0).locator('button.half').click();
+  const halfOn = async n => [await page.locator('.mk-row').nth(n).locator('button[data-v="' + (n ? 1 : 3) + '"]').getAttribute('aria-pressed'), await page.locator('.mk-row').nth(n).locator('button.half').getAttribute('aria-pressed')].join();
+  check('½ adds a half point (3 → 3.5)', (await halfOn(0)) === 'true,true', await halfOn(0));
+  await page.locator('.mk-row').nth(1).focus(); await page.keyboard.press('Shift+Digit1');
+  check('Shift + 1 gives 1.5', (await halfOn(1)) === 'true,true', await halfOn(1));
+  await shot('half-marks');
+  await page.locator('.mk-row').nth(0).locator('button.half').click();
+  await page.locator('.mk-row').nth(1).focus(); await page.keyboard.press('2');
+  check('½ again takes the half off', (await halfOn(0)) === 'true,false');
   check('Q1 shows its points in the list', (await page.textContent('#qList li:nth-child(1) .pts')) === '/4');
   await page.selectOption('#mkQ', { label: 'Q2b' }); await page.waitForSelector('.mk-row .r');
   await page.locator('.mk-row').nth(0).focus();
