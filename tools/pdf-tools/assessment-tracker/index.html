@@ -202,6 +202,35 @@
   .card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:14px 16px;}
   .card h3{margin:0 0 4px;font-size:14px;}
   .card .sub{font-size:12.5px;color:var(--muted);margin:0 0 10px;}
+  .st-cards{display:flex;flex-direction:column;gap:14px;}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:8px;}
+  .tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel-2);}
+  .tile .lab{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;}
+  .tile .val{font-family:var(--mono);font-size:20px;font-weight:700;margin-top:2px;font-variant-numeric:proportional-nums;}
+  .tile .val small{font-size:12px;font-weight:600;color:var(--muted);margin-left:4px;}
+  .tile .note{font-size:11.5px;color:var(--muted);margin-top:2px;}
+  .chart{width:100%;max-width:720px;height:auto;display:block;overflow:visible;}
+  .chart text{font-family:var(--mono);font-size:11px;fill:var(--muted);}
+  .chart .axis{stroke:var(--line);stroke-width:1;}
+  .chart .grid{stroke:var(--grid-line);stroke-width:1;}
+  .chart .ref{stroke:var(--muted);stroke-width:1;}
+  .chart .mark{fill:var(--board);pointer-events:none;}
+  .chart .hit{fill:transparent;cursor:default;outline:none;}
+  .chart .hit:hover + .mark,.chart .hit:focus + .mark{fill:var(--board-line);}
+  .chart .hit:focus-visible{stroke:var(--accent);stroke-width:2;}
+  .chart .dot{fill:var(--board);stroke:#fff;stroke-width:2;pointer-events:none;}
+  .chart text{pointer-events:none;}
+  .chart text.lbl{fill:var(--ink);font-weight:700;}
+  .tip{position:fixed;z-index:950;pointer-events:none;background:var(--ink);color:#fff;border-radius:7px;padding:6px 9px;font-size:12px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:260px;}
+  .tip b{font-family:var(--mono);font-size:13px;}
+  .ctable.st td.n,.ctable.st th.n{text-align:right;font-family:var(--mono);white-space:nowrap;}
+  .ctable.st td.fl{font-size:12px;}
+  .sflag{display:flex;align-items:flex-start;gap:4px;font-weight:600;}
+  .ctable.st td.fl{min-width:200px;}
+  .sflag.crit{color:var(--danger);} .sflag.warn{color:var(--accent-deep);} .sflag.info{color:var(--muted);}
+  details.howto{font-size:12.5px;color:var(--ink);line-height:1.55;}
+  details.howto summary{cursor:pointer;color:var(--muted);font-weight:600;}
+  details.howto dt{font-weight:700;margin-top:8px;} details.howto dd{margin:2px 0 0 0;color:var(--muted);}
   .stats{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);}
   .stats b{font-family:var(--mono);font-size:18px;color:var(--ink);margin-right:4px;}
   .stats .bad b{color:var(--danger);}
@@ -497,6 +526,7 @@
       <div class="stage-bar" id="resBar" hidden>
         <div class="seg" id="resMode" role="tablist" aria-label="Results" style="flex:none">
           <button data-v="one" class="active">This assessment</button>
+          <button data-v="stats">Statistics</button>
           <button data-v="year">The year</button>
         </div>
       </div>
@@ -2375,10 +2405,246 @@
   const band = p => p == null ? '' : p < 50 ? 'lo' : p < 80 ? 'mid' : 'hi';
   const scoreText = r => r.right + ' / ' + r.total + (r.marked < r.total ? ' (' + (r.total - r.marked) + ' to mark)' : '');
 
+  /* ---------- Statistics (classical test theory) ----------
+     From the students with every question marked. Per question: difficulty p (share right), discrimination as the
+     corrected point-biserial (the item against the score on the other questions) and the upper–lower index
+     (top 27% minus bottom 27%), and KR-20 if the question were dropped. For the test: mean, median, SD (population),
+     range, KR-20 reliability and the standard error of measurement. Versions are compared on mean % with a
+     standardised difference (Cohen's d, pooled SD). Flag thresholds are common rules of thumb, not fixed laws. */
+  const mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN;
+  const pvar = xs => { const m = mean(xs); return xs.length ? mean(xs.map(x => (x - m) * (x - m))) : NaN; };
+  function corr(xs, ys){
+    const mx = mean(xs), my = mean(ys); let sxy = 0, sxx = 0, syy = 0;
+    xs.forEach((x, i) => { const dx = x - mx, dy = ys[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; });
+    return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+  }
+  function kr20(rows, cols){
+    const k = cols.length; if (k < 2 || rows.length < 2) return null;
+    const tot = rows.map(r => cols.reduce((a, j) => a + r.got[j], 0)), v = pvar(tot);
+    if (!(v > 0)) return null;
+    const pq = cols.reduce((a, j) => { const p = mean(rows.map(r => r.got[j])); return a + p * (1 - p); }, 0);
+    return k / (k - 1) * (1 - pq / v);
+  }
+  function statsOf(a){
+    const R = resultsOf(a), k = R.items.length, full = R.rows.filter(r => k && r.marked === k), n = full.length;
+    const out = { R, k, n, all:R.rows.length, full, ready:k >= 1 && n >= 2 };
+    if (!out.ready) return out;
+    const tot = full.map(r => r.right), sorted = tot.slice().sort((x, y) => x - y);
+    out.mean = mean(tot); out.sd = Math.sqrt(pvar(tot)); out.min = sorted[0]; out.max = sorted[n - 1];
+    out.median = n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+    const cols = R.items.map((_, j) => j);
+    out.kr20 = kr20(full, cols);
+    out.sem = out.kr20 != null ? out.sd * Math.sqrt(Math.max(0, 1 - out.kr20)) : null;
+    const byTotal = full.slice().sort((x, y) => x.right - y.right), g = Math.max(1, Math.round(n * 0.27));
+    const low = byTotal.slice(0, g), high = byTotal.slice(n - g);
+    const vers = [...new Set(full.map(r => r.version))].sort();
+    out.items = R.items.map((it, j) => {
+      const x = full.map(r => r.got[j]), p = mean(x);
+      const rpb = corr(x, full.map(r => r.right - r.got[j]));
+      const D = mean(high.map(r => r.got[j])) - mean(low.map(r => r.got[j]));
+      const ifDropped = kr20(full, cols.filter(c => c !== j));
+      const byVer = {};
+      for (const v of vers){ const xs = full.filter(r => r.version === v).map(r => r.got[j]); if (xs.length) byVer[v] = mean(xs); }
+      const flags = [];
+      if (rpb == null) flags.push(['info', p === 1 ? 'Everyone got it right' : 'Everyone got it wrong']);
+      else if (rpb <= 0) flags.push(['crit', 'Works backwards: check the key and the wording']);
+      else if (rpb < 0.2) flags.push(['warn', 'Weak at telling stronger from weaker students']);
+      if (rpb != null && p >= 0.9) flags.push(['info', 'Very easy']);
+      if (rpb != null && p <= 0.3) flags.push(['warn', 'Very hard']);
+      if (ifDropped != null && out.kr20 != null && ifDropped > out.kr20 + 0.02) flags.push(['warn', 'The test is more consistent without it']);
+      return { it, j, p, rpb, D, ifDropped, byVer, flags };
+    });
+    out.versions = vers.map(v => {
+      const t = full.filter(r => r.version === v).map(r => r.right / k * 100);
+      return { v, n:t.length, mean:mean(t), sd:Math.sqrt(pvar(t)) };
+    });
+    if (out.versions.length > 1){
+      const base = out.versions[0];
+      for (const x of out.versions.slice(1)){
+        // pooled sample SD: (n−1)·s² is n·(population variance) for each group
+        const pooled = Math.sqrt((base.n * base.sd * base.sd + x.n * x.sd * x.sd) / Math.max(1, base.n + x.n - 2));
+        x.diff = x.mean - base.mean; x.d = pooled > 0 ? x.diff / pooled : null;
+      }
+    }
+    out.students = full.map(r => {
+      const below = tot.filter(t => t < r.right).length, same = tot.filter(t => t === r.right).length;
+      return { r, z:out.sd > 0 ? (r.right - out.mean) / out.sd : 0, pr:Math.round((below + same / 2) / n * 100) };
+    }).sort((x, y) => y.r.right - x.r.right || x.r.n - y.r.n);
+    return out;
+  }
+  const fx = (x, d) => x == null || isNaN(x) ? '–' : x.toFixed(d);
+  const relWord = r => r == null ? '' : r >= 0.8 ? 'good' : r >= 0.7 ? 'acceptable' : r >= 0.5 ? 'low' : 'very low';
+
+  // One floating tooltip for the charts, on hover and on keyboard focus.
+  let tipEl = null;
+  function tipOn(target, lines){
+    const show = e => {
+      if (!tipEl){ tipEl = document.createElement('div'); tipEl.className = 'tip'; tipEl.setAttribute('role', 'tooltip'); document.body.appendChild(tipEl); }
+      tipEl.innerHTML = ''; lines.forEach((t, i) => { const d = document.createElement(i ? 'div' : 'b'); d.textContent = t; tipEl.appendChild(d); if (!i) tipEl.appendChild(document.createElement('br')); });
+      const r = target.getBoundingClientRect(), x = e && e.clientX != null ? e.clientX : r.left + r.width / 2, y = e && e.clientY != null ? e.clientY : r.top;
+      tipEl.hidden = false; tipEl.style.left = Math.min(window.innerWidth - tipEl.offsetWidth - 8, x + 12) + 'px'; tipEl.style.top = Math.max(8, y - tipEl.offsetHeight - 10) + 'px';
+    };
+    const hide = () => { if (tipEl) tipEl.hidden = true; };
+    target.addEventListener('pointermove', show); target.addEventListener('focus', () => show()); target.addEventListener('pointerleave', hide); target.addEventListener('blur', hide);
+    target.setAttribute('aria-label', lines.join(', '));
+  }
+  const svgEl = (tag, attrs, parent) => { const x = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) x.setAttribute(k, attrs[k]); if (parent) parent.appendChild(x); return x; };
+  const svgText = (parent, x, y, t, attrs) => { const e = svgEl('text', Object.assign({ x, y }, attrs || {}), parent); e.textContent = t; return e; };
+
+  // Scores: one column per possible score (grouped when there are many questions), the mean marked.
+  function scoreChart(S){
+    const k = S.k, step = Math.max(1, Math.ceil((k + 1) / 25)), bins = [];
+    for (let lo = 0; lo <= k; lo += step) bins.push({ lo, hi:Math.min(k, lo + step - 1), n:0 });
+    for (const r of S.full) bins[Math.floor(r.right / step)].n++;
+    const W = 640, H = 220, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B;
+    const top = Math.max(1, ...bins.map(b => b.n)), tickStep = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / tickStep) * tickStep;
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each score' });
+    for (let t = 0; t <= yMax; t += tickStep){ const y = T + ph - t / yMax * ph; svgEl('line', { x1:L, x2:W - Rm, y1:y, y2:y, class:t ? 'grid' : 'axis' }, svg); svgText(svg, L - 6, y + 4, t, { 'text-anchor':'end' }); }
+    const slot = pw / bins.length, bw = Math.min(24, slot - 2);
+    bins.forEach((b, i) => {
+      const cx = L + slot * (i + 0.5), h = b.n / yMax * ph, x0 = cx - bw / 2, y0 = T + ph - h, rr = Math.min(4, h, bw / 2);
+      const label = b.lo === b.hi ? String(b.lo) : b.lo + '–' + b.hi;
+      const hit = svgEl('rect', { x:L + slot * i, y:T, width:slot, height:ph, class:'hit', tabindex:0 }, svg);
+      if (h > 0) svgEl('path', { class:'mark', d:'M' + x0 + ',' + (T + ph) + 'V' + (y0 + rr) + 'Q' + x0 + ',' + y0 + ' ' + (x0 + rr) + ',' + y0 + 'H' + (x0 + bw - rr) + 'Q' + (x0 + bw) + ',' + y0 + ' ' + (x0 + bw) + ',' + (y0 + rr) + 'V' + (T + ph) + 'Z' }, svg);
+      else svgEl('rect', { class:'mark', width:0, height:0 }, svg);
+      tipOn(hit, [plural(b.n, 'student'), 'scored ' + label + ' out of ' + k]);
+      const every = Math.ceil(bins.length / 13);
+      if (i % every === 0 || i === bins.length - 1) svgText(svg, cx, H - B + 16, label, { 'text-anchor':'middle' });
+    });
+    svgText(svg, L + pw / 2, H - 2, 'score (questions right)', { 'text-anchor':'middle' });
+    const mx = L + slot * (S.mean / step + 0.5);
+    svgEl('line', { x1:mx, x2:mx, y1:T - 4, y2:T + ph, class:'ref' }, svg);
+    svgText(svg, mx, T - 8, 'mean ' + fx(S.mean, 1), { 'text-anchor':'middle', class:'lbl' });
+    return svg;
+  }
+  // Questions: % right across, discrimination up. Flagged questions are named; every dot has a tooltip.
+  function itemChart(S){
+    const W = 640, H = 270, L = 40, Rm = 14, T = 26, B = 34, pw = W - L - Rm, ph = H - T - B;
+    const rs = S.items.filter(q => q.rpb != null).map(q => q.rpb), y0 = Math.min(-0.2, Math.floor(Math.min(0, ...rs) * 10) / 10), y1 = Math.max(0.8, Math.ceil(Math.max(0, ...rs) * 10) / 10);
+    const X = p => L + p * pw, Y = r => T + ph - (r - y0) / (y1 - y0) * ph;
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'Each question: share right against discrimination' });
+    for (let t = Math.ceil(y0 * 5) / 5; t <= y1 + 1e-9; t += 0.2){ const y = Y(t); svgEl('line', { x1:L, x2:W - Rm, y1:y, y2:y, class:Math.abs(t) < 1e-9 ? 'axis' : 'grid' }, svg); svgText(svg, L - 6, y + 4, t.toFixed(1), { 'text-anchor':'end' }); }
+    for (let p = 0; p <= 1.0001; p += 0.25){ svgText(svg, X(p), H - B + 16, Math.round(p * 100) + '%', { 'text-anchor':'middle' }); }
+    svgEl('line', { x1:L, x2:W - Rm, y1:Y(0.2), y2:Y(0.2), class:'ref' }, svg);
+    svgText(svg, W - Rm, Y(0.2) - 5, 'weak below 0.2', { 'text-anchor':'end' });
+    svgText(svg, L + pw / 2, H - 2, 'share of students right', { 'text-anchor':'middle' });
+    svgText(svg, 4, 10, 'discrimination', { 'text-anchor':'start' });
+    // Questions that land on the same spot share one dot, one tooltip and one label.
+    const spots = [];
+    for (const q of S.items){
+      if (q.rpb == null) continue;
+      const cx = X(q.p), cy = Y(q.rpb), near = spots.find(s => Math.hypot(s.cx - cx, s.cy - cy) < 6);
+      if (near) near.qs.push(q); else spots.push({ cx, cy, qs:[q] });
+    }
+    for (const { cx, cy, qs } of spots){
+      const names = qs.map(q => itemLabel(q.it)).join(', '), q = qs[0];
+      const hit = svgEl('circle', { cx, cy, r:12, class:'hit', tabindex:0 }, svg);
+      svgEl('circle', { cx, cy, r:5, class:'dot' }, svg);
+      tipOn(hit, [names, Math.round(q.p * 100) + '% right', 'discrimination ' + fx(q.rpb, 2)].concat([...new Set(qs.flatMap(x => x.flags.map(f => f[1])))]));
+      if (qs.some(x => x.flags.some(f => f[0] !== 'info'))) svgText(svg, cx + 8, cy - 7, names.length > 24 ? names.slice(0, 22) + '…' : names, { class:'lbl' });
+    }
+    return svg;
+  }
+  function renderStats(box, el){
+    const S = statsOf(A), multi = A.versions.length > 1;
+    const wrap = el('div', 'st-cards'); box.appendChild(wrap);
+    const head = el('div', 'card'); wrap.appendChild(head);
+    head.appendChild(el('h3', '', 'Statistics · ' + (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));
+    if (!S.ready){
+      head.appendChild(el('p', 'sub', S.k ? 'Statistics need at least 2 students with every question marked. ' + plural(S.n, 'student') + ' so far.' : 'Box the questions and mark them on the Mark tab first.'));
+      return;
+    }
+    head.appendChild(el('p', 'sub', 'From the ' + plural(S.n, 'student') + ' with every question marked' + (S.all > S.n ? ' (' + (S.all - S.n) + ' still being marked are left out)' : '') + '.' +
+      (S.n < 20 ? ' With fewer than about 20 students these figures move a lot from one class to the next: read them as hints.' : '')));
+    const tiles = el('div', 'tiles'); head.appendChild(tiles);
+    const tile = (lab, val, small, note) => { const t = el('div', 'tile'); t.appendChild(el('div', 'lab', lab)); const v = el('div', 'val', val); if (small) v.appendChild(el('small', '', small)); t.appendChild(v); if (note) t.appendChild(el('div', 'note', note)); tiles.appendChild(t); };
+    tile('Mean', fx(S.mean, 1), '/ ' + S.k, Math.round(S.mean / S.k * 100) + '%');
+    tile('Median', fx(S.median, S.median % 1 ? 1 : 0), '/ ' + S.k);
+    tile('Spread (SD)', fx(S.sd, 2), '', Math.round(S.sd / S.k * 100) + ' points of %');
+    tile('Range', S.min + '–' + S.max, '/ ' + S.k);
+    tile('Reliability', fx(S.kr20, 2), '', S.kr20 == null ? 'needs 2+ questions' : 'KR-20 · ' + relWord(S.kr20));
+    tile('Error of measurement', S.sem == null ? '–' : '± ' + fx(S.sem, 1), '', 'questions, either way');
+    const how = el('details', 'howto'); how.appendChild(el('summary', '', 'What these mean'));
+    const dl = el('dl'); how.appendChild(dl);
+    [['Share right (difficulty)', 'The share of students who got the question right. Above 90% is very easy, below 30% very hard.'],
+     ['Discrimination', 'Whether the students who did well on the rest of the test got this one right more often (a correlation from −1 to 1). Above 0.3 is good, 0.2 to 0.3 fair, below 0.2 weak; at 0 or below the question works backwards, often a wrong key or a misleading question.'],
+     ['Top − bottom', 'The share right among the top 27% of scores minus the share among the bottom 27%. Another view of discrimination, easier to explain.'],
+     ['Reliability (KR-20)', 'How consistently the test as a whole measures, from 0 to 1. Around 0.7 is usual for a class test, 0.8 and up is good. Short tests and very easy or very hard tests score lower.'],
+     ['Reliability if dropped', 'The reliability the test would have without this question. When it goes up, the question is pulling against the others.'],
+     ['Error of measurement', 'About how far a student’s score could move on another day from chance alone (±1 is roughly two in three times).'],
+     ['Versions', 'The difference in average % between versions, with d (the difference in standard deviations): under 0.2 small, around 0.5 medium, 0.8 and up large. With small groups a difference can be chance.']].forEach(([t, d]) => { dl.appendChild(el('dt', '', t)); dl.appendChild(el('dd', '', d)); });
+    head.appendChild(how);
+    const row = el('div', 'row'); const csv = el('button', 'btn small', 'Question statistics as a spreadsheet (CSV)'); csv.id = 'csvStats'; row.appendChild(csv); head.appendChild(row);
+
+    const c1 = el('div', 'card'); wrap.appendChild(c1);
+    c1.appendChild(el('h3', '', 'Scores')); c1.appendChild(el('p', 'sub', 'How many students got each score. Hover or tab to a column for its count.'));
+    c1.appendChild(scoreChart(S));
+
+    const c2 = el('div', 'card'); wrap.appendChild(c2);
+    c2.appendChild(el('h3', '', 'Questions'));
+    c2.appendChild(el('p', 'sub', 'Each dot is a question. Good questions sit above the line; the ones to look at are named. The table has every figure.'));
+    c2.appendChild(itemChart(S));
+    const tw = el('div'); tw.style.overflowX = 'auto'; tw.style.marginTop = '10px';
+    const t = el('table', 'ctable st'), hr = t.createTHead().insertRow();
+    const cols = ['Question', 'Right', 'Discrimination', 'Top − bottom', 'Reliability if dropped'].concat(multi ? S.versions.map(x => 'Right · ' + x.v) : []).concat(['Look at']);
+    cols.forEach((c, i) => hr.appendChild(el('th', i && i < cols.length - 1 ? 'n' : '', c)));
+    const tb = t.createTBody();
+    for (const q of S.items){
+      const tr = tb.insertRow();
+      tr.appendChild(el('td', '', itemLabel(q.it)));
+      tr.appendChild(el('td', 'n', Math.round(q.p * 100) + '%'));
+      tr.appendChild(el('td', 'n', fx(q.rpb, 2)));
+      tr.appendChild(el('td', 'n', fx(q.D, 2)));
+      tr.appendChild(el('td', 'n', fx(q.ifDropped, 2)));
+      if (multi) for (const x of S.versions) tr.appendChild(el('td', 'n', q.byVer[x.v] == null ? '–' : Math.round(q.byVer[x.v] * 100) + '%'));
+      const fl = el('td', 'fl');
+      for (const [lvl, why] of q.flags){ const f = el('span', 'sflag ' + lvl); f.appendChild(el('span', '', lvl === 'crit' ? '⛔' : lvl === 'warn' ? '⚠' : 'ℹ')); f.appendChild(el('span', '', why)); fl.appendChild(f); }
+      tr.appendChild(fl);
+    }
+    tw.appendChild(t); c2.appendChild(tw);
+
+    if (S.versions.length > 1){
+      const c3 = el('div', 'card'); wrap.appendChild(c3);
+      c3.appendChild(el('h3', '', 'Versions')); c3.appendChild(el('p', 'sub', 'Average % by version, compared with version ' + S.versions[0].v + '.'));
+      const vt = el('table', 'ctable st'), vh = vt.createTHead().insertRow();
+      ['Version', 'Students', 'Average', 'SD', 'Difference', 'd'].forEach((c, i) => vh.appendChild(el('th', i ? 'n' : '', c)));
+      const vb = vt.createTBody();
+      for (const x of S.versions){
+        const tr = vb.insertRow();
+        tr.appendChild(el('td', '', x.v)); tr.appendChild(el('td', 'n', x.n)); tr.appendChild(el('td', 'n', fx(x.mean, 0) + '%')); tr.appendChild(el('td', 'n', fx(x.sd, 0)));
+        tr.appendChild(el('td', 'n', x.diff == null ? '–' : (x.diff > 0 ? '+' : '') + fx(x.diff, 0) + ' points')); tr.appendChild(el('td', 'n', x.d == null ? '–' : fx(x.d, 2)));
+      }
+      c3.appendChild(vt);
+    }
+
+    const c4 = el('div', 'card'); wrap.appendChild(c4);
+    c4.appendChild(el('h3', '', 'Students')); c4.appendChild(el('p', 'sub', 'Highest score first. z is how many SDs from the mean; the percentile is the share of the class at or below (ties count half).'));
+    const st = el('table', 'ctable st'), sh = st.createTHead().insertRow();
+    ['#', 'Student'].concat(multi ? ['Ver.'] : []).concat(['Score', '%', 'z', 'Percentile']).forEach((c, i) => sh.appendChild(el('th', i > 1 ? 'n' : '', c)));
+    const sb = st.createTBody();
+    for (const x of S.students){
+      const tr = sb.insertRow();
+      tr.appendChild(el('td', '', x.r.n)); tr.appendChild(el('td', '', hideNames ? 'Copy ' + x.r.n : x.r.name || 'Copy ' + x.r.n));
+      if (multi) tr.appendChild(el('td', 'n', x.r.version));
+      tr.appendChild(el('td', 'n', x.r.right + ' / ' + S.k)); tr.appendChild(el('td', 'n', pct(x.r.right, S.k) + '%'));
+      tr.appendChild(el('td', 'n', (x.z > 0 ? '+' : '') + fx(x.z, 2))); tr.appendChild(el('td', 'n', x.pr));
+    }
+    c4.appendChild(st);
+    csv.onclick = () => {
+      const head = ['Question', 'Share right', 'Discrimination (corrected point-biserial)', 'Top 27% minus bottom 27%', 'KR-20 if dropped'].concat(multi ? S.versions.map(x => 'Share right, version ' + x.v) : []).concat(['Flags']);
+      const lines = [head].concat(S.items.map(q => [itemLabel(q.it), fx(q.p, 3), fx(q.rpb, 3), fx(q.D, 3), fx(q.ifDropped, 3)]
+        .concat(multi ? S.versions.map(x => q.byVer[x.v] == null ? '' : fx(q.byVer[x.v], 3)) : []).concat([q.flags.map(f => f[1]).join('; ')])));
+      lines.push([]); lines.push(['Students', S.n]); lines.push(['Questions', S.k]); lines.push(['Mean', fx(S.mean, 3)]); lines.push(['Median', S.median]);
+      lines.push(['SD', fx(S.sd, 3)]); lines.push(['Min', S.min]); lines.push(['Max', S.max]); lines.push(['KR-20', fx(S.kr20, 3)]); lines.push(['SEM', fx(S.sem, 3)]);
+      saveText('\ufeff' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + ' - statistics') + '.csv', 'text/csv');
+    };
+  }
+
   function renderResults(){
     const box = $('resView'); box.innerHTML = '';
     $('resMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === resMode));
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    if (resMode === 'stats') return renderStats(box, el);
     if (resMode === 'one'){
       const R = resultsOf(A), card = el('div', 'card');
       card.appendChild(el('h3', '', (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));

@@ -310,6 +310,26 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const yr = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));
   check('the year lists the students (still marking: …)', yr.length === 4 && yr[1] === 'Ben Carter|…|–', yr);
   await shot('results');
+  // ---- Statistics: mark both questions for every scanned copy straight in storage, then read the suite.
+  await page.waitForTimeout(400);
+  await page.evaluate(() => new Promise(res => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => {
+    const st = q.result.transaction('assessments', 'readwrite').objectStore('assessments'), g = st.getAll();
+    g.onsuccess = () => { const a = g.result.find(x => x.title === 'Unit 3 Test'); const codes = Object.keys(a.marks[a.items[0].id]).concat(a.copies.filter(c => c.name === 'Zoe Adams').map(c => c.code));
+      const pat = [[1, 1], [0, 0], [1, 0], [0, 1], [1, 1]]; a.marks = {}; a.items.forEach((it, j) => { a.marks[it.id] = {}; codes.forEach((c, i) => { a.marks[it.id][c] = pat[i % 5][j]; }); });
+      st.put(a).onsuccess = () => res(); }; }; }));
+  await page.reload(); await page.waitForTimeout(500);
+  await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=stats]');
+  await page.waitForSelector('.tiles');
+  const tilesT = await page.$$eval('.tile', ts => ts.map(t => t.textContent));
+  check('statistics: six summary figures', tilesT.length === 6 && tilesT[0].startsWith('Mean') && tilesT[4].includes('KR-20'), tilesT);
+  check('statistics: a row per question with discrimination', (await page.$$eval('.ctable.st:nth-of-type(1) tbody tr', t => t.length)) >= 2);
+  check('statistics: score chart and question chart', (await page.$$('svg.chart')).length === 2 && (await page.$$('svg.chart .mark')).length >= 3);
+  await page.hover('svg.chart .hit >> nth=1');
+  check('statistics: a tooltip on hover', await page.evaluate(() => { const t = document.querySelector('.tip'); return !!t && !t.hidden && /student/.test(t.textContent); }));
+  const [sc] = await Promise.all([page.waitForEvent('download'), page.click('#csvStats')]);
+  const scT = fs.readFileSync(await sc.path(), 'utf8');
+  check('statistics CSV', scT.includes('Discrimination (corrected point-biserial)') && scT.includes('KR-20,'), scT.slice(0, 160));
+  await shot('statistics');
   await page.click('#resMode button[data-v=one]');
   await page.click('#views button[data-v=print]');
 
