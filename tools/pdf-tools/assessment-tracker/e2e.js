@@ -789,6 +789,17 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('a wrong file is refused', (await p2.textContent('#toasts')).includes('not an Assessment Tracker backup'));
   await ctx2.close();
 
+  // ---- Delete a whole assessment from the header; an older backup doesn't bring it back.
+  await page.selectOption('#asmSel', { index: (await page.$$eval('#asmSel option', os => os.findIndex(o => o.textContent.startsWith('Old Quiz')))) });
+  await page.waitForTimeout(500); await page.click('#views button[data-v=results]'); await page.waitForTimeout(300);
+  check('delete button in the header on any tab', await page.isVisible('#delBtn'));
+  page.once('dialog', d => { check('delete asks first and warns about backups', d.message().includes('Old Quiz') && d.message().includes('older backup'), d.message()); d.accept(); });
+  await page.click('#delBtn'); await page.waitForTimeout(800);
+  check('deleted assessment is gone', !(await page.$$eval('#asmSel option', os => os.some(o => o.textContent.startsWith('Old Quiz')))));
+  page.once('dialog', d => { errors.push('unexpected dialog ' + d.message()); d.dismiss(); });
+  await page.setInputFiles('#bkFile', bkFile); await page.waitForTimeout(800);
+  check('an older backup leaves it deleted', (await page.textContent('#toasts')).includes('stays deleted') && !(await page.$$eval('#asmSel option', os => os.some(o => o.textContent.startsWith('Old Quiz')))), await page.textContent('#toasts'));
+
   check('no errors', !errors.length, errors);
   check('no network requests', !external.length, external);
   await browser.close();
