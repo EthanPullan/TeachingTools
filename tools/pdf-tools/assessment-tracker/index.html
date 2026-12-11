@@ -192,6 +192,20 @@
   .mk-view.drawing .cw{cursor:crosshair;touch-action:none;}
   .mk-view.drawing .cw img{cursor:crosshair;}
   #mkTools{flex:none;margin-left:6px;} #mkTools[hidden]{display:none;} #mkTools button{white-space:nowrap;}
+  .mk-row .bubcrop{max-width:60%;border:1px solid var(--line);border-radius:4px;background:#fff;display:block;cursor:zoom-in;}
+  .mk-row .bubc{display:block;margin-top:3px;font-size:11px;font-weight:700;white-space:normal;}
+  .mk-row .bubc.ok{color:#22643f;} .mk-row .bubc.warn{color:var(--accent-deep);} .mk-row .bubc.info{color:var(--muted);}
+  .bub{position:absolute;pointer-events:none;outline:2px solid var(--board);outline-offset:1px;}
+  .bub.sel{outline-color:var(--accent);}
+  .bub .bubsvg{display:block;width:100%;height:100%;}
+  .bub .bubsvg .bg{fill:#fff;stroke:#999;stroke-width:.5;}
+  .bub .bubsvg circle{fill:none;stroke:#6b6b6b;stroke-width:.6;}
+  .bub .bubsvg text{fill:#6b6b6b;font:5px Helvetica, Arial, sans-serif;}
+  .bub .bubsvg text.cap{fill:#333;font:6.5px Helvetica, Arial, sans-serif;}
+  .bub .tag{position:absolute;left:-2px;top:-3px;transform:translateY(-100%);pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:2px;
+    background:var(--board);color:#fff;font-size:11px;font-weight:700;padding:1px 2px 1px 6px;border-radius:5px 5px 0 0;white-space:nowrap;}
+  .bub .tag button{border:none;background:none;color:inherit;cursor:pointer;font-size:12px;line-height:1;padding:0 4px;opacity:.8;}
+  .qlist .qbub{padding-left:6px;padding-right:6px;} .qlist .qbub.on:not(.primary){background:#e3f2ea;border-color:#bfe0cd;color:#22643f;}
   .mk-row .sofar{font-family:var(--mono);font-size:13px;color:var(--muted);}
   #mMarkNav{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;}
   #mkKindWrap{display:inline-flex;align-items:center;gap:6px;margin-left:6px;}
@@ -520,6 +534,8 @@
         <p class="hint" style="margin-top:0" id="qHint"></p>
         <p class="hint" id="qShared" hidden><span></span><button class="btn small" id="qReuse">Use version A’s again</button></p>
         <ul class="qlist" id="qList"></ul>
+        <div class="row" id="bubGradeRow" hidden><button class="btn small" id="bubGrade">◉ Bubbles for the overall grade (1–4)</button></div>
+        <p class="hint" id="bubHint">◉ prints a strip of mark bubbles for a question on every copy. Fill one in as you mark on paper, and <b>Read the bubbles</b> on the Mark side fills the marks in from the scans.</p>
       </section>
       <section class="section">
         <h2 class="section-title">2 · Marking</h2>
@@ -528,6 +544,8 @@
         <p class="hint"><b>Take off</b> questions start full: <b>F</b> full marks, <b>1</b> or <b>2</b> take off that much, <b>.</b> takes off 0.5, <b>Backspace</b> undoes the last, <b>Enter</b> or <b>↓</b> next student.</p>
         <p class="hint">To draw on the answers, pick <b>✗</b> or <b>○</b> above the list. On a Take off question each ✗ takes off its amount. Click a mark again to remove it; <b>Ctrl+Z</b> undoes the last one.</p>
         <p class="hint" id="mkVerHint" hidden>To mark one version at a time, pick it at the top. Its questions then come in that version's own order.</p>
+        <div class="row"><button class="btn wide" id="readBub" disabled><span class="ic">◉</span>Read the mark bubbles</button></div>
+        <p class="hint">Fills in the marks from the bubbles filled in on the scans. A mark you gave by hand is kept; an unclear strip (two bubbles filled) is left for you and flagged.</p>
         <label class="check"><input type="checkbox" id="hideNames"><span>Hide names while marking</span></label>
       </section>
      </div>
@@ -857,8 +875,8 @@
     const t = new Date(), date = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
     return { id, title:'', date, mode:'named', created:Date.now(), modified:Date.now(),
       roster:null, order:'first', verOrder:'alternate', spares:2, nCopies:30, fontSize:14, duplex:true, qrSize:'m',
-      versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], boxes:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
-      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{}, grade:{ mode:'score', cuts:[50, 65, 80] }, levels:{}, offs:{}, ann:{} };
+      versions:[{ id:'A', file:null, sizes:[], nameBoxes:[], boxes:[], bubbles:[], qr:{ corner:'br', at:{} } }], copies:[], printedAt:null, printed:{},
+      scans:[], scanPages:[], assign:{}, verOverride:{}, activeVer:0, items:[], marks:{}, keys:{}, grade:{ mode:'score', cuts:[50, 65, 80] }, levels:{}, offs:{}, ann:{}, bub:{} };
   }
   // Fills in what a record saved by an earlier stage of the tool doesn't have yet.
   function upgrade(a){
@@ -885,6 +903,8 @@
     if (!a.levels || typeof a.levels !== 'object') a.levels = {};
     if (!a.offs || typeof a.offs !== 'object') a.offs = {};
     if (!a.ann || typeof a.ann !== 'object') a.ann = {};
+    if (!a.bub || typeof a.bub !== 'object') a.bub = {};
+    for (const v of a.versions) if (!Array.isArray(v.bubbles)) v.bubbles = [];
     for (const v of a.versions) if (!Array.isArray(v.boxes)) v.boxes = [];
     return a;
   }
@@ -899,8 +919,9 @@
   const onPages = v => b => !v.sizes.length || b.page < v.sizes.length;
   const nameBoxesOf = v => v ? nameSrc(v).nameBoxes.filter(onPages(v)) : [];
   const qBoxesOf = v => v ? qSrc(v).boxes.filter(onPages(v)) : [];
+  const bubblesOf = v => v ? (qSrc(v).bubbles || []).filter(onPages(v)) : [];
   function ownNames(v){ if (nameSrc(v) !== v){ v.nameBoxes = clone(A.versions[0].nameBoxes); v.ownNames = true; } }
-  function ownQs(v){ if (qSrc(v) !== v){ v.boxes = clone(A.versions[0].boxes); v.ownQs = true; } }
+  function ownQs(v){ if (qSrc(v) !== v){ v.boxes = clone(A.versions[0].boxes); v.bubbles = clone(A.versions[0].bubbles || []); v.ownQs = true; } }
   // The name box on one page of a version, if it has one.
   const nameBoxOn = (v, i) => nameBoxesOf(v).find(b => b.page === i) || null;
 
@@ -1271,7 +1292,7 @@
     let start = null, bounds = null;
     const at = e => ({ x:frac((e.clientX - bounds.left) / bounds.width), y:frac((e.clientY - bounds.top) / bounds.height) });
     c.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || !drawMode() || e.target.closest('.qrbox') || e.target.closest('.qb .tag')) return;
+      if (e.button !== 0 || !drawMode() || e.target.closest('.qrbox') || e.target.closest('.qb .tag') || e.target.closest('.bub .tag')) return;
       e.preventDefault(); bounds = c.getBoundingClientRect(); start = at(e); draft = null;
       c.setPointerCapture(e.pointerId);
     });
@@ -1283,7 +1304,8 @@
     });
     const finish = keep => {
       if (!start) return;
-      start = null; const r = draft; draft = null;
+      const p0 = start; start = null; const r = draft; draft = null;
+      if (bubPlace && drawMode() === 'q'){ if (keep) placeBubbles(p0); else render(); return; }
       if (keep && r && r.w > 0.02 && r.h > 0.008){
         if (drawMode() === 'q') addQBox(r);
         else { const v = ver(); ownNames(v); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page).concat({ page, r }).sort((a, b) => a.page - b.page); save(); render(); scheduleCover(); }
@@ -1390,7 +1412,7 @@
   $('verAdd').onclick = () => {
     const last = A.versions[A.versions.length - 1].id, id = String.fromCharCode(last.charCodeAt(0) + 1), from = ver();
     A.versions.push({ id, file:null, sizes:[], nameBoxes:[], ownNames:false, ownQs:false,
-      qr:{ corner:from.qr.corner, at:{} }, boxes:[] });
+      qr:{ corner:from.qr.corner, at:{} }, boxes:[], bubbles:[] });
     syncCopies(); showVer(A.versions.length - 1);
     toast('Version ' + id + ' added. Choose its PDF.');
   };
@@ -1565,14 +1587,18 @@
     if (marking){
       $('empty').hidden = !boxing || has;
       $('markMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === markMode));
-      $('mBoxNav').hidden = !boxing; $('mMarkNav').hidden = boxing; $('qAddCancel').hidden = !boxing || !qAddTo;
+      $('mBoxNav').hidden = !boxing; $('mMarkNav').hidden = boxing; $('qAddCancel').hidden = !boxing || !(qAddTo || bubPlace);
       $('mPrev').disabled = !has || page <= 0; $('mNext').disabled = !has || page >= sizes().length - 1;
       $('mPgLabel').textContent = has ? (A.versions.length > 1 ? v.id + ' · ' : '') + 'Page ' + (page + 1) + ' / ' + sizes().length : '–';
       if (boxing){
         const add = itemById(qAddTo);
-        $('mMsg').textContent = !has ? 'Choose the test PDF on the Print tab first.' : add ? 'Draw another box for ' + itemLabel(add) + ', e.g. where its answer carries on.' : 'Drag a box around each question, answer space included.';
+        const bp = bubPlace && bubbleSpec(bubPlace);
+        $('mMsg').textContent = !has ? 'Choose the test PDF on the Print tab first.' : bp ? 'Click where the bubbles for ' + bp.cap.replace(/ \/\d+$/, '') + ' go (their top-left corner), in the margin or a clear space.' : add ? 'Draw another box for ' + itemLabel(add) + ', e.g. where its answer carries on.' : 'Drag a box around each question, answer space included.';
       }
       $('hideNames').checked = hideNames; $('mkVerHint').hidden = A.versions.length < 2;
+      $('bubGradeRow').hidden = A.grade.mode !== 'hand' || A.mode === 'import'; $('bubHint').hidden = A.mode === 'import';
+      $('bubGrade').classList.toggle('primary', bubPlace === GRADE_ID);
+      $('readBub').disabled = bubBusy || !A.versions.some(x => bubblesOf(x).length) || !A.scanPages.length;
       renderQList(); if (!boxing) renderMarkView();
     }
   }
@@ -1696,6 +1722,7 @@
           }
         }
         drawQr(sheet, copy, i, pg, v, emb);
+        if (!copy.key) for (const b of bubblesOf(v)) if (b.page === i){ const spec = bubbleSpec(b.item); if (spec) drawBubbles(sheet, pg.h, { x:b.x * pg.w, y:b.y * pg.h }, spec, font); }
       }
       if (A.duplex && emb.length % 2){ const last = emb[emb.length - 1]; out.addPage([last.w, last.h]); }
     }
@@ -1728,6 +1755,8 @@
       A.printedAt = Date.now();
       for (const c of A.copies) A.printed[c.code] = { n:c.n, name:c.name, version:c.version, at:A.printedAt };
       rememberQr(A.versions.filter(v => A.copies.some(c => c.version === v.id)).map(v => v.id));
+      // The bubbles are read the way they were printed.
+      for (const v of A.versions) for (const b of bubblesOf(v)) b.spec = bubbleSpec(b.item);
       save();
     } catch(e){
       console.error(e);
@@ -2467,7 +2496,8 @@
     // A question left with one part is a plain question again.
     const rest = it.group ? A.items.filter(x => x.group === it.group) : [];
     if (rest.length === 1) delete rest[0].group;
-    for (const v of A.versions) v.boxes = v.boxes.filter(b => b.item !== it.id);
+    for (const v of A.versions){ v.boxes = v.boxes.filter(b => b.item !== it.id); v.bubbles = (v.bubbles || []).filter(b => b.item !== it.id); }
+    delete A.bub[it.id];
     if (qSel === it.id) qSel = null; if (mItem === it.id) mItem = null;
     save(); render();
   }
@@ -2504,8 +2534,192 @@
       };
       layer.appendChild(el);
     });
+    renderBubbles(c, v);
     const d = c.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
   }
+
+  /* ---------- Mark bubbles ----------
+     A strip of bubbles printed on every copy (not on answer keys) for a question, or for the overall 1–4 grade:
+     the teacher fills one in by hand while marking on paper, and the scan fills the mark in. v.bubbles =
+     [{ item, page, x, y, spec? }] (x, y: the strip's top-left corner in page fractions; item is a question id or
+     '__grade'), shared with version A like the question boxes. What a strip holds follows the question:
+       right/wrong → ✓ ✗ · a score (or take off) out of 10 or less → 0 … max and ½ · more than 10 → a row of tens,
+       a row of ones and ½ · the grade → 1 2 3 4.
+     Printing a class set freezes each strip's layout in b.spec, so the scans are read with what was printed even
+     if the question is changed later. Reading lines the scan up with the page by its QR code (as the Mark tab's
+     crops do), measures how dark the middle of each bubble is, and takes the bubble clearly darker than the
+     others in its row. Two filled in a row, or a total over the maximum, is "unclear" and left for the teacher.
+     A.bub[item][code] = { v, unclear, applied }: applied means the mark now given came from the bubbles, so a
+     later reading may change it; a mark given by hand is never overwritten. */
+  const BUB = { r:5.5, pitch:16, cap:9, pad:3, side:14 };
+  const GRADE_ID = '__grade';
+  function bubbleSpec(item){
+    if (item === GRADE_ID) return { cap:'Grade', rows:[{ role:'grade', vals:[1, 2, 3, 4] }] };
+    const it = itemById(item); if (!it) return null;
+    const cap = itemLabel(it), mx = maxOf(it);
+    if (!isScore(it)) return { cap, rows:[{ role:'rw', vals:[1, 0] }] };
+    const upto = n => Array.from({ length:n + 1 }, (_, i) => i);
+    if (mx <= 10) return { cap:cap + ' /' + mx, rows:[{ role:'pts', vals:upto(mx).concat(['h']) }] };
+    return { cap:cap + ' /' + mx, rows:[{ role:'tens', vals:upto(Math.floor(mx / 10)) }, { role:'ones', vals:upto(9).concat(['h']) }] };
+  }
+  // Where everything sits in a strip, in points from its top-left corner.
+  function bubbleLayout(spec){
+    const side = spec.rows.length > 1 ? BUB.side + 2 : 0, dots = [];
+    spec.rows.forEach((row, ri) => row.vals.forEach((v, k) => dots.push({ ri, v,
+      cx:BUB.pad + side + BUB.pitch * (k + 0.5) + (v === 'h' ? 4 : 0), cy:BUB.pad + BUB.cap + BUB.pitch * (ri + 0.5) })));
+    const w = BUB.pad * 2 + side + BUB.pitch * Math.max(...spec.rows.map(r => r.vals.length)) + (spec.rows.some(r => r.vals.includes('h')) ? 4 : 0);
+    return { w, h:BUB.pad * 2 + BUB.cap + BUB.pitch * spec.rows.length, side, dots };
+  }
+  const bubLabel = v => v === 'h' ? '½' : String(v);
+  // The strip drawn into a PDF page (pdf-lib), top-left at (x, y) in points from the page's top-left.
+  function drawBubbles(sheet, pgH, b, spec, font){
+    const { rgb } = PDFLib, L = bubbleLayout(spec), X = b.x, T = pgH - b.y, ink = rgb(0.42, 0.42, 0.42);
+    sheet.drawRectangle({ x:X, y:T - L.h, width:L.w, height:L.h, color:rgb(1, 1, 1), borderColor:rgb(0.6, 0.6, 0.6), borderWidth:0.5 });
+    const cap = fitLine(spec.cap, 6.5, L.w - 2 * BUB.pad);
+    sheet.drawText(cap, { x:X + BUB.pad, y:T - BUB.pad - 6, size:6.5, font, color:rgb(0.2, 0.2, 0.2) });
+    spec.rows.forEach((row, ri) => { if (L.side) sheet.drawText(row.role === 'tens' ? '10s' : '1s', { x:X + BUB.pad, y:T - BUB.pad - BUB.cap - BUB.pitch * (ri + 0.5) - 2, size:5.5, font, color:ink }); });
+    for (const d of L.dots){
+      const cx = X + d.cx, cy = T - d.cy;
+      sheet.drawCircle({ x:cx, y:cy, size:BUB.r, borderColor:ink, borderWidth:0.6 });
+      const role = spec.rows[d.ri].role;
+      if (role === 'rw'){
+        // ✓ and ✗ are not in the standard fonts: drawn as lines.
+        const ln = (x0, y0, x1, y1) => sheet.drawLine({ start:{ x:cx + x0, y:cy + y0 }, end:{ x:cx + x1, y:cy + y1 }, thickness:0.6, color:ink });
+        if (d.v){ ln(-2.4, 0, -0.8, -1.8); ln(-0.8, -1.8, 2.4, 2); } else { ln(-2, -2, 2, 2); ln(-2, 2, 2, -2); }
+      } else {
+        const t = bubLabel(d.v), size = t.length > 1 ? 4.6 : 5.5, w = font.widthOfTextAtSize(t, size);
+        sheet.drawText(t, { x:cx - w / 2, y:cy - size * 0.35, size, font, color:ink });
+      }
+    }
+  }
+  // The strip on the clean page in the Box questions view.
+  function bubbleSvg(spec){
+    const L = bubbleLayout(spec), svg = svgEl('svg', { viewBox:'0 0 ' + L.w + ' ' + L.h, class:'bubsvg', 'aria-hidden':'true' });
+    svgEl('rect', { x:0.25, y:0.25, width:L.w - 0.5, height:L.h - 0.5, class:'bg' }, svg);
+    svgText(svg, BUB.pad, BUB.pad + 6, spec.cap, { class:'cap' });
+    spec.rows.forEach((row, ri) => { if (L.side) svgText(svg, BUB.pad, BUB.pad + BUB.cap + BUB.pitch * (ri + 0.5) + 2, row.role === 'tens' ? '10s' : '1s', { class:'lab' }); });
+    for (const d of L.dots){
+      svgEl('circle', { cx:d.cx, cy:d.cy, r:BUB.r }, svg);
+      const role = spec.rows[d.ri].role;
+      svgText(svg, d.cx, d.cy + 2, role === 'rw' ? (d.v ? '✓' : '✗') : bubLabel(d.v), { class:'lab', 'text-anchor':'middle' });
+    }
+    return { svg, L };
+  }
+  let bubPlace = null;   // the question whose bubbles the next click on the page places
+  function placeBubbles(p){
+    const v = ver(), item = bubPlace, spec = bubbleSpec(item); bubPlace = null;
+    if (!spec){ render(); return; }
+    ownQs(v);
+    const sz = v.sizes[page], L = bubbleLayout(spec);
+    const b = { item, page, x:Math.min(Math.max(0, p.x), (sz.w - L.w) / sz.w), y:Math.min(Math.max(0, p.y), (sz.h - L.h) / sz.h) };
+    v.bubbles = (v.bubbles || []).filter(x => x.item !== item).concat(b);
+    save(); render();
+  }
+  function renderBubbles(c, v){
+    const layer = c.querySelector('.qbs'), sz = v.sizes[page];
+    for (const b of bubblesOf(v)){
+      if (b.page !== page) continue;
+      const spec = bubbleSpec(b.item); if (!spec) continue;
+      const { svg, L } = bubbleSvg(spec), el = document.createElement('div');
+      el.className = 'bub' + (b.item === qSel ? ' sel' : '');
+      place(el, { x:b.x, y:b.y, w:L.w / sz.w, h:L.h / sz.h });
+      el.innerHTML = '<span class="tag"><span>◉</span><button aria-label="Remove these bubbles">×</button></span>';
+      el.appendChild(svg);
+      el.querySelector('.tag').onclick = e => {
+        e.stopPropagation();
+        if (e.target.closest('button')){ ownQs(v); v.bubbles = v.bubbles.filter(x => x.item !== b.item); save(); }
+        else { bubPlace = b.item; qAddTo = null; }
+        render();
+      };
+      el.title = 'Mark bubbles for ' + spec.cap + '. Click ◉ to move them, × to remove them.';
+      layer.appendChild(el);
+    }
+  }
+  // ---------- reading the bubbles off the scans
+  const fillAt = (ctx, x, y, rad) => {
+    const x0 = Math.max(0, Math.round(x - rad)), y0 = Math.max(0, Math.round(y - rad)), n = Math.max(1, Math.round(2 * rad));
+    const d = ctx.getImageData(x0, y0, n, n).data; let sum = 0, cnt = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++){
+      const dx = x0 + i + 0.5 - x, dy = y0 + j + 0.5 - y; if (dx * dx + dy * dy > rad * rad) continue;
+      const k = (j * n + i) * 4; sum += 1 - (0.299 * d[k] + 0.587 * d[k + 1] + 0.114 * d[k + 2]) / 255; cnt++;
+    }
+    return cnt ? sum / cnt : 0;
+  };
+  // A row's filled bubbles: dark in the middle, and clearly darker than the row's lightest bubble.
+  const filledIn = fills => { const lo = Math.min(...fills); if (lo >= 0.3) return fills.map((_, i) => i);   // every one filled
+    return fills.map((f, i) => f >= 0.3 && f - lo >= 0.15 ? i : -1).filter(i => i >= 0); };
+  function decideBubbles(spec, fillsByRow, max){
+    let total = null, unclear = false, half = false;
+    spec.rows.forEach((row, ri) => {
+      const fs = fillsByRow[ri], nums = row.vals.map((v, i) => v === 'h' ? -1 : i).filter(i => i >= 0);
+      const hi = row.vals.indexOf('h');
+      // The ½ bubble is read on its own, against the row's numbers.
+      if (hi >= 0 && filledIn(nums.map(i => fs[i]).concat(fs[hi])).includes(nums.length)) half = true;
+      const got = filledIn(nums.map(i => fs[i]));
+      if (got.length > 1) unclear = true;
+      else if (got.length === 1){ const v = row.vals[nums[got[0]]]; total = (total || 0) + (row.role === 'tens' ? v * 10 : v); }
+    });
+    if (half) total = (total || 0) + 0.5;
+    if (!unclear && total != null && max != null && total > max) unclear = true;
+    return { v:unclear ? null : total, unclear };
+  }
+  async function readBubbles(){
+    const S = sortScans(), jobs = [];
+    for (const c of S.list) if (c.scanned){
+      const v = verById(c.version);
+      for (const b of bubblesOf(v)) if (c.pages[b.page]) jobs.push({ c, v, b });
+    }
+    if (!jobs.length){ toast('No scanned page has mark bubbles on it yet.'); return; }
+    let read = 0, unclear = 0, given = 0, done = 0;
+    bubBusy = true; render();
+    try {
+      for (const { c, v, b } of jobs){
+        $('mMsg').textContent = 'Reading the bubbles… ' + (++done) + ' of ' + jobs.length;
+        const spec = b.spec || bubbleSpec(b.item); if (!spec) continue;
+        const sp = c.pages[b.page], cv = await uprightCanvas(sp), ctx = cv.getContext('2d', { willReadFrequently:true });
+        const sz = v.sizes[b.page], al = alignment(sp, v, b.page, cv.width, cv.height), cs = Math.cos(al.skew), sn = Math.sin(al.skew);
+        const L = bubbleLayout(spec), fills = spec.rows.map(() => []);
+        for (const d of L.dots){
+          const dx = b.x * sz.w + d.cx - al.Cp[0], dy = b.y * sz.h + d.cy - al.Cp[1];
+          fills[d.ri].push(fillAt(ctx, al.Cq[0] + al.k * (cs * dx - sn * dy), al.Cq[1] + al.k * (sn * dx + cs * dy), BUB.r * 0.6 * al.k));
+        }
+        const it = b.item === GRADE_ID ? null : itemById(b.item);
+        if (b.item !== GRADE_ID && !it) continue;
+        const r = decideBubbles(spec, fills, b.item === GRADE_ID ? 4 : maxOf(it));
+        // A value the question can't take now (it was changed after printing) is left for the teacher.
+        if (r.v != null && it && !isScore(it) && r.v !== 0 && r.v !== 1){ r.v = null; r.unclear = true; }
+        if (r.v == null && !r.unclear) continue;   // left blank
+        read++; if (r.unclear) unclear++;
+        if (applyBubble(b.item, c.code, r)) given++;
+      }
+      save();
+      toast('Read ' + plural(read, 'bubble strip') + ': ' + plural(given, 'mark') + ' filled in' + (unclear ? ', ' + unclear + ' unclear to check' : '') + '.', unclear ? '' : 'ok');
+    } catch(e){ console.error(e); toast('The bubbles could not be read: ' + (e && e.message || e), 'err'); }
+    finally { bubBusy = false; mKey = ''; render(); }
+  }
+  let bubBusy = false;
+  const bubOf = (item, code) => (A.bub[item] || {})[code] || null;
+  // Fill in what was read, unless the teacher has given a mark by hand. Returns whether a mark was given.
+  function applyBubble(item, code, r){
+    const old = bubOf(item, code), auto = !!(old && old.applied);
+    if (!A.bub[item]) A.bub[item] = {};
+    const e = A.bub[item][code] = { v:r.v, unclear:r.unclear, applied:false };
+    const isG = item === GRADE_ID, it = isG ? null : itemById(item);
+    const cur = isG ? (A.levels[code] || null) : markOf(it, code);
+    if (cur != null && !auto) return false;
+    if (r.v == null){
+      // Unclear now: take back a mark that the bubbles gave before.
+      if (auto){ if (isG) delete A.levels[code]; else { if (A.marks[item]) delete A.marks[item][code]; if (A.offs[item]) delete A.offs[item][code]; } }
+      return false;
+    }
+    if (isG) A.levels[code] = r.v;
+    else if (isOff(it)){ offList(it, code).length = 0; if (r.v < maxOf(it)) offList(it, code).push({ a:maxOf(it) - r.v }); offRecalc(it, code); }
+    else { if (!A.marks[item]) A.marks[item] = {}; A.marks[item][code] = r.v; }
+    e.applied = true;
+    return true;
+  }
+  // A mark given or changed by hand: the bubbles no longer own it.
+  const handMarked = (item, code) => { const e = bubOf(item, code); if (e) e.applied = false; };
   let qListKey = '';
   function renderQList(){
     const ul = $('qList'), v = ver(), key = A.id + '|' + A.items.map(x => x.id + ':' + (x.group || '')).join(',');
@@ -2517,6 +2731,7 @@
         li.innerHTML = '<input type="text" aria-label="Question name" spellcheck="false" autocomplete="off"><span class="vs"></span><span class="pts"></span>' +
           '<button class="btn small qadd" title="Draw another box for this question on this version, e.g. where its answer carries on">+ box</button>' +
           '<button class="btn small qpart" title="Split this question into parts (3a, 3b…), each boxed and marked on its own">+ part</button>' +
+          '<button class="btn small qbub" title="Mark bubbles: print a strip of bubbles for this question, fill one in as you mark on paper, and the scan fills in the mark">◉</button>' +
           '<button class="xbtn" aria-label="Delete this question">×</button>';
         ul.appendChild(li);
       }
@@ -2526,6 +2741,8 @@
       const inp = li.querySelector('input'); if (document.activeElement !== inp) inp.value = itemLabel(it);
       li.classList.toggle('sel', it.id === qSel);
       li.querySelector('.qadd').classList.toggle('primary', it.id === qAddTo);
+      const qb = li.querySelector('.qbub'); qb.hidden = A.mode === 'import';
+      qb.classList.toggle('primary', it.id === bubPlace); qb.classList.toggle('on', bubblesOf(v).some(b => b.item === it.id));
       const pt = li.querySelector('.pts'), dflt = !isScore(it) && maxOf(it) === 1;
       pt.hidden = dflt; pt.textContent = isScore(it) ? '/' + maxOf(it) : maxOf(it) + ' pts';
       pt.title = isScore(it) ? 'Scored out of ' + maxOf(it) : 'Right or wrong, worth ' + maxOf(it) + ' points';
@@ -2559,6 +2776,7 @@
     const li = e.target.closest('li'), it = li && itemById(li.dataset.id); if (!it) return;
     if (e.target.closest('.xbtn')) return deleteItem(it);
     if (e.target.closest('.qpart')) return addPart(it);
+    if (e.target.closest('.qbub')){ bubPlace = bubPlace === it.id ? null : it.id; qAddTo = null; qSel = it.id; markMode = 'box'; render(); return; }
     qSel = it.id;
     if (e.target.closest('.qadd')){ qAddTo = qAddTo === it.id ? null : it.id; markMode = 'box'; }
     else if (markMode === 'mark'){ mItem = it.id; mKey = ''; }
@@ -2570,7 +2788,9 @@
   $('markMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === markMode) return; markMode = b.dataset.v; qAddTo = null; mKey = ''; $('scroller').scrollTop = 0; render(); });
   $('mPrev').onclick = () => goPage(page - 1);
   $('mNext').onclick = () => goPage(page + 1);
-  $('qAddCancel').onclick = () => { qAddTo = null; render(); };
+  $('qAddCancel').onclick = () => { qAddTo = null; bubPlace = null; render(); };
+  $('bubGrade').onclick = () => { bubPlace = bubPlace === GRADE_ID ? null : GRADE_ID; qAddTo = null; markMode = 'box'; render(); };
+  $('readBub').onclick = () => { if (!bubBusy) readBubbles(); };
   $('qReuse').onclick = () => {
     const v = ver(); if (!confirm('Use version ' + A.versions[0].id + '’s question boxes on version ' + v.id + ' again? Its own boxes are dropped.')) return;
     v.ownQs = false; v.boxes = []; save(); render();
@@ -2627,6 +2847,7 @@
   const GRADE = '__grade';
   const markOf = (it, code) => { const m = A.marks[it.id]; return m ? markVal(m[code]) : null; };
   function setMark(it, code, v){
+    handMarked(it.id, code);
     if (!A.marks[it.id]) A.marks[it.id] = {};
     if (v == null) delete A.marks[it.id][code]; else A.marks[it.id][code] = v;
     save();
@@ -2667,9 +2888,11 @@
     if (!rows.length){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">' + (mVer ? 'No scanned tests of version ' + mVer + ' yet.' : 'No scanned tests yet. Add the scans on the <b>Scans</b> tab.') + '</p></div>'; mKey = ''; $('mMsg').textContent = ''; return; }
     const val = c => isG ? (A.levels[c.code] || null) : markOf(it, c.code);
     const done = rows.filter(c => val(c) != null).length, full = isG ? 0 : rows.filter(c => val(c) != null && ptsOf(it, val(c)) === maxOf(it)).length;
-    $('mMsg').textContent = done + ' of ' + rows.length + ' ' + (isG ? 'graded' : 'marked') + (done && !isG ? ' · ' + full + (isScore(it) ? ' full marks' : ' right') : '') + '.';
+    const bubIt = isG ? GRADE_ID : it.id, bubN = rows.filter(c => bubOf(bubIt, c.code)), bubU = bubN.filter(c => bubOf(bubIt, c.code).unclear).length;
+    $('mMsg').textContent = done + ' of ' + rows.length + ' ' + (isG ? 'graded' : 'marked') + (done && !isG ? ' · ' + full + (isScore(it) ? ' full marks' : ' right') : '') + '.' +
+      (bubN.length ? ' ' + bubN.length + ' read from bubbles' + (bubU ? ', ' + bubU + ' unclear' : '') + '.' : '');
     const RR = isG ? new Map(resultsOf(A).rows.map(r => [r.code, r])) : null;
-    const key = A.id + '|' + it.id + '|' + (isG ? '' : (it.kind || '') + (isOff(it) ? '' : maxOf(it))) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id)));
+    const key = A.id + '|' + it.id + '|' + (isG ? '' : (it.kind || '') + (isOff(it) ? '' : maxOf(it))) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id))) + '|' + JSON.stringify(A.versions.map(v => bubblesOf(v).filter(b => b.item === (isG ? GRADE_ID : it.id))));
     if (key !== mKey){
       mKey = key; box.innerHTML = '';
       // The answer key's answer to this question, for each version that has one scanned.
@@ -2700,7 +2923,7 @@
         : '<input type="number" class="ptin" min="0" max="' + maxOf(it) + '" step="0.5" aria-label="Points out of ' + maxOf(it) + '"><span class="of">/ ' + maxOf(it) + '</span>';
       rows.forEach((c, k) => {
         const row = document.createElement('div'); row.className = 'mk-row'; row.tabIndex = 0; row.dataset.k = k; row.dataset.code = c.code;
-        row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small></span><div class="crops"></div><div class="rw' + (isScore(it) || isG ? ' pts' : '') + '">' + btns + '</div>';
+        row.innerHTML = '<span class="num"></span><span class="who"><span class="nm"></span><small></small><span class="bubc" hidden></span></span><div class="crops"></div><div class="rw' + (isScore(it) || isG ? ' pts' : '') + '">' + btns + '</div>';
         row.querySelector('.num').textContent = c.n;
         const v = verById(c.version), crops = row.querySelector('.crops');
         if (isG) crops.appendChild(Object.assign(document.createElement('span'), { className:'sofar' }));
@@ -2719,6 +2942,15 @@
           const lay = svgEl('svg', { class:'marks', viewBox:'0 0 ' + cw._g.w + ' ' + cw._g.h, preserveAspectRatio:'none', 'aria-hidden':'true' });
           cropImg(sp, v, b).then(u => { im.src = u; }, () => { cw.replaceWith(Object.assign(document.createElement('span'), { className:'miss', textContent:'This page could not be drawn.' })); });
           cw.appendChild(im); cw.appendChild(lay); crops.appendChild(cw);
+        }
+        // The mark bubbles as scanned, to check what was read.
+        for (const b of bubblesOf(v).filter(x => x.item === (isG ? GRADE_ID : it.id))){
+          const sp = c.pages[b.page], spec = b.spec || bubbleSpec(b.item); if (!sp || !spec) continue;
+          const L = bubbleLayout(spec), sz = v.sizes[b.page], im = document.createElement('img');
+          im.className = 'bubcrop'; im.alt = 'Mark bubbles'; im.onclick = () => openViewer(sp);
+          im.style.width = Math.min(60, L.w / sz.w * 100 * 1.6 * 1.4) + '%';
+          cropImg(sp, v, { page:b.page, r:{ x:b.x, y:b.y, w:L.w / sz.w, h:L.h / sz.h } }).then(u => { im.src = u; }, () => im.remove());
+          crops.appendChild(im);
         }
         box.appendChild(row);
       });
@@ -2741,6 +2973,13 @@
         row.querySelector('.undo').disabled = !l.length;
       }
       row.querySelectorAll('.cw').forEach(drawMarks);
+      const be = bubOf(isG ? GRADE_ID : it.id, c.code), bc = row.querySelector('.bubc');
+      bc.hidden = !be;
+      if (be){
+        const mine = !be.unclear && !be.applied && m != null && m !== be.v;
+        bc.className = 'bubc ' + (be.unclear ? 'warn' : mine ? 'info' : 'ok');
+        bc.textContent = be.unclear ? '◉ unclear: check' : mine ? '◉ read ' + be.v + ', yours kept' : '◉ from bubbles';
+      }
       if (isG){
         const r = RR.get(c.code), t = row.querySelector('.sofar');
         t.textContent = !r || !r.marked ? 'Nothing marked yet.' : 'Score ' + scoreText(r) + (r.marked === r.total ? ' · ' + pct(r.score, r.outOf) + '%' : '');
@@ -2753,7 +2992,7 @@
     const code = row.dataset.code, isG = mItem === GRADE, it = isG ? null : itemById(mItem);
     if (!isG && !it) return;
     const cur = isG ? (A.levels[code] || null) : markOf(it, code), nv = v === cur && !stay ? null : v;
-    if (isG){ if (nv == null) delete A.levels[code]; else A.levels[code] = nv; save(); } else setMark(it, code, nv);
+    if (isG){ handMarked(GRADE_ID, code); if (nv == null) delete A.levels[code]; else A.levels[code] = nv; save(); } else setMark(it, code, nv);
     render();
     if (stay){ row.focus(); return; }
     if (nv != null){
@@ -2781,6 +3020,7 @@
   let drawUndo = [];   // this visit's drawings and take-offs, newest last, for Ctrl+Z
   function offAct(row, what){
     const it = itemById(mItem), code = row && row.dataset.code; if (!it || !isOff(it) || !code) return;
+    handMarked(it.id, code);
     if (what === 'full'){
       const l = offsOf(it, code);
       if (l.some(o => o.at) && !confirm('Full marks takes away the ' + plural(l.filter(o => o.at).length, '✗') + ' drawn on this answer too. Go ahead?')) return;
@@ -2882,7 +3122,7 @@
       const m = Object.assign({ t:'o' }, F(p.x, p.y), { rx:10 / g.sz.w, ry:10 / g.sz.h });
       (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
     } else if (/^x\d/.test(mTool) && isOff(it)){
-      const o = { a:+mTool.slice(1), at:F(p.x, p.y) }; offList(it, code).push(o); offRecalc(it, code);
+      const o = { a:+mTool.slice(1), at:F(p.x, p.y) }; handMarked(it.id, code); offList(it, code).push(o); offRecalc(it, code);
       drawUndo.push({ asm:A.id, item:it.id, code, o });
     } else {
       const m = Object.assign({ t:'x' }, F(p.x, p.y)); (A.ann[code] || (A.ann[code] = [])).push(m); drawUndo.push({ asm:A.id, code, m });
@@ -3382,6 +3622,7 @@
   };
   $('resView').addEventListener('change', e => {
     const s = e.target.closest('select.gsel'); if (!s) return;
+    handMarked(GRADE_ID, s.dataset.code);
     if (s.value) A.levels[s.dataset.code] = +s.value; else delete A.levels[s.dataset.code];
     save(); render();
   });

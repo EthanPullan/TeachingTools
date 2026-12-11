@@ -614,6 +614,81 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('every imported page stamped with its own code', stN.join(' ') === '1.1:ADALOVE:Ada Lovelace 1.2:ADALOVE:Ada Lovelace 2.1:BENCART:Ben Carter 2.2:BENCART:Ben Carter 3.1:NGUYAN:Nguyen Van An 3.2:NGUYAN:Nguyen Van An 4.1:ZOEADAM:Zoe Adams 4.2:ZOEADAM:Zoe Adams', stN);
   check('import mode cannot switch back to printing', await (async () => { await page.click('#mode button[data-v=named]'); return (await page.textContent('#toasts')).includes('imported'); })());
 
+  // ---- Mark bubbles: place them, print them, "fill them in" on a fake scan, read them back.
+  await page.click('#newBtn'); await page.waitForTimeout(300);
+  await page.setInputFiles('#file', testPdf); await page.waitForTimeout(600);
+  await page.fill('#title', 'Bubble Quiz');
+  await page.click('#mode button[data-v=codes]'); await page.fill('#nCopies', '3'); await page.dispatchEvent('#nCopies', 'change');
+  await page.click('#views button[data-v=results]'); await page.selectOption('#gradeMode', 'hand');
+  await page.click('#views button[data-v=mark]'); await page.click('#markMode button[data-v=box]');
+  await page.waitForSelector('.sheet img[src]');
+  const bb = await page.locator('.sheet').boundingBox(), bx = bb.width / 612, by = bb.height / 792;
+  const at2 = (x, y) => [bb.x + x * bx, bb.y + y * by];
+  const drag2 = async (x0, y0, x1, y1) => { await page.mouse.move(...at2(x0, y0)); await page.mouse.down(); await page.mouse.move(...at2(x1, y1), { steps: 5 }); await page.mouse.up(); };
+  await drag2(50, 45, 380, 85); await drag2(50, 100, 380, 160);
+  await page.click('#markMode button[data-v=mark]');
+  await page.selectOption('#mkQ', { label: 'Q1' }); await page.selectOption('#mkKind', 'score');
+  await page.click('#markMode button[data-v=box]');
+  await page.click('#qList li:nth-child(1) .qbub'); await page.mouse.click(...at2(430, 50));
+  await page.click('#qList li:nth-child(2) .qbub'); await page.mouse.click(...at2(430, 110));
+  await page.click('#bubGrade'); await page.mouse.click(...at2(430, 200));
+  check('bubbles placed for two questions and the grade', (await page.$$('.bub')).length === 3 && (await page.$$('#qList .qbub.on')).length === 2);
+  await shot('bubbles-placed');
+  await page.click('#views button[data-v=print]');
+  const [bd] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+  const bubPdf = path.join(tmp, 'bubbles.pdf'); await bd.saveAs(bubPdf);
+  await page.waitForTimeout(400);
+  const bq = await page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.find(a => a.title === 'Bubble Quiz')); }; }));
+  check('printing keeps the layout of each strip', bq.versions[0].bubbles.length === 3 && bq.versions[0].bubbles.every(b => b.spec && b.spec.rows), bq.versions[0].bubbles);
+  // Fill in: copy 1 → Q1 3, Q2 ✓, grade 3; copy 2 → Q1 2½, Q2 both (unclear); copy 3 → Q1 blank, Q2 ✗, grade 4.
+  const fills = { 1: { q0: [3], q1: [1], g: [3] }, 2: { q0: [2, 'h'], q1: [1, 0] }, 3: { q1: [0], g: [4] } };
+  const bStrips = bq.versions[0].bubbles.map(b => ({ x: b.x * 612, y: b.y * 792, vals: b.spec.rows[0].vals, key: b.item === '__grade' ? 'g' : 'q' + bq.items.findIndex(i => i.id === b.item) }));
+  const bubScan = await page.evaluate(async ({ b64, bStrips, fills }) => {
+    const src = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise, shots = [];
+    for (let n = 1; n <= src.numPages; n++){
+      const copy = Math.ceil(n / 4), pageNo = (n - 1) % 4 + 1; if (pageNo === 4) continue;
+      const pg = await src.getPage(n), vp = pg.getViewport({ scale: 150 / 72 }), w = Math.round(vp.width), h = Math.round(vp.height);
+      const turn = copy === 2 && pageNo === 1 ? 180.6 : 0.8, c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+      x.translate(w / 2, h / 2); x.rotate(turn * Math.PI / 180); x.translate(-w / 2, -h / 2);
+      await pg.render({ canvasContext: x, viewport: vp }).promise;
+      if (pageNo === 1) for (const st of bStrips){
+        for (const v of (fills[copy] || {})[st.key] || []){
+          const k = st.vals.indexOf(v), cx = st.x + 3 + 16 * (k + 0.5) + (v === 'h' ? 4 : 0), cy = st.y + 3 + 9 + 8;
+          x.fillStyle = '#2a2a2a'; x.beginPath(); x.arc(cx * 150 / 72, cy * 150 / 72, 5 * 150 / 72, 0, 7); x.fill();
+        }
+      }
+      shots.push({ bytes: await new Promise(r => c.toBlob(b => b.arrayBuffer().then(r), 'image/jpeg', 0.6)), w, h });
+    }
+    const d = await PDFLib.PDFDocument.create();
+    for (const s of shots){ const im = await d.embedJpg(s.bytes), p = d.addPage([s.w * 72 / 150, s.h * 72 / 150]); p.drawImage(im, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() }); }
+    const bytes = await d.save(); let t = ''; bytes.forEach(c => t += String.fromCharCode(c)); return btoa(t);
+  }, { b64: fs.readFileSync(bubPdf).toString('base64'), bStrips, fills });
+  const bubScanPdf = path.join(tmp, 'bubble-scan.pdf'); fs.writeFileSync(bubScanPdf, Buffer.from(bubScan, 'base64'));
+  await page.click('#views button[data-v=scans]');
+  await page.setInputFiles('#scanFile', bubScanPdf);
+  await page.waitForFunction(() => /Read the code on 9 of 9/.test(document.querySelector('#scanStatus').textContent), null, { timeout: 120000 });
+  await page.click('#views button[data-v=mark]'); await page.click('#markMode button[data-v=mark]');
+  await page.click('#readBub');
+  await page.waitForFunction(() => /bubble strip/.test(document.querySelector('#toasts').textContent), null, { timeout: 60000 });
+  const bubToast = await page.textContent('#toasts');
+  await page.waitForTimeout(400);
+  const readBack = async () => { const a = await page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.find(a => a.title === 'Bubble Quiz')); }; }));
+    const byN = n => a.copies.find(c => c.n === n).code, m = (j, n) => { const v = (a.marks[a.items[j].id] || {})[byN(n)]; return v == null ? '·' : v; };
+    return { q1: [1, 2, 3].map(n => m(0, n)).join(' '), q2: [1, 2, 3].map(n => m(1, n)).join(' '), g: [1, 2, 3].map(n => a.levels[byN(n)] || '·').join(' '), unclear: Object.values(a.bub[a.items[1].id] || {}).filter(e => e.unclear).length }; };
+  const rb = await readBack();
+  check('bubbles read: scores with a half, ✓ and ✗, grades', rb.q1 === '3 2.5 ·' && rb.q2 === '1 · 0' && rb.g === '3 · 4', { rb, bubToast });
+  check('two bubbles filled in a row is unclear, left for the teacher', rb.unclear === 1 && bubToast.includes('1 unclear'), { rb, bubToast });
+  await page.selectOption('#mkQ', { label: 'Q2' }); await page.waitForSelector('.mk-row .bubcrop');
+  check('the Mark tab shows the bubbles as scanned and what was read', (await page.$$('.mk-row .bubcrop')).length === 3 && (await page.locator('.mk-row').nth(1).locator('.bubc').textContent()).includes('unclear'), await page.$$eval('.mk-row .bubc', b => b.map(x => x.textContent)));
+  await shot('bubbles-read');
+  // A mark given by hand is kept when the bubbles are read again.
+  await page.selectOption('#mkQ', { label: 'Q1' }); await page.waitForSelector('.mk-row');
+  await page.locator('.mk-row').nth(0).locator('button[data-v="4"]').click();
+  await page.click('#readBub');
+  await page.waitForTimeout(3000);
+  const rb2 = await readBack();
+  check('reading again keeps a mark given by hand', rb2.q1 === '4 2.5 ·', rb2);
   // ---- Backup: save every assessment to one file, open it in a fresh browser profile.
   const before = await page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.filter(a => a.title.trim() || a.versions[0].file).map(a => a.id + ':' + Object.keys(a.marks).length + ':' + a.scans.length).sort().join(' ')); }; }));
   await page.click('#bkBtn');
