@@ -332,6 +332,7 @@
     <label class="field-label" for="asmSel" style="margin:0">Assessment</label>
     <select id="asmSel" aria-label="Open a saved assessment"></select>
     <button class="btn small" id="newBtn"><span class="ic">＋</span>New</button>
+    <button class="btn small danger" id="delBtn" title="Delete this assessment" hidden>Delete</button>
     <div class="bk-wrap">
       <button class="btn small" id="bkBtn" aria-expanded="false" aria-controls="bkPop">Backup</button>
       <div class="bk-pop" id="bkPop" hidden>
@@ -492,7 +493,6 @@
         <p class="hint" id="keyNote">One copy of each version marked <b>ANSWER KEY</b>, with its own codes. Write the answers on it and scan it in with the class (or on its own): it shows above the students' answers while you mark.</p>
       </section>
 
-      <button class="btn small danger" id="delBtn" hidden>Delete this assessment</button>
      </div>
      <div id="scanPanel" hidden>
       <section class="section">
@@ -741,6 +741,10 @@
      an assessment not on this computer is added, one on both keeps whichever was changed last, and nothing is
      deleted. The time of the last backup is kept in localStorage (a fact about this computer). */
   const BK_MAGIC = 'ATBACKUP\n', BK_LS = 'teachingtools:assessmentTracker:lastBackup';
+  // Assessments deleted on this computer (id → when), so an older backup doesn't bring them back.
+  const DEL_LS = 'teachingtools:assessmentTracker:deleted';
+  const readDeleted = () => { try { return JSON.parse(localStorage.getItem(DEL_LS)) || {}; } catch(e){ return {}; } };
+  const noteDeleted = id => { const d = readDeleted(); d[id] = Date.now(); try { localStorage.setItem(DEL_LS, JSON.stringify(d)); } catch(e){} };
   const fileKeys = a => a.versions.filter(v => v.file).map(v => v.file.key).concat((a.scans || []).map(sc => sc.key));
   const fmtSize = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + ' MB';
   async function saveBackup(){
@@ -788,16 +792,19 @@
     let b; try { b = await readBackup(file); } catch(e){ toast(e.message, 'err'); return; }
     await flushSave();
     const here = new Map(all.filter(a => !untouched(a)).map(a => [a.id, a]));
-    const add = b.assessments.filter(a => !here.has(a.id)), newer = b.assessments.filter(a => here.has(a.id) && (a.modified || 0) > (here.get(a.id).modified || 0));
-    const same = b.assessments.length - add.length - newer.length;
+    // One deleted here stays deleted, unless the backup's copy was changed after the delete (on another computer).
+    const deleted = readDeleted(), kept = b.assessments.filter(a => !(deleted[a.id] && !here.has(a.id) && (a.modified || 0) <= deleted[a.id]));
+    const skipped = b.assessments.length - kept.length, gone = skipped ? ' ' + plural(skipped, 'assessment') + ' you deleted on this computer ' + (skipped === 1 ? 'stays' : 'stay') + ' deleted.' : '';
+    const add = kept.filter(a => !here.has(a.id)), newer = kept.filter(a => here.has(a.id) && (a.modified || 0) > (here.get(a.id).modified || 0));
+    const same = kept.length - add.length - newer.length;
     const when = b.savedAt ? new Date(b.savedAt).toLocaleString([], { dateStyle:'medium', timeStyle:'short' }) : 'an unknown date';
-    if (!add.length && !newer.length){ toast('Nothing to bring in: this computer already has everything in the backup from ' + when + '.'); return; }
+    if (!add.length && !newer.length){ toast('Nothing to bring in: this computer already has everything in the backup from ' + when + '.' + gone); return; }
     const t = (x, w) => x.map(a => '  • ' + (a.title.trim() || 'Untitled') + (a.date ? ' (' + a.date + ')' : '')).slice(0, 8).join('\n') + (x.length > 8 ? '\n  • …and ' + (x.length - 8) + ' more' : '');
     if (!confirm('Backup from ' + when + '.\n\n' +
       (add.length ? 'Add ' + plural(add.length, 'assessment') + ' not on this computer:\n' + t(add) + '\n\n' : '') +
       (newer.length ? 'Replace ' + plural(newer.length, 'assessment') + ' with the backup’s newer copy:\n' + t(newer) + '\n\n' : '') +
       (same ? plural(same, 'assessment') + ' on this computer ' + (same === 1 ? 'is' : 'are') + ' the same or newer and stay as they are. ' : '') +
-      'Nothing is deleted.')) return;
+      'Nothing is deleted.' + gone)) return;
     try {
       for (const a of add.concat(newer)) for (const k of fileKeys(a)) if (b.files.has(k)) await filePut(k, b.files.get(k));
       for (const a of add.concat(newer)) await dbPut(a);
@@ -1340,7 +1347,7 @@
     fillClassSel();
   }
 
-  $('title').addEventListener('input', e => { A.title = e.target.value; save(); fillAsmSel(); renderDl(); });
+  $('title').addEventListener('input', e => { A.title = e.target.value; save(); fillAsmSel(); renderDl(); $('delBtn').hidden = untouched(A); });
   $('date').addEventListener('change', e => { A.date = e.target.value; save(); fillAsmSel(); });
   $('mode').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.v === A.mode) return;
@@ -1445,9 +1452,10 @@
     await showVersion(); syncPanel(); fillAsmSel(); render(); $('title').focus();
   };
   $('delBtn').onclick = async () => {
-    if (!A || !confirm('Delete “' + (A.title.trim() || 'Untitled') + '”, its PDF' + (A.scans.length ? ', its scans' : '') + ' and everything else saved with it from this browser?')) return;
-    clearTimeout(saveTimer);
+    if (!A || !confirm('Delete “' + (A.title.trim() || 'Untitled') + '”, its PDF' + (A.scans.length ? ', its scans' : '') + (A.copies.length ? ', its marks' : '') + ' and everything else saved with it from this browser?\n\nThis cannot be undone. Opening an older backup file on this computer will not bring it back.')) return;
+    clearTimeout(saveTimer); saveTimer = 0;
     const gone = A;
+    noteDeleted(gone.id);
     for (const v of gone.versions) if (v.file) fileDel(v.file.key).catch(() => {});
     for (const sc of gone.scans || []) if (!all.some(a => a !== gone && (a.scans || []).some(x => x.key === sc.key))) fileDel(sc.key).catch(() => {});
     await dbDel(gone.id).catch(() => {});
@@ -1455,6 +1463,7 @@
     const next = all.slice().sort((a, b) => b.modified - a.modified)[0];
     if (next) await openAssessment(next.id);
     else { A = blankAssessment(); all.push(A); syncCopies(); await showVersion(); syncPanel(); fillAsmSel(); render(); }
+    toast('Deleted “' + (gone.title.trim() || 'Untitled') + '”.');
   };
   async function flushSave(){
     if (!A || !saveTimer) return;
