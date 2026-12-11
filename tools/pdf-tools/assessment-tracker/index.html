@@ -406,6 +406,10 @@
         </div>
         <div id="importOpts" hidden>
           <p class="hint" style="margin-top:0">For tests already written: bring in the scans, match each to a student, and every page gets a QR code for your records. The blank test above is optional; without it, the first student's pages stand in for it.</p>
+          <div id="impDone" hidden>
+            <p class="hint" id="impDoneNote" style="margin-top:10px;font-weight:600"></p>
+            <div class="row"><button class="btn small" id="impNames">Check the names</button><button class="btn small danger" id="impUndo">Start the import over</button></div>
+          </div>
           <label class="field-label" for="impClass">Class</label>
           <select id="impClass"></select>
           <div id="impPick">
@@ -419,10 +423,6 @@
             </div>
             <p class="hint" id="impNote"></p>
             <div class="row"><button class="btn primary wide" id="impBtn" disabled><span class="ic">⬆</span>Import the tests</button></div>
-          </div>
-          <div id="impDone" hidden>
-            <p class="hint" id="impDoneNote" style="margin-top:10px"></p>
-            <div class="row"><button class="btn small" id="impNames">Check the names</button><button class="btn small danger" id="impUndo">Start the import over</button></div>
           </div>
         </div>
         <div class="count" id="countLine"></div>
@@ -1758,7 +1758,7 @@
      Pages past the test's length join their student as extra pages. Download stamps a QR code on every page. */
   let impPending = [];   // [{ file, bytes, pages }] chosen but not imported yet
   function fillImpClass(){
-    const sel = $('impClass'), keep = A.namesFrom || sel.value;
+    const sel = $('impClass'), keep = A.importedAt ? sel.value : A.namesFrom || sel.value;   // after a batch, the next class is chosen fresh
     sel.innerHTML = '';
     const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); };
     add('', rosters.length ? 'Choose a class…' : 'No Class Lists saved on this computer');
@@ -1774,17 +1774,19 @@
   }
   function renderImport(){
     if (document.activeElement !== $('impClass')) fillImpClass();
+    // After the first batch the importer stays open, so each class's PDF can be added in turn.
     const done = !!A.importedAt;
-    $('impPick').hidden = done; $('impDone').hidden = !done;
+    $('impDone').hidden = !done;
     if (done){
-      const pages = A.scanPages.filter(p => p.imported).length;
-      $('impDoneNote').textContent = 'Imported ' + plural(A.copies.length, 'student') + '’ tests (' + plural(pages, 'page') + ') on ' + new Date(A.importedAt).toLocaleDateString() + '.';
-      return;
+      const pages = A.scanPages.filter(p => p.imported).length, classes = [...new Set(A.copies.map(c => c.cls).filter(Boolean))];
+      $('impDoneNote').textContent = 'Imported ' + plural(A.copies.length, 'student') + '’ tests (' + plural(pages, 'page') + ')' +
+        (classes.length ? ' from ' + classes.join(', ') : '') + '. To add another class, choose it below and drop its PDF.';
     }
+    $('impBtn').innerHTML = '<span class="ic">⬆</span>' + (done ? 'Import another class' : 'Import the tests');
     const one = impPending.length === 1;
     $('impPerRow').hidden = !one;
     $('impDropText').textContent = impPending.length ? impPending.map(f => f.file.name + ' (' + plural(f.pages, 'page') + ')').join(', ') + ' · click or drop to change'
-      : 'Drop the scanned tests here: one PDF with the whole class, or one PDF per student.';
+      : (done ? 'Drop the next class’s tests here' : 'Drop the scanned tests here') + ': one PDF with the whole class, or one PDF per student.';
     const ch = impChunks(), uneven = one && ch.length && ch[ch.length - 1].count !== ch[0].count;
     $('impNote').textContent = !impPending.length ? '' : plural(ch.length, 'student') + (one ? ', ' + plural(ch[0].count, 'page') + ' each' : '') + '.' +
       (uneven ? ' The last one has only ' + plural(ch[ch.length - 1].count, 'page') + ': check the pages per student.' : '') +
@@ -1819,8 +1821,11 @@
       }
       const used = new Set(Object.keys(A.printed || {}).concat(Object.values(A.keys || {})));
       const fresh = () => { let c; do { c = randCode(5); } while (used.has(c)); used.add(c); return c; };
-      const v = A.versions[0], at = Date.now();
-      A.copies = chunks.map((ch, i) => ({ n:i + 1, name:'', code:fresh(), version:v.id }));
+      // A later batch (another class) is added after the students already imported.
+      const v = A.versions[0], at = Date.now(), first = A.copies.reduce((m, c) => Math.max(m, c.n), 0);
+      const cls = rosters.find(c => c.name === $('impClass').value);
+      const add = chunks.map((ch, i) => ({ n:first + i + 1, name:'', code:fresh(), version:v.id, cls:cls ? cls.name : '' }));
+      A.copies.push(...add);
       // Without a blank test, the first student's pages stand in for it.
       if (!v.file){
         const { PDFDocument } = PDFLib, src = await PDFDocument.load(impPending[chunks[0].f].bytes, { ignoreEncryption:true }), out = await PDFDocument.create();
@@ -1835,24 +1840,26 @@
         if (!A.title.trim()){ A.title = impPending[0].file.name.replace(/\.pdf$/i, ''); $('title').value = A.title; }
       }
       chunks.forEach((ch, i) => {
-        const code = A.copies[i].code;
+        const code = add[i].code;
         for (let j = 0; j < ch.count; j++){
           const sp = { key:keys[ch.f], i:ch.from + j, status:'ok', asm:A.id, code, page:j + 1, rot:0, skew:0, imported:true };
           if (j >= v.sizes.length) sp.fix = { extra:code };
           A.scanPages.push(sp);
         }
       });
-      for (const c of A.copies) A.printed[c.code] = { n:c.n, name:'', version:c.version, at };
-      const cls = rosters.find(c => c.name === $('impClass').value);
+      for (const c of add) A.printed[c.code] = { n:c.n, name:'', version:c.version, at };
       if (cls){
+        // Guess from this class only, skipping anyone already matched in an earlier batch.
         A.namesFrom = cls.name;
-        const names = cls.students.slice().sort((x, y) => x.localeCompare(y, undefined, { sensitivity:'base' }));
-        A.copies.forEach((c, i) => { if (names[i]) A.assign[c.code] = names[i]; });
+        const taken = new Set(Object.values(A.assign));
+        const names = cls.students.filter(n => !taken.has(n)).sort((x, y) => x.localeCompare(y, undefined, { sensitivity:'base' }));
+        add.forEach((c, i) => { if (names[i]) A.assign[c.code] = names[i]; });
       }
-      A.importedAt = at; impPending = [];
+      const more = !!A.importedAt; $('impClass').value = '';
+      A.importedAt = A.importedAt || at; impPending = [];
       save(); clearScanCaches(); scanViewKey = '';
       await showVersion(); syncPanel(); fillAsmSel();
-      toast('Imported ' + plural(A.copies.length, 'student') + '. Check the names on the Scans tab.', 'ok');
+      toast('Imported ' + plural(add.length, 'student') + (more ? ' more (' + A.copies.length + ' in all)' : '') + '. Check the names on the Scans tab.', 'ok');
     } catch(e){ console.error(e); toast('The tests could not be imported: ' + (e && e.message || e), 'err'); }
     finally { building = false; render(); }
   }
@@ -2201,7 +2208,9 @@
     card.appendChild(el('h3', '', 'Students'));
     card.appendChild(el('p', 'sub', 'Each copy and the pages found for it. Click a page to see it.' +
       (A.scanPages.some(p => p.fix) ? ' Pages you placed by hand can be undone below.' : '')));
-    const names = (rosters.find(c => c.name === (A.namesFrom || '')) || { students:[] }).students;
+    // Suggestions: the chosen class, plus every class an import batch came from.
+    const from = new Set([A.namesFrom || ''].concat(A.copies.map(c => c.cls || '')));
+    const names = [...new Set(rosters.filter(c => from.has(c.name)).flatMap(c => c.students))];
     const dl = el('datalist'); dl.id = 'nameSuggest'; names.forEach(n => dl.appendChild(Object.assign(el('option'), { value:n }))); card.appendChild(dl);
     const t = el('table', 'ctable'), hr = t.createTHead().insertRow();
     for (const h of ['#', 'Student', 'Pages', 'Code']) hr.appendChild(el('th', '', h));
