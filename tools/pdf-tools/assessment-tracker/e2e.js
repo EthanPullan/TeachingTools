@@ -455,7 +455,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.click('#mkTools button[data-tool=x1]');
   for (const n of [1, 2]){ const bx2 = await page.locator('.mk-row').nth(n).locator('.cw').boundingBox(); await page.mouse.click(bx2.x + bx2.width * 0.6, bx2.y + bx2.height * 0.5); }
   await page.click('#mkTools button[data-tool=""]');
-  page.once('dialog', d => { check('Clear all asks first, saying the points come back', d.message().includes('2 marks') && d.message().includes('2 students') && d.message().includes('give them back'), d.message()); d.accept(); });
+  page.once('dialog', d => { check('Clear all asks first, saying the scores are worked out again', d.message().includes('2 marks') && d.message().includes('2 students') && d.message().includes('worked out again'), d.message()); d.accept(); });
   await page.click('#mkTools button.clear');
   check('Clear all removes every student’s marks on this question', (await page.locator('svg.marks path').count()) === 0 && await page.isDisabled('#mkTools button.clear'));
   // Marks stay with the question they were drawn on, even where two questions' boxes overlap.
@@ -474,6 +474,34 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.click('#mkTools button[data-tool=""]');
   await page.selectOption('#mkQ', { label: 'Q1' }); await page.waitForSelector('.mk-row .cw img');
   check('another question’s ✗s are not shown on this one', q2Paths === 0 && q2After === 1 && (await page.locator('.mk-row').nth(0).locator('svg.marks path').count()) === 1 && (await tally(0)).endsWith('= 17.5'), { q2Paths, q2After, t: await tally(0) });
+  // Green ✓s on a Score question add up, from any mark already given, to no more than the most.
+  await page.selectOption('#mkQ', { label: 'Q2a' }); await page.waitForSelector('.mk-row .cw img');
+  await page.selectOption('#mkKind', 'score');
+  const vrow = page.locator('.mk-row').nth(1), vcw = await vrow.locator('.cw').nth(1).boundingBox(), vat = fx => [vcw.x + vcw.width * fx, vcw.y + vcw.height * 0.5];
+  const vt = () => vrow.locator('.tally').textContent();
+  await page.click('#mkTools button[data-tool=v1]'); await page.mouse.click(...vat(0.2));
+  check('a ✓ adds 1 to the mark given (0)', (await vt()) === '0 +1✓ = 1', await vt());
+  await page.click('#mkTools button[data-tool=v2]'); await page.mouse.click(...vat(0.4)); await page.mouse.click(...vat(0.6));
+  check('✓s stop at the most the question is out of', (await vt()) === '0 +1✓ +2✓ +2✓ = 4 (the most)' && (await vrow.locator('svg.marks path.ok').count()) === 3, await vt());
+  await page.mouse.click(...vat(0.6));
+  check('clicking a ✓ again takes it away', (await vt()) === '0 +1✓ +2✓ = 3', await vt());
+  await vrow.focus(); await page.keyboard.press('Control+z');
+  check('Ctrl+Z takes back the last ✓', (await vt()) === '0 +1✓ = 1', await vt());
+  await page.click('#mkTools button[data-tool=""]');
+  await vrow.locator('button[data-v="2"]').click();
+  check('picking a number sets the mark; the ✓ stays drawn', !(await vrow.locator('.tally').isVisible()) && (await vrow.locator('button[data-v="2"]').getAttribute('aria-pressed')) === 'true' && (await vrow.locator('svg.marks path.ok').count()) === 1);
+  await shot('green-ticks');
+  // Full screen marking, and the answer key hidden or shown.
+  await page.click('#fullBtn');
+  check('full screen hides the header and the side panel', await page.evaluate(() => document.body.classList.contains('fullmark')) && !(await page.isVisible('.panel')) && !(await page.isVisible('header.toolbar')) && await page.isVisible('#mkQ'));
+  check('the answer key is shown, with a button to hide it', await page.isVisible('.mk-key') && (await page.textContent('#keyToggle')) === 'Hide key');
+  await page.click('#keyToggle');
+  check('the key can be hidden', !(await page.isVisible('.mk-key')) && (await page.textContent('#keyToggle')) === 'Show key');
+  await shot('full-screen');
+  await page.locator('.mk-row').nth(0).focus(); await page.keyboard.press('k');
+  check('K shows it again', await page.isVisible('.mk-key'));
+  await page.click('#fullBtn');
+  check('leaving full screen brings the panels back', await page.isVisible('.panel') && !(await page.evaluate(() => document.body.classList.contains('fullmark'))));
   await page.click('#views button[data-v=print]');
 
   await page.uncheck('#duplex');
