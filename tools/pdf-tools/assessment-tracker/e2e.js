@@ -284,6 +284,28 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.click('#printReports');
   await page.waitForTimeout(200);
   check('a printed report per student', await page.evaluate(() => window.__printed && document.querySelectorAll('#printArea .rep').length === 4));
+  // ---- Hand back: each student's scanned pages, upright, with ✓ / ✗ and the score.
+  const [hb] = await Promise.all([page.waitForEvent('download'), page.click('#hbAll')]);
+  check('hand-back file', hb.suggestedFilename() === 'Unit 3 Test - marked.pdf', hb.suggestedFilename());
+  const hbInfo = await page.evaluate(async b64 => {
+    const doc = await pdfjsLib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise, pages = [];
+    for (let n = 1; n <= doc.numPages; n++){
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      const x = c.getContext('2d'); await pg.render({ canvasContext: x, viewport: vp }).promise;
+      const d = x.getImageData(0, 0, c.width, c.height).data; let green = 0, red = 0, gy = 0, ry = 0;
+      for (let k = 0; k < d.length; k += 4){ const y = Math.floor(k / 4 / c.width);
+        if (d[k + 1] > 100 && d[k] < 80 && d[k + 2] < 110){ green++; gy += y; } else if (d[k] > 170 && d[k + 1] < 90 && d[k + 2] < 90){ red++; ry += y; } }
+      const text = (await pg.getTextContent()).items.map(i => i.str).join(' ');
+      pages.push({ w: Math.round(vp.width), h: Math.round(vp.height), green, red, gy: green ? Math.round(gy / green) : null, text });
+      if (n === 1) window.__hb1 = c.toDataURL();
+    }
+    return pages;
+  }, fs.readFileSync(await hb.path()).toString('base64'));
+  if (process.env.KEEP) fs.writeFileSync(path.join(tmp, 'handback-p1.png'), Buffer.from((await page.evaluate(() => window.__hb1)).split(',')[1], 'base64'));
+  check('hand-back pages are upright and portrait', hbInfo.length >= 8 && hbInfo.every(p => p.h > p.w), hbInfo.map(p => p.w + 'x' + p.h));
+  check('Ada: ✓ for Q1 near the top, and her score', hbInfo[0].green > 40 && hbInfo[0].gy < 130 && hbInfo[0].text.includes('1 / 2'), hbInfo[0]);
+  const benP1 = hbInfo.findIndex((p, i) => i > 0 && p.text.includes('0 / 2'));
+  check('Ben: ✗ for Q1 and his score', benP1 > 0 && hbInfo[benP1].red > 40, hbInfo[benP1]);
   await page.click('#resMode button[data-v=year]');
   const yr = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));
   check('the year lists the students (still marking: …)', yr.length === 4 && yr[1] === 'Ben Carter|…|–', yr);

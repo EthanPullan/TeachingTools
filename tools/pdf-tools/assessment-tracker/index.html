@@ -449,6 +449,10 @@
         <div class="row" style="margin-top:0"><button class="btn wide" id="printReports"><span class="ic">🖨</span>Print a report for each student</button></div>
         <div class="row"><button class="btn wide" id="csvOne"><span class="ic">⬇</span>Results as a spreadsheet (CSV)</button></div>
         <p class="hint">A report is one page: the student's score and each question right or wrong.</p>
+        <h3 class="field-label" style="margin-top:14px">Hand back marked work</h3>
+        <div class="row" style="margin-top:4px"><button class="btn wide" id="hbAll"><span class="ic">⬇</span>One PDF for the class, in order</button></div>
+        <div class="row"><button class="btn wide" id="hbEach"><span class="ic">⬇</span>One PDF per student</button></div>
+        <p class="hint" id="hbNote">Each student's own scanned pages, the right way up, with ✓ or ✗ beside every marked question and their score by the name.</p>
       </section>
       <section class="section">
         <h2 class="section-title">The year</h2>
@@ -1995,6 +1999,85 @@
         if (used.has(name)) name += ' (' + c.n + ')';
         used.add(name);
         saveBytes(await sortedPdf([c]), name + '.pdf');
+        await new Promise(r => setTimeout(r, 350));   // browsers drop downloads that come too fast
+      }
+      toast('Saved ' + plural(got.length, 'PDF') + '.', 'ok');
+    } catch(e){ console.error(e); toast('The PDFs could not be made: ' + (e && e.message || e), 'err'); }
+    finally { building = false; render(); }
+  };
+
+  /* ---------- Handing back marked work ----------
+     Each scanned page is drawn upright on a new page (embedded, turned by its own /Rotate plus the turn the scan
+     needed), then a ✓ or ✗ goes at the top-right corner of each marked question's first box, placed on the scan
+     with the same alignment the Mark tab crops with: Q = Cq + k·R(skew)·(P − Cp). The score goes under the
+     first name box (or in the top-right corner of page 1 when there is none). */
+  async function handBackPdf(copies){
+    const { PDFDocument, StandardFonts, degrees, rgb } = PDFLib;
+    const out = await PDFDocument.create(), bold = await out.embedFont(StandardFonts.HelveticaBold), docs = new Map();
+    const RED = rgb(0.80, 0.12, 0.10), GREEN = rgb(0.10, 0.50, 0.22);
+    const R = resultsOf(A), rowOf = new Map(R.rows.map(r => [r.code, r]));
+    for (const c of copies){
+      const v = verById(c.version), row = rowOf.get(c.code), boxes = qBoxesOf(v);
+      const firstBox = new Map();
+      for (const b of boxes) if (!firstBox.has(b.item)) firstBox.set(b.item, b);
+      const scorePage = (nameBoxesOf(v)[0] || { page:0 }).page;
+      const pages = c.pages.map((sp, k) => sp && { sp, k }).filter(Boolean).concat(c.extras.map(sp => ({ sp, k:-1 })));
+      for (const { sp, k } of pages){
+        if (!docs.has(sp.key)) docs.set(sp.key, await PDFDocument.load(await fileGet(sp.key), { ignoreEncryption:true }));
+        const p = docs.get(sp.key).getPage(sp.i), cb = p.getCropBox();
+        const rot = (((p.getRotation().angle + effRot(sp)) % 360) + 360) % 360, swap = rot === 90 || rot === 270;
+        const W = swap ? cb.height : cb.width, H = swap ? cb.width : cb.height, sheet = out.addPage([W, H]);
+        const e = await out.embedPage(p, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
+        const o = rot === 90 ? [0, H] : rot === 180 ? [W, H] : rot === 270 ? [W, 0] : [0, 0];
+        sheet.drawPage(e, { x:o[0], y:o[1], width:cb.width, height:cb.height, rotate:degrees(-rot) });
+        if (k < 0 || !row) continue;
+        const al = alignment(sp, v, k, W, H), cs = Math.cos(al.skew), sn = Math.sin(al.skew);
+        const at = (px, py) => { const dx = px - al.Cp[0], dy = py - al.Cp[1];   // clean page pt → this page, PDF coordinates
+          return [al.Cq[0] + al.k * (cs * dx - sn * dy), H - (al.Cq[1] + al.k * (sn * dx + cs * dy))]; };
+        R.items.forEach((it, j) => {
+          const m = row.got[j], b = firstBox.get(it.id), sz = v.sizes[k];
+          if (m == null || !b || b.page !== k || !sz) return;
+          const [x, y] = at((b.r.x + b.r.w) * sz.w - 16, b.r.y * sz.h + 16), u = 10 * al.k, col = m ? GREEN : RED;
+          const line = (x0, y0, x1, y1) => sheet.drawLine({ start:{ x:x + x0 * u, y:y + y0 * u }, end:{ x:x + x1 * u, y:y + y1 * u }, thickness:2.6 * al.k, color:col, lineCap:1 });
+          if (m){ line(-1, 0, -0.3, -0.8); line(-0.3, -0.8, 1, 0.9); }
+          else { line(-0.8, 0.8, 0.8, -0.8); line(-0.8, -0.8, 0.8, 0.8); }
+        });
+        if (k === scorePage){
+          const nb = nameBoxesOf(v).find(b => b.page === k), sz = v.sizes[k];
+          const text = row.right + ' / ' + row.total + (row.marked < row.total ? '  (' + (row.total - row.marked) + ' not marked)' : '  ' + pct(row.right, row.total) + '%');
+          const size = 15 * al.k, tw = bold.widthOfTextAtSize(text, size), pad = 5 * al.k;
+          let [x, y] = nb ? at((nb.r.x + nb.r.w) * sz.w, (nb.r.y + nb.r.h) * sz.h + 6) : at(sz.w - 30, 30);
+          x -= tw + 2 * pad; y -= size + 2 * pad;
+          sheet.drawRectangle({ x, y, width:tw + 2 * pad, height:size + 2 * pad, color:rgb(1, 1, 1), borderColor:RED, borderWidth:1.4 * al.k, opacity:0.92 });
+          sheet.drawText(text, { x:x + pad, y:y + pad + size * 0.22, size, font:bold, color:RED });
+        }
+      }
+    }
+    out.setProducer('Teaching Tools · Assessment Tracker'); out.setCreator('Teaching Tools · Assessment Tracker');
+    out.setTitle(fileStem() + ' · marked');
+    return out.save();
+  }
+  // The copies that can be handed back: scanned, and with at least one question marked.
+  const handBackCopies = () => { const marked = new Set(resultsOf(A).rows.map(r => r.code)); return sortScans().list.filter(c => c.scanned && marked.has(c.code)); };
+  $('hbAll').onclick = async () => {
+    const got = handBackCopies();
+    if (!got.length){ toast('Nothing to hand back yet: mark some scanned answers first.'); return; }
+    building = true; render();
+    try { saveBytes(await handBackPdf(got), safeName(fileStem() + ' - marked') + '.pdf'); }
+    catch(e){ console.error(e); toast('The PDF could not be made: ' + (e && e.message || e), 'err'); }
+    finally { building = false; render(); }
+  };
+  $('hbEach').onclick = async () => {
+    const got = handBackCopies();
+    if (!got.length){ toast('Nothing to hand back yet: mark some scanned answers first.'); return; }
+    building = true; render();
+    try {
+      const used = new Set();
+      for (const c of got){
+        let name = safeName(fileStem() + ' - ' + (studentOf(c) || 'copy ' + c.n) + ' - marked');
+        if (used.has(name)) name += ' (' + c.n + ')';
+        used.add(name);
+        saveBytes(await handBackPdf([c]), name + '.pdf');
         await new Promise(r => setTimeout(r, 350));   // browsers drop downloads that come too fast
       }
       toast('Saved ' + plural(got.length, 'PDF') + '.', 'ok');
