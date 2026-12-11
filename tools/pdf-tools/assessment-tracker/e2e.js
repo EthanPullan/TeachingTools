@@ -447,12 +447,17 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
     return { text: (await pg.getTextContent()).items.map(i => i.str).join(' '), red };
   }, fs.readFileSync(await hb3.path()).toString('base64'));
   check('hand back: the ✗ with its take-off, the circle and the score', hb3I.text.includes('16.5/20') && hb3I.text.includes('-2') && hb3I.red > 300, hb3I);
-  // Clear: every mark drawn on this question, for every student, in one go.
+  // Clear one student's marks on this question (no question asked), then everyone's (asks first).
   await page.click('#views button[data-v=mark]'); await page.waitForSelector('.mk-row .cw');
-  check('Clear is offered when something is drawn', !(await page.isDisabled('#mkTools button.clear')));
-  page.once('dialog', d => { check('Clear asks first, saying the points come back', d.message().includes('2 marks') && d.message().includes('give them back'), d.message()); d.accept(); });
+  check('Clear is offered for the student with marks only', await page.locator('.mk-row').nth(0).locator('.clrrow').isVisible() && !(await page.locator('.mk-row').nth(1).locator('.clrrow').isVisible()) && !(await page.isDisabled('#mkTools button.clear')));
+  await page.locator('.mk-row').nth(0).locator('.clrrow').click();
+  check('clearing one student removes their ✗s and circles and gives the points back', (await tally(0)) === '20 −1 −0.5 = 18.5' && (await page.locator('.mk-row').nth(0).locator('svg.marks ellipse, svg.marks path').count()) === 0 && !(await page.locator('.mk-row').nth(0).locator('.clrrow').isVisible()), await tally(0));
+  await page.click('#mkTools button[data-tool=x1]');
+  for (const n of [1, 2]){ const bx2 = await page.locator('.mk-row').nth(n).locator('.cw').boundingBox(); await page.mouse.click(bx2.x + bx2.width * 0.6, bx2.y + bx2.height * 0.5); }
+  await page.click('#mkTools button[data-tool=""]');
+  page.once('dialog', d => { check('Clear all asks first, saying the points come back', d.message().includes('2 marks') && d.message().includes('2 students') && d.message().includes('give them back'), d.message()); d.accept(); });
   await page.click('#mkTools button.clear');
-  check('Clear removes the ✗s and circles and gives the points back', (await tally(0)) === '20 −1 −0.5 = 18.5' && (await page.locator('.mk-row').nth(0).locator('svg.marks ellipse, svg.marks path').count()) === 0 && await page.isDisabled('#mkTools button.clear'), await tally(0));
+  check('Clear all removes every student’s marks on this question', (await page.locator('svg.marks path').count()) === 0 && await page.isDisabled('#mkTools button.clear'));
   await page.click('#views button[data-v=print]');
 
   await page.uncheck('#duplex');
