@@ -72,7 +72,7 @@ still open and look right offline.
 | [Tetris](https://ethanpullan.github.io/TeachingTools/tools/games/tetris/) | Stack the falling blocks and clear lines, with levels, hold and a ghost piece. Tap or type |
 | [Drop Four](https://ethanpullan.github.io/TeachingTools/tools/games/drop-four/) | Two-player four in a row: drop discs down the columns and connect four first |
 | [Codebreaker](https://ethanpullan.github.io/TeachingTools/tools/games/codebreaker/) | Crack the hidden colour code in ten guesses from exact / colour clues. Pick the difficulty |
-| [Word Tiles](https://ethanpullan.github.io/TeachingTools/tools/games/word-tiles/) | Crossword-style word tile game against the computer: built-in dictionary, three skill levels, hints |
+| [Word Tiles](https://ethanpullan.github.io/TeachingTools/tools/games/word-tiles/) | Crossword-style word tile game: play the computer (three levels), a friend on the same computer, or a friend on another computer by sending turn codes. Built-in dictionary, hints |
 
 ## About
 
