@@ -131,11 +131,17 @@
 
   /* presenting */
   .show{position:fixed;inset:0;z-index:500;background:#fff;display:flex;align-items:center;justify-content:center;
-    user-select:none;}
+    user-select:none;touch-action:none;}
   .show[hidden]{display:none;}
   .show canvas{display:block;}
   .show.blank{background:#000;} .show.blank canvas{visibility:hidden;}
   .show.idle{cursor:none;}
+  /* Covers: drag on a slide to hide part of it; click one to show what is under it. Gone when presenting stops. */
+  .show .covers{position:absolute;inset:0;pointer-events:none;}
+  .show .cover{position:absolute;background:#e7ebe9;border:2px solid #c3ccc8;border-radius:6px;pointer-events:auto;cursor:pointer;}
+  .show .cover:hover{border-color:var(--accent);}
+  .show .cover.draft{background:rgba(224,152,46,.18);border:2px dashed var(--accent);pointer-events:none;}
+  .show.blank .covers{visibility:hidden;}
   .show .ctl{position:absolute;right:14px;bottom:12px;display:flex;align-items:center;gap:6px;
     background:rgba(22,36,31,.82);color:#fff;border-radius:10px;padding:4px 6px;transition:opacity .25s;}
   .show.idle .ctl{opacity:0;}
@@ -217,7 +223,7 @@
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
-        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. Esc: stop.</p>
+        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. Esc: stop.<br>Drag on a slide to cover part of it, and click the cover to show what is under it. Covers last until you stop presenting.</p>
       </div>
       <button class="btn small danger" id="clearBtn" hidden>Remove this lesson</button>
     </aside>
@@ -271,6 +277,7 @@
       <label class="check"><input type="checkbox" id="tmSound">Chime when time is up</label>
     </div>
   </div>
+  <div class="covers" id="covers"><div class="cover draft" hidden></div></div>
   <div class="ctl" id="ctl">
     <button id="shPrev" aria-label="Previous slide">‹</button>
     <span class="count" id="shCount"></span>
@@ -766,12 +773,13 @@
   function showSlide(){
     const n = lesson.slides.length;
     $('shCount').textContent = (cur + 1) + ' / ' + n;
+    renderCovers();
     show.classList.toggle('blank', blank);
     const my = cur;
     slideCanvas(cur).then(c => {
       if (show.hidden || my !== cur) return;
       if (shown && shown !== c) shown.remove();
-      if (c.parentNode !== show) show.insertBefore(c, $('ctl'));
+      if (c.parentNode !== show) show.insertBefore(c, $('covers'));
       shown = c;
       if (cur + 1 < n) slideCanvas(cur + 1).catch(() => {});
     }, () => {});
@@ -791,7 +799,7 @@
   }
   function stop(){
     if (show.hidden) return;
-    show.hidden = true; blank = false; $('timerPanel').hidden = true;
+    show.hidden = true; blank = false; $('timerPanel').hidden = true; covers.clear();
     if (shown){ shown.remove(); shown = null; }
     presCache.clear();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -811,7 +819,49 @@
   $('timerPanel').addEventListener('click', e => e.stopPropagation());
   $('timerChip').addEventListener('contextmenu', e => e.stopPropagation());
   $('timerPanel').addEventListener('contextmenu', e => e.stopPropagation());
-  show.addEventListener('click', () => go(cur + 1));
+  // Covers, per slide, as fractions of the screen. Temporary: cleared when presenting stops.
+  const covers = new Map();
+  let coverStart = null, coverDraft = null, coverDragged = false;
+  const curCovers = () => { const id = lesson.slides[cur].id; if (!covers.has(id)) covers.set(id, []); return covers.get(id); };
+  const placeCover = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
+  function renderCovers(){
+    const layer = $('covers'), draft = layer.querySelector('.draft');
+    layer.querySelectorAll('.cover:not(.draft)').forEach(el => el.remove());
+    if (lesson && lesson.slides[cur]) curCovers().forEach((r, i) => {
+      const el = document.createElement('div');
+      el.className = 'cover'; el.dataset.i = i; el.title = 'Click to show what is under it';
+      placeCover(el, r); layer.insertBefore(el, draft);
+    });
+    draft.hidden = !coverDraft; if (coverDraft) placeCover(draft, coverDraft);
+  }
+  const atScreen = e => ({ x:frac(e.clientX / innerWidth), y:frac(e.clientY / innerHeight) });
+  show.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || blank || e.target.closest('.ctl, .timer-chip, .tpanel, .cover')) return;
+    coverStart = atScreen(e); coverDraft = null; coverDragged = false;
+    show.setPointerCapture(e.pointerId);
+  });
+  show.addEventListener('pointermove', e => {
+    if (!coverStart) return;
+    const p = atScreen(e);
+    if (!coverDragged && Math.hypot((p.x - coverStart.x) * innerWidth, (p.y - coverStart.y) * innerHeight) < 8) return;
+    coverDragged = true;
+    coverDraft = { x:Math.min(coverStart.x, p.x), y:Math.min(coverStart.y, p.y), w:Math.abs(p.x - coverStart.x), h:Math.abs(p.y - coverStart.y) };
+    renderCovers();
+  });
+  const endCover = keep => {
+    if (!coverStart) return;
+    const r = coverDraft; coverStart = coverDraft = null;
+    if (keep && r) curCovers().push(r);
+    renderCovers();
+  };
+  show.addEventListener('pointerup', () => endCover(true));
+  show.addEventListener('pointercancel', () => endCover(false));
+  $('covers').addEventListener('click', e => {
+    const el = e.target.closest('.cover'); if (!el) return;
+    e.stopPropagation(); curCovers().splice(+el.dataset.i, 1); renderCovers();
+  });
+  // A click moves on, unless it ended a drag that drew a cover.
+  show.addEventListener('click', () => { if (coverDragged){ coverDragged = false; return; } go(cur + 1); });
   show.addEventListener('contextmenu', e => { e.preventDefault(); go(cur - 1); });
   show.addEventListener('pointermove', wake);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !show.hidden) stop(); });
