@@ -195,6 +195,7 @@
     <div class="brand"><span class="mark"></span>Lesson Slides <small>show a worksheet one question at a time</small></div>
     <div class="spacer"></div>
     <button class="btn" id="openBtn"><span class="ic">📄</span>Choose PDF…</button>
+    <button class="btn" id="pasteBtn" title="Paste a screenshot as a slide (Ctrl+V)"><span class="ic">📋</span>Paste screenshot</button>
     <button class="btn primary" id="presentBtn" disabled><span class="ic">▶</span>Present</button>
   </header>
   <div class="main">
@@ -211,8 +212,8 @@
       <div class="section">
         <h2 class="section-title" id="slidesTitle">2 · Slides</h2>
         <ul class="slides" id="slides"></ul>
-        <p class="hint" id="slidesNote">Drag a box around a question on the page. Each new box is a new slide.</p>
-        <p class="hint" id="slidesTips" hidden><b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
+        <p class="hint" id="slidesNote">Drag a box around a question on the page, or paste a screenshot (Ctrl+V). Each one is a new slide.</p>
+        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
@@ -230,7 +231,7 @@
         <button class="btn small" id="cancelAdd" hidden>Cancel</button>
       </div>
       <div class="scroller" id="scroller">
-        <div class="empty" id="empty"><div>Choose a PDF lesson, then drag a box around each question to turn it into a slide.</div></div>
+        <div class="empty" id="empty"><div>Choose a PDF lesson, then drag a box around each question to turn it into a slide. Or paste a screenshot (Ctrl+V) to make it a slide.</div></div>
         <div id="sheetWrap"></div>
       </div>
     </section>
@@ -285,7 +286,8 @@
 /* Lesson Slides: open a PDF lesson, box regions of its pages (one or more boxes per slide),
    order the slides, and present them one at a time, each scaled to fill the screen.
    Pages are drawn with the inlined pdf.js (as in the other PDF tools); the box drawing follows
-   the Test Evaluator. The lesson (PDF bytes + slides) is kept in IndexedDB. */
+   the Test Evaluator. A pasted (or dropped) screenshot becomes a slide part of its own.
+   The lesson (PDF bytes, pictures + slides) is kept in IndexedDB. */
 (() => {
   const $ = id => document.getElementById(id);
   const frac = v => Math.min(1, Math.max(0, v));
@@ -313,12 +315,16 @@
   }
 
   // ---------- state
-  // lesson = { name, size, bytes (ArrayBuffer), slides:[{ id, boxes:[{ page (from 0), r:{x,y,w,h} as page fractions }] }] }
+  // lesson = { name, size, bytes (ArrayBuffer, or null for pictures only), images:{ id:{ blob, w, h (pixels) } },
+  //   slides:[{ id, boxes:[{ page (from 0), r:{x,y,w,h} as page fractions } or { img:id } for a whole picture] }] }
   let lesson = null, js = null, sizes = [], gen = 0;
   let page = 0, sel = null, addTo = null, seq = 0;
   const newId = () => 's' + Date.now().toString(36) + (seq++);
   const slideById = id => lesson && lesson.slides.find(s => s.id === id);
-  const boxDims = b => ({ w:b.r.w * sizes[b.page].w, h:b.r.h * sizes[b.page].h });   // in points
+  // A screenshot pixel counts as 3/4 of a point (96 px to the inch), so a picture sits beside a page box at a sensible size.
+  const PX = 0.75;
+  const boxDims = b => b.img ? { w:lesson.images[b.img].w * PX, h:lesson.images[b.img].h * PX }
+    : { w:b.r.w * sizes[b.page].w, h:b.r.h * sizes[b.page].h };   // in points
 
   // ---------- storage (IndexedDB, one record)
   const DB_NAME = 'teachingtools-lesson-slides';
@@ -342,7 +348,12 @@
   function save(){
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      const rec = lesson && { name:lesson.name, size:lesson.size, bytes:lesson.bytes, slides:lesson.slides };
+      if (lesson){   // drop pictures no slide uses any more
+        const used = {};
+        lesson.slides.forEach(s => s.boxes.forEach(b => { if (b.img && lesson.images[b.img]) used[b.img] = lesson.images[b.img]; }));
+        lesson.images = used;
+      }
+      const rec = lesson && { name:lesson.name, size:lesson.size, bytes:lesson.bytes, images:lesson.images, slides:lesson.slides };
       dbRun('readwrite', s => rec ? s.put(rec, 'lesson') : s.delete('lesson')).catch(() => {
         if (!saveWarned){ saveWarned = true; toast('This browser would not save the lesson, so it will be gone when the page is closed.', 'err'); }
       });
@@ -351,24 +362,29 @@
 
   // ---------- opening a PDF
   async function load(rec){
-    initPdfJs();
-    let doc;
-    try { doc = await pdfjsLib.getDocument({ data:new Uint8Array(rec.bytes.slice(0)), verbosity:0 }).promise; }
-    catch(e){
-      throw new Error(e && e.name === 'PasswordException'
-        ? 'This PDF is password-protected. Save an unprotected copy and try again.'
-        : 'This file could not be read as a PDF.');
-    }
+    let doc = null;
     const sz = [];
-    for (let i = 1; i <= doc.numPages; i++){
-      const v = (await doc.getPage(i)).getViewport({ scale:1 });
-      sz.push({ w:v.width, h:v.height });
+    if (rec.bytes){
+      initPdfJs();
+      try { doc = await pdfjsLib.getDocument({ data:new Uint8Array(rec.bytes.slice(0)), verbosity:0 }).promise; }
+      catch(e){
+        throw new Error(e && e.name === 'PasswordException'
+          ? 'This PDF is password-protected. Save an unprotected copy and try again.'
+          : 'This file could not be read as a PDF.');
+      }
+      for (let i = 1; i <= doc.numPages; i++){
+        const v = (await doc.getPage(i)).getViewport({ scale:1 });
+        sz.push({ w:v.width, h:v.height });
+      }
     }
     if (js) js.destroy();
     js = doc; sizes = sz; gen++;
     lesson = rec;
+    lesson.bytes = rec.bytes || null;
+    lesson.images = rec.images || {};
+    const ok = b => b.img ? !!lesson.images[b.img] : b.page >= 0 && b.page < sizes.length;
     lesson.slides = (rec.slides || []).map(s => ({ id:s.id || newId(),
-      boxes:(s.boxes || []).filter(b => b.page >= 0 && b.page < sizes.length) })).filter(s => s.boxes.length);
+      boxes:(s.boxes || []).filter(ok) })).filter(s => s.boxes.length);
     page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = null;
     clearCaches();
   }
@@ -376,11 +392,13 @@
     $('err').hidden = true;
     if (!f) return;
     if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ showErr(f.name + ' is not a PDF.'); return; }
-    if (lesson && lesson.slides.length &&
+    // Screenshots pasted before any PDF was opened stay, and the PDF joins them.
+    const keep = lesson && !lesson.bytes;
+    if (lesson && !keep && lesson.slides.length &&
         !confirm('Open ' + f.name + '? It replaces ' + lesson.name + ' and its ' + lesson.slides.length + ' slide' + (lesson.slides.length === 1 ? '' : 's') + '.')) return;
     try {
       const bytes = await f.arrayBuffer();
-      await load({ name:f.name, size:f.size, bytes, slides:[] });
+      await load({ name:f.name, size:f.size, bytes, slides:keep ? lesson.slides : [], images:keep ? lesson.images : {} });
       save(); render(); $('scroller').scrollTop = 0;
     } catch(e){ showErr(e.message); }
   }
@@ -394,10 +412,11 @@
   document.addEventListener('drop', e => {
     if (!isFileDrag(e)) return;
     e.preventDefault(); $('drop').classList.remove('over');
-    openFile(e.dataTransfer.files[0]);
+    const files = [...e.dataTransfer.files], pics = files.filter(f => /^image\//.test(f.type));
+    if (pics.length) addPictures(pics); else openFile(files[0]);
   });
   $('clearBtn').onclick = () => {
-    if (!lesson || !confirm('Remove ' + lesson.name + ' and its slides from this browser?')) return;
+    if (!lesson || !confirm(lesson.bytes ? 'Remove ' + lesson.name + ' and its slides from this browser?' : 'Remove these slides from this browser?')) return;
     if (js) js.destroy();
     lesson = null; js = null; sizes = []; gen++; sel = addTo = null; clearCaches(); save(); render();
   };
@@ -431,6 +450,7 @@
   }
   // Only the boxed part of the page: pdf.js draws with the box's corner moved to (0,0).
   function renderBox(b, scale){
+    if (b.img) return pictureBox(b, scale);
     const my = gen, doc = js;
     return enqueue(async () => {
       if (my !== gen) throw new Error('stale');
@@ -444,6 +464,21 @@
       return c;
     });
   }
+  // A whole picture, drawn at the slide's scale (capped, like a page box).
+  const bitmaps = new Map();
+  function bitmap(id){
+    if (!bitmaps.has(id)) bitmaps.set(id, createImageBitmap(lesson.images[id].blob));
+    return bitmaps.get(id);
+  }
+  async function pictureBox(b, scale){
+    const im = lesson.images[b.img], bm = await bitmap(b.img);
+    const sc = Math.min(scale * PX, 8000 / im.w, 8000 / im.h);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.w * sc)); c.height = Math.max(1, Math.round(im.h * sc));
+    const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bm, 0, 0, c.width, c.height);
+    return c;
+  }
   const slideKey = s => JSON.stringify(s.boxes);
   const screenAspect = () => (screen.height && screen.width) ? screen.width / screen.height : 16 / 9;
 
@@ -451,6 +486,8 @@
   const pageImgs = new Map(), thumbs = new Map();
   function clearCaches(){
     for (const m of [pageImgs, thumbs]){ for (const p of m.values()) p.then(URL.revokeObjectURL, () => {}); m.clear(); }
+    for (const p of bitmaps.values()) p.then(bm => bm.close(), () => {});
+    bitmaps.clear();
     sheetKey = ''; listKey = '';
   }
   const toUrl = (canvas, q) => new Promise(r => canvas.toBlob(b => { canvas.width = canvas.height = 0; r(URL.createObjectURL(b)); }, 'image/jpeg', q));
@@ -491,7 +528,7 @@
         const li = document.createElement('li');
         li.className = 'slide'; li.dataset.id = s.id;
         const chips = s.boxes.length > 1 ? '<div class="row">' + s.boxes.map((b, bi) =>
-          '<span class="bchip">p' + (b.page + 1) + '<button class="xbtn bdel" data-b="' + bi + '" aria-label="Remove this box">×</button></span>').join('') + '</div>' : '';
+          '<span class="bchip">' + (b.img ? 'pic' : 'p' + (b.page + 1)) + '<button class="xbtn bdel" data-b="' + bi + '" aria-label="Remove this box">×</button></span>').join('') + '</div>' : '';
         li.innerHTML =
           '<span class="num" draggable="true" title="Drag to reorder">' + (i + 1) + '</span>' +
           '<div class="body"><img class="pic" alt="Slide ' + (i + 1) + '">' +
@@ -530,7 +567,10 @@
     if (bd){ s.boxes.splice(+bd.dataset.b, 1); return changed(); }
     sel = s.id;
     if (e.target.closest('.addb')) addTo = addTo === s.id ? null : s.id;
-    else if (s.boxes[0].page !== page){ page = s.boxes[0].page; $('scroller').scrollTop = 0; }
+    else {
+      const pb = s.boxes.find(b => !b.img);
+      if (pb && pb.page !== page){ page = pb.page; $('scroller').scrollTop = 0; }
+    }
     render();
   });
   $('slides').addEventListener('dblclick', e => {
@@ -581,7 +621,7 @@
   const place = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
   function renderSheet(){
     const wrap = $('sheetWrap');
-    if (!lesson){ wrap.innerHTML = ''; sheetKey = ''; return; }
+    if (!lesson || !lesson.bytes){ wrap.innerHTML = ''; sheetKey = ''; return; }
     const key = gen + '|' + page;
     if (key !== sheetKey){
       sheetKey = key;
@@ -624,8 +664,9 @@
     c.addEventListener('pointerup', () => finish(true));
     c.addEventListener('pointercancel', () => finish(false));
   }
-  function addBox(r){
-    const b = { page, r };
+  function addBox(r){ insertBox({ page, r }); }
+  // Into the slide waiting for another box, or else as a new slide after the selected one.
+  function insertBox(b){
     const target = slideById(addTo);
     if (target){ target.boxes.push(b); sel = target.id; addTo = null; }
     else {
@@ -647,31 +688,67 @@
   $('pgNext').onclick = () => goPage(page + 1);
   $('cancelAdd').onclick = () => { addTo = null; render(); };
 
-  function changed(){ save(); render(); }
+  function changed(){
+    if (lesson && !lesson.bytes && !lesson.slides.length){ lesson = null; sel = addTo = null; clearCaches(); }
+    save(); render();
+  }
   function render(){
-    const has = !!lesson;
-    $('empty').hidden = has;
-    $('drop').classList.toggle('has-file', has);
-    $('dropText').innerHTML = has
+    const has = !!lesson, pdf = has && !!lesson.bytes;
+    $('empty').hidden = pdf;
+    $('drop').classList.toggle('has-file', pdf);
+    $('dropText').innerHTML = pdf
       ? '<div class="fname"></div><div class="meta">' + sizes.length + ' page' + (sizes.length === 1 ? '' : 's') + ' · click or drop to open another</div>'
       : 'Drop a PDF lesson here, or click to choose one.';
-    if (has) $('dropText').querySelector('.fname').textContent = lesson.name;
+    if (pdf) $('dropText').querySelector('.fname').textContent = lesson.name;
     $('clearBtn').hidden = !has;
     $('presentBtn').disabled = !has || !lesson.slides.length;
-    $('pgPrev').disabled = !has || page <= 0;
-    $('pgNext').disabled = !has || page >= sizes.length - 1;
-    $('pgLabel').textContent = has ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
+    $('pgPrev').disabled = !pdf || page <= 0;
+    $('pgNext').disabled = !pdf || page >= sizes.length - 1;
+    $('pgLabel').textContent = pdf ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
     const adding = slideById(addTo), msg = $('msg');
     msg.classList.toggle('adding', !!adding);
     msg.textContent = !has ? '' : adding
-      ? 'Drag a box on any page to add it to slide ' + (lesson.slides.indexOf(adding) + 1) + '.'
-      : 'Drag a box around a question to make a new slide.';
+      ? (pdf ? 'Drag a box on any page, or paste a screenshot, to add it to slide ' : 'Paste a screenshot to add it to slide ') + (lesson.slides.indexOf(adding) + 1) + '.'
+      : pdf ? 'Drag a box around a question to make a new slide.' : '';
     $('cancelAdd').hidden = !adding;
     renderList(); renderSheet();
   }
   document.addEventListener('keydown', e => {
     if ($('show').hidden && e.key === 'Escape' && addTo){ addTo = null; render(); }
   });
+
+  // ---------- pasted screenshots (Ctrl+V, the Paste button, or image files dropped on the page)
+  const NO_PICTURE = 'There is no picture on the clipboard. Take a screenshot first (Windows: Win+Shift+S, Mac: Cmd+Ctrl+Shift+4), then paste.';
+  async function addPictures(blobs){
+    for (const blob of blobs){
+      let bm;
+      try { bm = await createImageBitmap(blob); } catch(e){ toast('That picture could not be read.', 'err'); continue; }
+      if (!lesson) lesson = { name:null, size:0, bytes:null, images:{}, slides:[] };
+      const id = 'i' + Date.now().toString(36) + (seq++);
+      lesson.images[id] = { blob, w:bm.width, h:bm.height };
+      bitmaps.set(id, Promise.resolve(bm));
+      const into = slideById(addTo);
+      insertBox({ img:id });
+      toast(into ? 'Screenshot added to slide ' + (lesson.slides.indexOf(into) + 1) + '.' : 'Screenshot added as slide ' + (lesson.slides.findIndex(s => s.id === sel) + 1) + '.');
+    }
+  }
+  document.addEventListener('paste', e => {
+    if (!$('show').hidden || (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) return;
+    const pics = [...(e.clipboardData ? e.clipboardData.items : [])]
+      .filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+    e.preventDefault();
+    if (pics.length) addPictures(pics); else toast(NO_PICTURE);
+  });
+  $('pasteBtn').onclick = async () => {
+    let blobs = [];
+    try {
+      for (const it of await navigator.clipboard.read()){
+        const t = it.types.find(t => /^image\//.test(t));
+        if (t) blobs.push(await it.getType(t));
+      }
+    } catch(e){ toast('Press Ctrl+V (⌘V on a Mac) to paste a screenshot.'); return; }
+    if (blobs.length) addPictures(blobs); else toast(NO_PICTURE);
+  };
 
   // ---------- presenting
   const show = $('show');
