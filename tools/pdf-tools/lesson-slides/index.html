@@ -169,6 +169,14 @@
   .show.blank{background:#000;} .show.blank canvas{visibility:hidden;}
   .show.idle{cursor:none;}
   /* Covers: drag on a slide to hide part of it; click one to show what is under it. Gone when presenting stops. */
+  .show .pres{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+  .show.blank .pres{visibility:hidden;}
+  .show .ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;}
+  .show.inking{cursor:crosshair;} .show.inking .cover{pointer-events:none;}
+  .show.zooming{cursor:zoom-out;}
+  .show .spot{position:absolute;inset:0;pointer-events:none;z-index:9;}
+  .show .spot[hidden]{display:none;}
+  .show .ctl .pdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:3px;vertical-align:middle;}
   .show .covers{position:absolute;inset:0;pointer-events:none;}
   .show .cover{position:absolute;background:#e7ebe9;border:2px solid #c3ccc8;border-radius:6px;pointer-events:auto;cursor:pointer;}
   .show .cover:hover{border-color:var(--accent);}
@@ -176,7 +184,7 @@
     color:var(--accent-deep);font-weight:700;font-size:clamp(13px,1.5vw,24px);text-align:center;overflow:hidden;}
   .show .cover.draft{background:rgba(224,152,46,.18);border:2px dashed var(--accent);pointer-events:none;}
   .show.blank .covers{visibility:hidden;}
-  .show .ctl{position:absolute;right:14px;bottom:12px;display:flex;align-items:center;gap:6px;
+  .show .ctl{position:absolute;z-index:12;right:14px;bottom:12px;display:flex;align-items:center;gap:6px;
     background:rgba(22,36,31,.82);color:#fff;border-radius:10px;padding:4px 6px;transition:opacity .25s;}
   .show.idle .ctl{opacity:0;}
   .show.blank .ctl{opacity:0;}
@@ -233,6 +241,36 @@
   .tpanel .field{width:100%;}
   .tpanel a{color:var(--board);}
 
+  /* handouts */
+  .dlg{border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(20,40,33,.3);padding:18px 20px;width:min(420px,92vw);color:var(--ink);}
+  .dlg::backdrop{background:rgba(22,36,31,.35);}
+  .dlg .opt{display:flex;align-items:center;gap:9px;font-size:13.5px;padding:5px 0;cursor:pointer;}
+  .dlg .opt input{accent-color:var(--board);}
+  .dlg .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
+  .dlg hr{border:none;border-top:1px solid var(--line);margin:8px 0;}
+  #printArea{display:none;}
+  @media print{
+    body > *:not(#printArea){display:none !important;}
+    html,body{height:auto;background:#fff;}
+    #printArea{display:block;color:#000;font-family:var(--sans);}
+    @page{margin:12mm;}
+    .ppage{break-after:page;height:250mm;display:flex;flex-direction:column;gap:4mm;overflow:hidden;}
+    .ppage:last-child{break-after:auto;}
+    .phead{display:flex;justify-content:space-between;align-items:flex-end;gap:8mm;border-bottom:.4mm solid #000;padding-bottom:2mm;font-size:11pt;}
+    .phead b{font-size:13pt;}
+    .phead .who{white-space:nowrap;}
+    .pimg{display:block;width:100%;border:.3mm solid #888;object-fit:contain;}
+    .plines{display:flex;flex-direction:column;}
+    .plines div{height:9mm;border-bottom:.25mm solid #999;flex:none;}
+    .p1 .pimg{max-height:120mm;}
+    .p1 .plines{flex:1;overflow:hidden;}
+    .p3row{display:flex;gap:5mm;flex:1;min-height:0;align-items:flex-start;}
+    .p3row .pimg{width:100%;}
+    .p3row .plines{flex:1;}
+    .p6{display:grid;grid-template-columns:1fr 1fr;gap:6mm;align-content:start;}
+    .pnum{font-size:8pt;color:#555;margin-bottom:1mm;}
+  }
+
   @media (max-width:880px){
     .main{flex-direction:column;overflow-y:auto;}
     .panel{width:100%;border-right:none;border-bottom:1px solid var(--line);overflow:visible;}
@@ -251,6 +289,8 @@
     <button class="btn" id="openBtn"><span class="ic">📄</span>Choose PDF…</button>
     <button class="btn" id="pasteBtn" title="Paste a screenshot as a slide (Ctrl+V)"><span class="ic">📋</span>Paste screenshot</button>
     <button class="btn" id="exportBtn" disabled title="Save the slides as a PDF with the whole lesson inside it"><span class="ic">⬇</span>Export PDF</button>
+    <button class="btn" id="handoutBtn" disabled title="Print the slides for students, with lines to write on"><span class="ic">🖨</span>Handouts</button>
+    <button class="btn" id="pvBtn" disabled title="Present here, with your notes and the next slide in a window of their own"><span class="ic">🖥</span>Presenter view</button>
     <button class="btn primary" id="presentBtn" disabled><span class="ic">▶</span>Present</button>
   </header>
   <div class="main">
@@ -279,7 +319,7 @@
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
-        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. A: show the answers. R: pick a random name from your Class Lists (on the home page); nobody is picked twice until everyone has been. Esc: stop.<br>Click a cover to show what is under it. Drag on a slide to cover another part for now (until you stop presenting). Covers you set up with the slides are back every time you present.</p>
+        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. D: pen (again for another colour), H: highlighter, X: clear the ink, Ctrl+Z: take back a line. S: spotlight, Z: zoom (scroll to change either). V: presenter view. F: full screen. While the pen, highlighter, spotlight or zoom is on, a click does not move on. T: a timer or class countdown. A: show the answers. R: pick a random name from your Class Lists (on the home page); nobody is picked twice until everyone has been. Esc: stop.<br>Click a cover to show what is under it. Drag on a slide to cover another part for now (until you stop presenting). Covers you set up with the slides are back every time you present.</p>
       </div>
       <button class="btn small danger" id="clearBtn" hidden>Remove this lesson</button>
     </aside>
@@ -350,7 +390,11 @@
       <p class="hint" style="margin:0">No class lists yet. Add your classes under <b>Class Lists</b> on the <a href="../../../index.html" target="_blank">Teaching Tools home page</a>, then come back.</p>
     </div>
   </div>
-  <div class="covers" id="covers"><div class="cover draft" hidden></div></div>
+  <div class="pres" id="pres">
+    <div class="covers" id="covers"><div class="cover draft" hidden></div></div>
+    <canvas class="ink" id="ink"></canvas>
+  </div>
+  <div class="spot" id="spot" hidden></div>
   <div class="ctl" id="ctl">
     <button id="shPrev" aria-label="Previous slide">‹</button>
     <span class="count" id="shCount"></span>
@@ -358,10 +402,30 @@
     <button id="shBlank" aria-label="Blank the screen" title="Blank (B)">◼</button>
     <button id="shTimer" aria-label="Timer" title="Timer or class countdown (T)">⏱</button>
     <button id="shName" aria-label="Pick a name" title="Pick a random name from a class list (R)">🎲</button>
+    <button id="shPen" aria-label="Pen" title="Pen (D). Click again for another colour.">✎<span class="pdot" id="penDot"></span></button>
+    <button id="shHl" aria-label="Highlighter" title="Highlighter (H)">🖍</button>
+    <button id="shClear" aria-label="Clear the ink" title="Clear the ink on this slide (X). Ctrl+Z takes back the last line.">⌫</button>
+    <button id="shSpot" aria-label="Spotlight" title="Spotlight (S). Scroll to change its size.">◎</button>
+    <button id="shZoom" aria-label="Zoom" title="Zoom (Z). Move to look around, scroll to zoom more or less.">🔍</button>
+    <button id="shPv" aria-label="Presenter view" title="Presenter view (V): this slide, the next one and your notes in a window of their own">🖥</button>
+    <button id="shFull" aria-label="Full screen" title="Full screen (F)">⛶</button>
     <button id="shExit" aria-label="Stop presenting" title="Stop (Esc)">✕</button>
   </div>
 </div>
 <div class="toast-wrap" id="toasts"></div>
+<dialog class="dlg" id="handoutDlg">
+  <form method="dialog">
+    <h2 class="section-title">Print handouts</h2>
+    <label class="opt"><input type="radio" name="hoLayout" value="1"> One slide a page, with lines below</label>
+    <label class="opt"><input type="radio" name="hoLayout" value="3" checked> Three slides a page, with lines beside</label>
+    <label class="opt"><input type="radio" name="hoLayout" value="6"> Six slides a page, no lines</label>
+    <hr>
+    <label class="opt"><input type="checkbox" id="hoHide" checked> Leave covered parts and answers blank</label>
+    <label class="opt"><input type="checkbox" id="hoName" checked> A name and date line at the top</label>
+    <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="print">🖨 Print…</button></div>
+  </form>
+</dialog>
+<div id="printArea"></div>
 
 <script>
 /* Lesson Slides: open a PDF lesson, box regions of its pages (one or more boxes per slide),
@@ -655,6 +719,13 @@
       const crop = await renderBox(it.b, L.s * dpr);
       ctx.drawImage(crop, Math.round(it.x * dpr), Math.round(it.y * dpr), Math.round(it.w * dpr), Math.round(it.h * dpr));
       crop.width = crop.height = 0;
+    }
+    if (withCovers === 'print'){   // handouts: covered parts and answers are left as empty boxes
+      const blankBox = c => { ctx.fillStyle = '#fff'; ctx.fillRect(c.x * dpr, c.y * dpr, c.w * dpr, c.h * dpr);
+        ctx.strokeStyle = '#8a958f'; ctx.lineWidth = 1.5 * dpr; ctx.setLineDash([7 * dpr, 5 * dpr]); ctx.strokeRect(c.x * dpr, c.y * dpr, c.w * dpr, c.h * dpr); ctx.setLineDash([]); };
+      for (const it of L.items) if (it.b.ans) blankBox(it);
+      for (const r of slide.covers || []) blankBox(coverRect(r, L));
+      return out;
     }
     if (withCovers) for (const it of L.items) if (it.b.ans){
       ctx.fillStyle = 'rgba(224,152,46,.28)'; ctx.fillRect(it.x * dpr, it.y * dpr, it.w * dpr, it.h * dpr);
@@ -1084,7 +1155,7 @@
     const ti = $('titleIn'); ti.hidden = !has; $('dupBtn').hidden = !has;
     if (has && (document.activeElement !== ti || ti.dataset.id !== lesson.id)){ ti.value = lesson.title; ti.dataset.id = lesson.id; }
     renderLessons();
-    $('presentBtn').disabled = !has || !lesson.slides.length;
+    $('presentBtn').disabled = $('pvBtn').disabled = $('handoutBtn').disabled = !has || !lesson.slides.length;
     $('pgPrev').disabled = !pdf || page <= 0;
     $('pgNext').disabled = !pdf || page >= sizes.length - 1;
     $('pgLabel').textContent = pdf ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
@@ -1255,9 +1326,41 @@
     if (blobs.length) addPictures(blobs); else toast(NO_PICTURE);
   };
 
+  // ---------- handouts: the slides on paper, with lines to write on (the browser's Print)
+  let printUrls = [];
+  $('handoutBtn').onclick = () => { if (lesson && lesson.slides.length) $('handoutDlg').showModal(); };
+  $('handoutDlg').addEventListener('close', () => { if ($('handoutDlg').returnValue === 'print') printHandouts(); });
+  async function printHandouts(){
+    const per = +(document.querySelector('input[name=hoLayout]:checked') || {}).value || 3;
+    const hide = $('hoHide').checked, named = $('hoName').checked, l = lesson;
+    toast('Getting the handouts ready…');
+    const W = 1500, H = Math.round(W / screenAspect()), imgs = [];
+    try {
+      for (const sl of l.slides) imgs.push(await drawSlide(sl, W, H, 1, 0.03, hide ? 'print' : false).then(c => toUrl(c, 0.9)));
+    } catch(e){ toast('The handouts could not be made: ' + (e && e.message || e), 'err'); return; }
+    printUrls.forEach(URL.revokeObjectURL); printUrls = imgs;
+    const area = $('printArea'); area.innerHTML = '';
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+    const lines = n => '<div class="plines">' + '<div></div>'.repeat(n) + '</div>';
+    const head = '<div class="phead"><b>' + esc(l.title) + '</b>' + (named ? '<span class="who">Name ______________________ &nbsp; Date __________</span>' : '') + '</div>';
+    const img = i => '<img class="pimg" alt="Slide ' + (i + 1) + '" src="' + imgs[i] + '">';
+    let html = '';
+    for (let i = 0; i < imgs.length; i += per){
+      let body = '';
+      if (per === 1) body = '<div class="pnum">Slide ' + (i + 1) + '</div>' + img(i) + lines(14);
+      else if (per === 3) for (let j = i; j < Math.min(i + 3, imgs.length); j++) body += '<div class="p3row"><div style="width:56%"><div class="pnum">Slide ' + (j + 1) + '</div>' + img(j) + '</div>' + lines(7) + '</div>';
+      else { body = '<div class="p6">'; for (let j = i; j < Math.min(i + 6, imgs.length); j++) body += '<div><div class="pnum">Slide ' + (j + 1) + '</div>' + img(j) + '</div>'; body += '</div>'; }
+      html += '<div class="ppage">' + head + body + '</div>';
+    }
+    area.innerHTML = html;
+    await Promise.all([...area.querySelectorAll('img')].map(im => im.decode().catch(() => {})));
+    window.print();
+  }
+  addEventListener('afterprint', () => { $('printArea').innerHTML = ''; printUrls.forEach(URL.revokeObjectURL); printUrls = []; });
+
   // ---------- presenting
   const show = $('show');
-  let cur = 0, blank = false, shown = null, idleTimer = 0;
+  let cur = 0, blank = false, shown = null, idleTimer = 0, presStart = 0;
   const autoTimed = new Set();   // slides whose own timer has started in this showing
   const presCache = new Map();
   function slideCanvas(i){
@@ -1275,12 +1378,13 @@
     renderCovers();
     const sl = lesson.slides[cur];
     if (sl.timer > 0 && !autoTimed.has(sl.id)){ autoTimed.add(sl.id); startCountdown(sl.timer, true); }
+    drawInk(); updatePresenter();
     show.classList.toggle('blank', blank);
     const my = cur;
     slideCanvas(cur).then(c => {
       if (show.hidden || my !== cur) return;
       if (shown && shown !== c) shown.remove();
-      if (c.parentNode !== show) show.insertBefore(c, $('covers'));
+      if (c.parentNode !== $('pres')) $('pres').insertBefore(c, $('covers'));
       shown = c;
       if (cur + 1 < n) slideCanvas(cur + 1).catch(() => {});
     }, () => {});
@@ -1294,17 +1398,18 @@
   function present(from){
     if (!lesson || !lesson.slides.length) return;
     cur = from >= 0 ? from : Math.max(0, lesson.slides.findIndex(s => s.id === sel));
-    blank = false; show.hidden = false; wake();
-    if (show.requestFullscreen) show.requestFullscreen().catch(() => {});
+    blank = false; show.hidden = false; wake(); presStart = Date.now();
+    if (show.requestFullscreen && !document.fullscreenElement) show.requestFullscreen().catch(() => {});
     showSlide();
   }
   function stop(){
     if (show.hidden) return;
-    show.hidden = true; blank = false; autoTimed.clear(); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
+    show.hidden = true; blank = false; autoTimed.clear(); ink.clear(); setTool(null); setSpot(false); setZoom(false); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
     if (shown){ shown.remove(); shown = null; }
     presCache.clear();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     sel = lesson.slides[cur] ? lesson.slides[cur].id : sel; render();
+    updatePresenter();
   }
   function wake(){
     show.classList.remove('idle'); clearTimeout(idleTimer);
@@ -1361,11 +1466,14 @@
   }
   const atScreen = e => ({ x:frac(e.clientX / innerWidth), y:frac(e.clientY / innerHeight) });
   show.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || blank || !$('nameCard').hidden || e.target.closest('.ctl, .timer-chip, .tpanel, .cover, .namecard')) return;
+    if (e.button !== 0 || blank || !$('nameCard').hidden || e.target.closest('.ctl, .timer-chip, .tpanel, .namecard')) return;
+    if (tool){ startInk(e); return; }
+    if (zoom || e.target.closest('.cover')) return;
     coverStart = atScreen(e); coverDraft = null; coverDragged = false;
     show.setPointerCapture(e.pointerId);
   });
   show.addEventListener('pointermove', e => {
+    if (inkStroke){ moveInk(e); return; }
     if (!coverStart) return;
     const p = atScreen(e);
     if (!coverDragged && Math.hypot((p.x - coverStart.x) * innerWidth, (p.y - coverStart.y) * innerHeight) < 8) return;
@@ -1379,8 +1487,8 @@
     if (keep && r) curCovers().push(toCover({ x:r.x * innerWidth, y:r.y * innerHeight, w:r.w * innerWidth, h:r.h * innerHeight }, presLayout()));
     renderCovers();
   };
-  show.addEventListener('pointerup', () => endCover(true));
-  show.addEventListener('pointercancel', () => endCover(false));
+  show.addEventListener('pointerup', () => { inkStroke = null; endCover(true); });
+  show.addEventListener('pointercancel', () => { inkStroke = null; endCover(false); });
   $('covers').addEventListener('click', e => {
     const el = e.target.closest('.cover'); if (!el) return;
     e.stopPropagation(); curCovers().splice(+el.dataset.i, 1); renderCovers();
@@ -1389,16 +1497,37 @@
   show.addEventListener('click', () => {
     if (coverDragged){ coverDragged = false; return; }
     if (!$('nameCard').hidden) return hideName();
+    if (tool || zoom || spot) return;   // pointing at things, not moving on
     go(cur + 1);
   });
-  show.addEventListener('contextmenu', e => { e.preventDefault(); go(cur - 1); });
+  show.addEventListener('contextmenu', e => { e.preventDefault(); if (!tool && !zoom && !spot) go(cur - 1); });
   show.addEventListener('pointermove', wake);
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !show.hidden) stop(); });
-  window.addEventListener('resize', () => { if (!show.hidden) showSlide(); });
-  document.addEventListener('keydown', e => {
-    if (show.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  // Leaving full screen from the browser (Esc) stops, unless F did it or presenter view is open.
+  let fullByKey = false;
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && !show.hidden && !fullByKey && !pvOpen()) stop();
+    fullByKey = false;
+  });
+  function toggleFull(){
+    fullByKey = true;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (show.requestFullscreen) show.requestFullscreen().catch(() => { fullByKey = false; });
+  }
+  window.addEventListener('resize', () => { if (!show.hidden){ presCache.clear(); showSlide(); } });
+  function presKey(e){
+    if (show.hidden) return;
     const k = e.key;
-    if (e.target.closest && e.target.closest('input, select')){ if (k === 'Escape'){ toggleTimerPanel(false); toggleNamePanel(false); } return; }
+    if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z') && !e.shiftKey){ undoInk(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, select, textarea')){ if (k === 'Escape'){ toggleTimerPanel(false); toggleNamePanel(false); } return; }
+    if (k === 'd' || k === 'D'){ penKey(); e.preventDefault(); return; }
+    if (k === 'h' || k === 'H'){ setTool(tool === 'hl' ? null : 'hl'); e.preventDefault(); return; }
+    if (k === 'x' || k === 'X'){ clearInk(); e.preventDefault(); return; }
+    if (k === 's' || k === 'S'){ setSpot(!spot); e.preventDefault(); return; }
+    if (k === 'z' || k === 'Z'){ setZoom(!zoom); e.preventDefault(); return; }
+    if (k === 'v' || k === 'V'){ openPresenter(); e.preventDefault(); return; }
+    if (k === 'f' || k === 'F'){ toggleFull(); e.preventDefault(); return; }
+    if (k === 'Escape' && (tool || spot || zoom) && $('nameCard').hidden && $('namePanel').hidden && $('timerPanel').hidden){ setTool(null); setSpot(false); setZoom(false); e.preventDefault(); return; }
     if (k === 't' || k === 'T'){ toggleTimerPanel(); e.preventDefault(); return; }
     if (k === 'r' || k === 'R'){ pickName(); e.preventDefault(); return; }
     if (k === 'a' || k === 'A'){ revealAnswers(); e.preventDefault(); return; }
@@ -1413,7 +1542,146 @@
     else if (k === 'Escape') stop();
     else return;
     e.preventDefault();
-  });
+  }
+  document.addEventListener('keydown', presKey);
+
+  // ---------- pen and highlighter: ink for this showing only, per slide, in screen fractions
+  const ink = new Map(), PEN_COLOURS = ['#d62f2f', '#1f5fbf', '#16241f', '#1e8a4c'];
+  let tool = null, penColour = 0, inkStroke = null, spot = false, zoom = false, spotR = 0.2, zoomK = 2;
+  const inkCv = $('ink');
+  const curInk = () => { const id = lesson.slides[cur].id; if (!ink.has(id)) ink.set(id, []); return ink.get(id); };
+  function setTool(t){
+    tool = t; if (t) setZoom(false);
+    show.classList.toggle('inking', !!t);
+    $('shPen').classList.toggle('on', t === 'pen'); $('shHl').classList.toggle('on', t === 'hl');
+    $('penDot').style.background = PEN_COLOURS[penColour];
+  }
+  function penKey(){ if (tool === 'pen') penColour = (penColour + 1) % PEN_COLOURS.length; setTool('pen'); }
+  function drawInk(){
+    const dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+    if (inkCv.width !== Math.round(W * dpr) || inkCv.height !== Math.round(H * dpr)){ inkCv.width = Math.round(W * dpr); inkCv.height = Math.round(H * dpr); }
+    const ctx = inkCv.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, inkCv.width, inkCv.height);
+    if (!lesson || !lesson.slides[cur]) return;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const st of curInk()){
+      ctx.globalAlpha = st.tool === 'hl' ? 0.38 : 1;
+      ctx.strokeStyle = st.colour;
+      ctx.lineWidth = (st.tool === 'hl' ? 0.022 : 0.0035) * Math.min(W, H) * dpr * (st.tool === 'hl' ? 1 : 1.6);
+      ctx.beginPath();
+      st.pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W * dpr, y * H * dpr) : ctx.moveTo(x * W * dpr, y * H * dpr));
+      if (st.pts.length === 1) ctx.lineTo(st.pts[0][0] * W * dpr + 0.1, st.pts[0][1] * H * dpr);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function startInk(e){
+    inkStroke = { tool, colour:tool === 'hl' ? '#ffd400' : PEN_COLOURS[penColour], pts:[[e.clientX / innerWidth, e.clientY / innerHeight]] };
+    curInk().push(inkStroke); show.setPointerCapture(e.pointerId); drawInk();
+  }
+  function moveInk(e){ inkStroke.pts.push([e.clientX / innerWidth, e.clientY / innerHeight]); drawInk(); }
+  function undoInk(){ if (!show.hidden && lesson.slides[cur]){ curInk().pop(); drawInk(); } }
+  function clearInk(){ if (lesson.slides[cur]){ ink.set(lesson.slides[cur].id, []); drawInk(); } }
+
+  // ---------- spotlight and zoom, which follow the pointer
+  let ptr = { x:innerWidth / 2, y:innerHeight / 2 };
+  function setSpot(on){ spot = on; $('spot').hidden = !on; $('shSpot').classList.toggle('on', on); paintSpot(); }
+  function paintSpot(){
+    if (!spot) return;
+    const r = spotR * Math.min(innerWidth, innerHeight);
+    $('spot').style.background = 'radial-gradient(circle at ' + ptr.x + 'px ' + ptr.y + 'px, transparent ' + r + 'px, rgba(0,0,0,.78) ' + (r + 2) + 'px)';
+  }
+  function setZoom(on){
+    zoom = on; if (on) setTool(null);
+    show.classList.toggle('zooming', on); $('shZoom').classList.toggle('on', on); paintZoom();
+  }
+  function paintZoom(){
+    const pr = $('pres');
+    pr.style.transformOrigin = ptr.x + 'px ' + ptr.y + 'px';
+    pr.style.transform = zoom ? 'scale(' + zoomK + ')' : '';
+  }
+  show.addEventListener('pointermove', e => { ptr = { x:e.clientX, y:e.clientY }; paintSpot(); if (zoom) paintZoom(); });
+  show.addEventListener('wheel', e => {
+    if (!spot && !zoom) return;
+    e.preventDefault();
+    const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    if (zoom) zoomK = Math.min(5, Math.max(1.25, zoomK * f)); else spotR = Math.min(0.6, Math.max(0.06, spotR * f));
+    paintSpot(); paintZoom();
+  }, { passive:false });
+  $('shPen').onclick = e => { e.stopPropagation(); if (tool === 'pen') penKey(); else setTool('pen'); };
+  $('shHl').onclick = e => { e.stopPropagation(); setTool(tool === 'hl' ? null : 'hl'); };
+  $('shClear').onclick = e => { e.stopPropagation(); clearInk(); };
+  $('shSpot').onclick = e => { e.stopPropagation(); setSpot(!spot); };
+  $('shZoom').onclick = e => { e.stopPropagation(); setZoom(!zoom); };
+  $('shFull').onclick = e => { e.stopPropagation(); toggleFull(); };
+  $('shPv').onclick = e => { e.stopPropagation(); openPresenter(); };
+
+  // ---------- presenter view: a window of its own, run from here (an about:blank page shares this one)
+  let pv = null, pvTick = 0;
+  const pvOpen = () => !!pv && !pv.closed;
+  const pvImgs = new Map();
+  function pvImg(sl, W){
+    const key = gen + '|' + W + '|' + sl.id + lookKey(sl);
+    if (!pvImgs.has(key)){
+      if (pvImgs.size > 12) pvImgs.delete(pvImgs.keys().next().value);
+      pvImgs.set(key, drawSlide(sl, W, Math.round(W / (innerWidth / innerHeight)), 1, 0.03, true).then(c => toUrl(c, 0.85)));
+    }
+    return pvImgs.get(key);
+  }
+  const PV_HTML = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Presenter view · Lesson Slides</title><style>' +
+    'body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#16241f;color:#fff;height:100vh;display:flex;flex-direction:column;}' +
+    'header{display:flex;align-items:center;gap:16px;padding:10px 16px;background:#1f3d35;font-size:15px;flex-wrap:wrap;}' +
+    'header b{font-size:13px;letter-spacing:.12em;text-transform:uppercase;} .sp{flex:1;} .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:20px;}' +
+    '.tm{background:#fbe6c8;color:#16241f;border-radius:8px;padding:2px 10px;} .tm:empty{display:none;}' +
+    'main{flex:1;display:grid;grid-template-columns:3fr 2fr;grid-template-rows:auto 1fr;gap:14px;padding:14px;min-height:0;}' +
+    '.lab{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#a9c2b8;margin-bottom:6px;}' +
+    '.cur{grid-row:1 / span 2;display:flex;flex-direction:column;min-height:0;} img{max-width:100%;max-height:100%;background:#fff;border-radius:6px;display:block;object-fit:contain;}' +
+    '.cur img{flex:1;min-height:0;} .next img{max-height:30vh;} .end{color:#a9c2b8;font-size:14px;}' +
+    '.notes{background:#fff;color:#16241f;border-radius:8px;padding:12px 14px;font-size:20px;line-height:1.45;white-space:pre-wrap;overflow:auto;min-height:0;}' +
+    '.notes:empty::before{content:"No notes for this slide.";color:#67756f;font-size:15px;}' +
+    'nav{display:flex;gap:8px;padding:10px 16px;background:#1f3d35;flex-wrap:wrap;} button{font:inherit;font-size:15px;font-weight:600;border:1px solid #2c5247;background:#173029;color:#fff;border-radius:9px;padding:9px 14px;cursor:pointer;} button:hover{background:#2c5247;}' +
+    '.off main,.off nav{opacity:.35;}' +
+    '</style></head><body><header><b>Presenter view</b><span id="ttl"></span><span class="sp"></span><span class="tm mono" id="tm"></span><span>Slide <span class="mono" id="n"></span></span><span>Time <span class="mono" id="el"></span></span><span class="mono" id="clk"></span></header>' +
+    '<main><div class="cur"><div class="lab">Now</div><img id="curImg" alt="This slide"></div><div class="next"><div class="lab">Next</div><img id="nextImg" alt="The next slide"><div class="end" id="end" hidden>That was the last slide.</div></div>' +
+    '<div style="display:flex;flex-direction:column;min-height:0"><div class="lab">Notes</div><div class="notes" id="notes"></div></div></main>' +
+    '<nav><button data-k="ArrowLeft">‹ Back</button><button data-k="ArrowRight">Next ›</button><button data-k="b">Blank</button><button data-k="a">Show answers</button><button data-k="r">Pick a name</button><button data-k="t">Timer</button><button data-k="Escape">Stop</button></nav></body></html>';
+  function openPresenter(){
+    if (!lesson || !lesson.slides.length) return;
+    if (!pvOpen()){
+      pv = window.open('', 'lessonSlidesPresenter', 'width=1100,height=720');
+      if (!pv){ toast('The browser blocked the presenter window. Allow pop-ups for this page, then try again.', 'err'); return; }
+      pv.document.open(); pv.document.write(PV_HTML); pv.document.close();
+      pv.document.addEventListener('keydown', presKey);
+      pv.document.querySelector('nav').addEventListener('click', e => {
+        const b = e.target.closest('button[data-k]'); if (!b) return;
+        if (b.dataset.k === 't'){ if (!show.hidden) toggleTimerPanel(); return; }
+        presKey({ key:b.dataset.k, target:b, preventDefault(){} , ctrlKey:false, metaKey:false, altKey:false, shiftKey:false });
+      });
+      clearInterval(pvTick); pvTick = setInterval(() => { if (pvOpen()) updatePresenter(true); else clearInterval(pvTick); }, 1000);
+    }
+    pv.focus();
+    updatePresenter();
+  }
+  const clock = ms => { const t = Math.floor(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  function updatePresenter(tickOnly){
+    if (!pvOpen()) return;
+    const d = pv.document, $p = id => d.getElementById(id); if (!$p('n')) return;
+    const on = !show.hidden && lesson && lesson.slides[cur];
+    d.body.classList.toggle('off', !on);
+    $p('clk').textContent = new Date().toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+    $p('el').textContent = on ? clock(Date.now() - presStart) : '–';
+    $p('tm').textContent = on && timer.kind ? $('tmTime').textContent : '';
+    if (tickOnly) return;
+    $p('ttl').textContent = lesson ? lesson.title : '';
+    if (!on){ $p('n').textContent = 'not presenting'; return; }
+    const sl = lesson.slides[cur], nx = lesson.slides[cur + 1];
+    $p('n').textContent = (cur + 1) + ' / ' + lesson.slides.length + (blank ? ' (blank)' : '');
+    $p('notes').textContent = sl.notes || '';
+    pvImg(sl, 1000).then(u => { if (pvOpen() && lesson.slides[cur] === sl) $p('curImg').src = u; }, () => {});
+    $p('end').hidden = !!nx; $p('nextImg').hidden = !nx;
+    if (nx) pvImg(nx, 640).then(u => { if (pvOpen() && lesson.slides[cur + 1] === nx) $p('nextImg').src = u; }, () => {});
+  }
+  $('pvBtn').onclick = () => { openPresenter(); present(-1); };
 
 
   // ---------- timer over the slides
