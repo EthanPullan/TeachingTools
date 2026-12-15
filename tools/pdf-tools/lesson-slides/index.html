@@ -68,6 +68,14 @@
   .drop .fname{font-weight:600;word-break:break-all;}
   .drop .meta{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:2px;}
 
+  .lessonrow{display:flex;gap:6px;align-items:center;margin-bottom:8px;}
+  .lessonrow select{flex:1;min-width:0;}
+  .field{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--panel-2);color:var(--ink);
+    font:inherit;font-size:13px;}
+  .field:focus{outline:2px solid var(--accent);outline-offset:1px;background:#fff;}
+  .titlein{width:100%;margin-bottom:8px;font-weight:600;}
+  .titlein[hidden]{display:none;}
+
   .xbtn{border:none;background:none;cursor:pointer;color:var(--muted);font-size:16px;line-height:1;
     padding:4px 6px;border-radius:6px;}
   .xbtn:hover{color:var(--danger);background:var(--danger-soft);}
@@ -116,6 +124,10 @@
   .bx{position:absolute;border:2px solid var(--board);background:rgba(31,61,53,.06);pointer-events:none;}
   .bx.sel{border-color:var(--accent);background:rgba(224,152,46,.12);}
   .bx.draft{border-style:dashed;border-color:var(--accent);background:rgba(224,152,46,.10);}
+  .cv{position:absolute;background:rgba(195,204,200,.92);border:2px solid #a9b5b0;border-radius:4px;cursor:pointer;}
+  .cv:hover{border-color:var(--danger);background:rgba(196,61,53,.25);}
+  .cv:hover::after{content:'×';position:absolute;right:4px;top:0;color:var(--danger);font-weight:700;font-size:16px;}
+  .slideview{cursor:crosshair;}
   .bx .tag{position:absolute;left:-2px;top:-2px;transform:translateY(-100%);pointer-events:auto;cursor:pointer;
     background:var(--board);color:#fff;font-family:var(--mono);font-size:11px;font-weight:700;
     padding:1px 6px;border-radius:5px 5px 0 0;white-space:nowrap;}
@@ -185,13 +197,27 @@
   .tpanel .check{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;}
   .tpanel .check input{accent-color:var(--board);}
 
+  /* a random name from the home page's Class Lists */
+  .namecard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:18;background:#fff;color:var(--ink);
+    border:3px solid var(--accent);border-radius:22px;box-shadow:0 18px 60px rgba(20,40,33,.35);padding:3vh 5vw 4vh;
+    text-align:center;cursor:pointer;max-width:92vw;}
+  .namecard[hidden]{display:none;}
+  .namecard .nc-lab{font-size:clamp(12px,1.3vw,18px);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
+  .namecard .nc-name{font-size:clamp(44px,8vw,140px);font-weight:800;line-height:1.1;margin-top:1vh;word-break:break-word;}
+  .namecard.rolling .nc-name{opacity:.45;}
+  .namecard .nc-left{font-size:clamp(11px,1.1vw,15px);color:var(--muted);margin-top:1.4vh;}
+  .namecard.landed{animation:land .35s ease both;}
+  @keyframes land{from{transform:translate(-50%,-50%) scale(.92);}to{transform:translate(-50%,-50%) scale(1);}}
+  .tpanel .field{width:100%;}
+  .tpanel a{color:var(--board);}
+
   @media (max-width:880px){
     .main{flex-direction:column;overflow-y:auto;}
     .panel{width:100%;border-right:none;border-bottom:1px solid var(--line);overflow:visible;}
     .stage{min-height:80vh;}
   }
   @media (prefers-reduced-motion:reduce){
-    .btn:active{transform:none;} .toast{animation:none;}
+    .btn:active{transform:none;} .toast{animation:none;} .namecard.landed{animation:none;}
   }
 </style>
 </head>
@@ -202,28 +228,34 @@
     <div class="spacer"></div>
     <button class="btn" id="openBtn"><span class="ic">📄</span>Choose PDF…</button>
     <button class="btn" id="pasteBtn" title="Paste a screenshot as a slide (Ctrl+V)"><span class="ic">📋</span>Paste screenshot</button>
+    <button class="btn" id="exportBtn" disabled title="Save the slides as a PDF with the whole lesson inside it"><span class="ic">⬇</span>Export PDF</button>
     <button class="btn primary" id="presentBtn" disabled><span class="ic">▶</span>Present</button>
   </header>
   <div class="main">
     <aside class="panel">
       <div class="section">
         <h2 class="section-title">1 · Lesson</h2>
+        <div class="lessonrow">
+          <select class="field" id="lessonSel" aria-label="Saved lessons"></select>
+          <button class="btn small" id="newBtn" title="Start another lesson; this one stays saved">+ New</button>
+        </div>
+        <input class="field titlein" id="titleIn" placeholder="Lesson name" aria-label="Lesson name" maxlength="120" hidden>
         <label class="drop" id="drop">
           <input type="file" id="file" accept="application/pdf,.pdf">
           <span id="dropText">Drop a PDF lesson here, or click to choose one.</span>
         </label>
         <div class="error" id="err" hidden></div>
-        <p class="hint">The PDF stays on this computer. The browser remembers your last lesson and its slides.</p>
+        <p class="hint">Everything stays on this computer, and the browser keeps every lesson until you remove it. <b>Export PDF</b> saves the slides with the whole lesson inside; open that PDF here, on any computer, to get the lesson back.</p>
       </div>
       <div class="section">
         <h2 class="section-title" id="slidesTitle">2 · Slides</h2>
         <ul class="slides" id="slides"></ul>
         <p class="hint" id="slidesNote">Drag a box around a question on the page, or paste a screenshot (Ctrl+V). Each one is a new slide.</p>
-        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
+        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
-        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. Esc: stop.<br>Drag on a slide to cover part of it, and click the cover to show what is under it. Covers last until you stop presenting.</p>
+        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. R: pick a random name from your Class Lists (on the home page); nobody is picked twice until everyone has been. Esc: stop.<br>Click a cover to show what is under it. Drag on a slide to cover another part for now (until you stop presenting). Covers you set up with the slides are back every time you present.</p>
       </div>
       <button class="btn small danger" id="clearBtn" hidden>Remove this lesson</button>
     </aside>
@@ -235,6 +267,7 @@
         <span class="msg" id="msg"></span>
         <div class="spacer"></div>
         <button class="btn small" id="cancelAdd" hidden>Cancel</button>
+        <button class="btn small primary" id="doneCovers" hidden>Done</button>
       </div>
       <div class="scroller" id="scroller">
         <div class="empty" id="empty"><div>Choose a PDF lesson, then drag a box around each question to turn it into a slide. Or paste a screenshot (Ctrl+V) to make it a slide.</div></div>
@@ -277,6 +310,21 @@
       <label class="check"><input type="checkbox" id="tmSound">Chime when time is up</label>
     </div>
   </div>
+  <div class="namecard" id="nameCard" hidden role="status" aria-live="polite" title="Click to close">
+    <div class="nc-lab" id="ncLab"></div><div class="nc-name" id="ncName"></div><div class="nc-left" id="ncLeft"></div>
+  </div>
+  <div class="tpanel" id="namePanel" hidden role="dialog" aria-label="Pick a name">
+    <div class="sec" id="npHas">
+      <h3 class="section-title">Pick a name</h3>
+      <select class="field" id="npClass" aria-label="Class"></select>
+      <div class="row"><button class="btn small primary" id="npPick">🎲 Pick a name</button><button class="btn small" id="npReset">Put everyone back</button></div>
+      <p class="hint" id="npLeft"></p>
+    </div>
+    <div class="sec" id="npNone" hidden>
+      <h3 class="section-title">Pick a name</h3>
+      <p class="hint" style="margin:0">No class lists yet. Add your classes under <b>Class Lists</b> on the <a href="../../../index.html" target="_blank">Teaching Tools home page</a>, then come back.</p>
+    </div>
+  </div>
   <div class="covers" id="covers"><div class="cover draft" hidden></div></div>
   <div class="ctl" id="ctl">
     <button id="shPrev" aria-label="Previous slide">‹</button>
@@ -284,6 +332,7 @@
     <button id="shNext" aria-label="Next slide">›</button>
     <button id="shBlank" aria-label="Blank the screen" title="Blank (B)">◼</button>
     <button id="shTimer" aria-label="Timer" title="Timer or class countdown (T)">⏱</button>
+    <button id="shName" aria-label="Pick a name" title="Pick a random name from a class list (R)">🎲</button>
     <button id="shExit" aria-label="Stop presenting" title="Stop (Esc)">✕</button>
   </div>
 </div>
@@ -322,10 +371,10 @@
   }
 
   // ---------- state
-  // lesson = { name, size, bytes (ArrayBuffer, or null for pictures only), images:{ id:{ blob, w, h (pixels) } },
+  // lesson = { id, title, name, size, bytes (ArrayBuffer, or null for pictures only), images:{ id:{ blob, w, h (pixels) } },
   //   slides:[{ id, boxes:[{ page (from 0), r:{x,y,w,h} as page fractions } or { img:id } for a whole picture] }] }
   let lesson = null, js = null, sizes = [], gen = 0;
-  let page = 0, sel = null, addTo = null, seq = 0;
+  let page = 0, sel = null, addTo = null, coverEdit = null, seq = 0;
   const newId = () => 's' + Date.now().toString(36) + (seq++);
   const slideById = id => lesson && lesson.slides.find(s => s.id === id);
   // A screenshot pixel counts as 3/4 of a point (96 px to the inch), so a picture sits beside a page box at a sensible size.
@@ -351,34 +400,81 @@
       t.onerror = t.onabort = () => { d.close(); rej(t.error); };
     });
   }
-  let saveTimer = 0, saveWarned = false;
+  const dbGet = key => dbRun('readonly', s => s.get(key));
+  // 'L:<id>' holds one lesson, 'lessons' the list [{ id, title, count, updated }] (newest first), 'current' the open one.
+  let lessonsIdx = [], saveTimer = 0, pending = null, saveWarned = false;
+  const warnSave = () => {
+    if (!saveWarned){ saveWarned = true; toast('This browser would not save the lesson, so it will be gone when the page is closed.', 'err'); }
+  };
+  const lessonId = () => 'L' + Date.now().toString(36) + (seq++);
+  const titleFrom = name => name ? name.replace(/\.pdf$/i, '') : 'Untitled lesson';
   function save(){
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (lesson){   // drop pictures no slide uses any more
-        const used = {};
-        lesson.slides.forEach(s => s.boxes.forEach(b => { if (b.img && lesson.images[b.img]) used[b.img] = lesson.images[b.img]; }));
-        lesson.images = used;
-      }
-      const rec = lesson && { name:lesson.name, size:lesson.size, bytes:lesson.bytes, images:lesson.images, slides:lesson.slides };
-      dbRun('readwrite', s => rec ? s.put(rec, 'lesson') : s.delete('lesson')).catch(() => {
-        if (!saveWarned){ saveWarned = true; toast('This browser would not save the lesson, so it will be gone when the page is closed.', 'err'); }
-      });
-    }, 250);
+    if (!lesson) return;
+    // drop pictures no slide uses any more
+    const used = {};
+    lesson.slides.forEach(s => s.boxes.forEach(b => { if (b.img && lesson.images[b.img]) used[b.img] = lesson.images[b.img]; }));
+    lesson.images = used;
+    if (pending && pending !== lesson) flushSave();
+    pending = lesson;
+    clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 250);
   }
+  function flushSave(){
+    clearTimeout(saveTimer);
+    const l = pending; pending = null;
+    if (!l) return Promise.resolve();
+    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, images:l.images, slides:l.slides };
+    lessonsIdx = [{ id:l.id, title:l.title, count:l.slides.length, updated:Date.now() }, ...lessonsIdx.filter(e => e.id !== l.id)];
+    renderLessons();
+    return dbRun('readwrite', s => { s.put(rec, 'L:' + l.id); s.put(lessonsIdx, 'lessons'); s.put(l.id, 'current'); }).catch(warnSave);
+  }
+  function forget(id){
+    if (pending && pending.id === id){ pending = null; clearTimeout(saveTimer); }
+    lessonsIdx = lessonsIdx.filter(e => e.id !== id);
+    return dbRun('readwrite', s => { s.delete('L:' + id); s.put(lessonsIdx, 'lessons'); }).catch(() => {});
+  }
+  function close(){   // nothing open: the next PDF or screenshot starts a new lesson
+    if (js) js.destroy();
+    lesson = null; js = null; sizes = []; gen++; sel = addTo = coverEdit = null; clearCaches();
+    dbRun('readwrite', s => s.put(null, 'current')).catch(() => {});
+  }
+  async function openLesson(id){
+    await flushSave();
+    try {
+      const rec = await dbGet('L:' + id);
+      if (!rec) throw new Error('it is missing');
+      await load(rec);
+      dbRun('readwrite', s => s.put(id, 'current')).catch(() => {});
+    } catch(e){ showErr('That lesson could not be opened: ' + e.message); }
+    render(); $('scroller').scrollTop = 0;
+  }
+  function renderLessons(){
+    const sel_ = $('lessonSel'), cur_ = lesson && lesson.id;
+    const opts = lessonsIdx.map(e => ({ v:e.id, t:(cur_ === e.id && lesson ? lesson.title : e.title) + ' · ' + e.count + ' slide' + (e.count === 1 ? '' : 's') }));
+    if (!cur_ || !lessonsIdx.some(e => e.id === cur_)) opts.unshift({ v:cur_ || '', t:cur_ ? lesson.title : (lessonsIdx.length ? 'New lesson' : 'No lessons yet') });
+    sel_.innerHTML = '';
+    for (const o of opts){ const el = document.createElement('option'); el.value = o.v; el.textContent = o.t; sel_.appendChild(el); }
+    sel_.value = cur_ || '';
+    sel_.disabled = !lessonsIdx.length;
+  }
+  $('lessonSel').onchange = e => { const id = e.target.value; if (id && (!lesson || lesson.id !== id)) openLesson(id); };
+  $('newBtn').onclick = async () => { await flushSave(); close(); render(); toast('New lesson: choose a PDF or paste a screenshot. Your other lessons are in the list above.'); };
+  $('titleIn').oninput = e => { if (!lesson) return; lesson.title = e.target.value.trim() || titleFrom(lesson.name); save(); };
 
   // ---------- opening a PDF
-  async function load(rec){
+  async function openPdf(bytes){
+    initPdfJs();
+    try { return await pdfjsLib.getDocument({ data:new Uint8Array(bytes.slice(0)), verbosity:0 }).promise; }
+    catch(e){
+      throw new Error(e && e.name === 'PasswordException'
+        ? 'This PDF is password-protected. Save an unprotected copy and try again.'
+        : 'This file could not be read as a PDF.');
+    }
+  }
+  async function load(rec, opened){
     let doc = null;
     const sz = [];
     if (rec.bytes){
-      initPdfJs();
-      try { doc = await pdfjsLib.getDocument({ data:new Uint8Array(rec.bytes.slice(0)), verbosity:0 }).promise; }
-      catch(e){
-        throw new Error(e && e.name === 'PasswordException'
-          ? 'This PDF is password-protected. Save an unprotected copy and try again.'
-          : 'This file could not be read as a PDF.');
-      }
+      doc = opened || await openPdf(rec.bytes);
       for (let i = 1; i <= doc.numPages; i++){
         const v = (await doc.getPage(i)).getViewport({ scale:1 });
         sz.push({ w:v.width, h:v.height });
@@ -387,25 +483,37 @@
     if (js) js.destroy();
     js = doc; sizes = sz; gen++;
     lesson = rec;
+    lesson.id = rec.id || lessonId();
+    lesson.title = rec.title || titleFrom(rec.name);
     lesson.bytes = rec.bytes || null;
     lesson.images = rec.images || {};
-    const ok = b => b.img ? !!lesson.images[b.img] : b.page >= 0 && b.page < sizes.length;
-    lesson.slides = (rec.slides || []).map(s => ({ id:s.id || newId(),
-      boxes:(s.boxes || []).filter(ok) })).filter(s => s.boxes.length);
-    page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = null;
+    const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
+    const rect = r => r && typeof r === 'object' ? { x:num(r.x), y:num(r.y), w:num(r.w), h:num(r.h) } : null;
+    const box = b => !b || typeof b !== 'object' ? null
+      : typeof b.img === 'string' ? (lesson.images[b.img] ? { img:b.img } : null)
+      : Number.isInteger(b.page) && b.page >= 0 && b.page < sizes.length && rect(b.r) ? { page:b.page, r:rect(b.r) } : null;
+    lesson.slides = (Array.isArray(rec.slides) ? rec.slides : []).filter(s => s && typeof s === 'object').map(s => ({
+      id:typeof s.id === 'string' ? s.id : newId(),
+      boxes:(Array.isArray(s.boxes) ? s.boxes : []).map(box).filter(Boolean),
+      covers:(Array.isArray(s.covers) ? s.covers : []).map(rect).filter(r => r && r.w > 0 && r.h > 0)
+    })).filter(s => s.boxes.length);
+    page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = coverEdit = null;
     clearCaches();
   }
+  // A PDF starts a new lesson, unless the open lesson has no PDF yet (only screenshots): then it joins it.
+  // A PDF made by Export PDF brings back the whole lesson inside it.
   async function openFile(f){
     $('err').hidden = true;
     if (!f) return;
     if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ showErr(f.name + ' is not a PDF.'); return; }
-    // Screenshots pasted before any PDF was opened stay, and the PDF joins them.
-    const keep = lesson && !lesson.bytes;
-    if (lesson && !keep && lesson.slides.length &&
-        !confirm('Open ' + f.name + '? It replaces ' + lesson.name + ' and its ' + lesson.slides.length + ' slide' + (lesson.slides.length === 1 ? '' : 's') + '.')) return;
     try {
-      const bytes = await f.arrayBuffer();
-      await load({ name:f.name, size:f.size, bytes, slides:keep ? lesson.slides : [], images:keep ? lesson.images : {} });
+      const bytes = await f.arrayBuffer(), doc = await openPdf(bytes);
+      const packed = await findPacked(doc);
+      if (packed){ doc.destroy(); return await importLesson(packed); }
+      await flushSave();
+      const keep = lesson && !lesson.bytes;
+      await load({ id:keep ? lesson.id : null, title:keep && lesson.title !== titleFrom(null) ? lesson.title : null,
+        name:f.name, size:f.size, bytes, slides:keep ? lesson.slides : [], images:keep ? lesson.images : {} }, doc);
       save(); render(); $('scroller').scrollTop = 0;
     } catch(e){ showErr(e.message); }
   }
@@ -422,16 +530,16 @@
     const files = [...e.dataTransfer.files], pics = files.filter(f => /^image\//.test(f.type));
     if (pics.length) addPictures(pics); else openFile(files[0]);
   });
-  $('clearBtn').onclick = () => {
-    if (!lesson || !confirm(lesson.bytes ? 'Remove ' + lesson.name + ' and its slides from this browser?' : 'Remove these slides from this browser?')) return;
-    if (js) js.destroy();
-    lesson = null; js = null; sizes = []; gen++; sel = addTo = null; clearCaches(); save(); render();
+  $('clearBtn').onclick = async () => {
+    if (!lesson || !confirm('Remove the lesson "' + lesson.title + '" and its slides from this browser?')) return;
+    await forget(lesson.id); close();
+    if (lessonsIdx.length) await openLesson(lessonsIdx[0].id); else render();
   };
 
   // ---------- drawing a slide (used for thumbnails and for presenting)
   // Lays the slide's boxes out at their true relative size, stacked or side by side (whichever lets
   // them be bigger), centred in a W × H area with a margin. Returns a canvas of W·dpr × H·dpr.
-  async function drawSlide(slide, W, H, dpr, margin){
+  function slideLayout(slide, W, H, margin){
     const items = slide.boxes.map(b => Object.assign({ b }, boxDims(b)));
     const n = items.length, aw = W * (1 - 2 * margin), ah = H * (1 - 2 * margin), gap = Math.min(W, H) * 0.03;
     const sum = k => items.reduce((a, it) => a + it[k], 0), max = k => Math.max(...items.map(it => it[k]));
@@ -440,18 +548,34 @@
     const vertical = sV >= sH, s = Math.max(vertical ? sV : sH, 0.01);
     const totW = vertical ? max('w') * s : sum('w') * s + gap * (n - 1);
     const totH = vertical ? sum('h') * s + gap * (n - 1) : max('h') * s;
+    const box = { x:(W - totW) / 2, y:(H - totH) / 2, w:totW, h:totH }, placed = [];
+    let x = box.x, y = box.y;
+    for (const it of items){
+      const w = it.w * s, h = it.h * s;
+      placed.push({ b:it.b, x:vertical ? x + (totW - w) / 2 : x, y:vertical ? y : y + (totH - h) / 2, w, h });
+      if (vertical) y += h + gap; else x += w + gap;
+    }
+    return { s, box, items:placed };
+  }
+  // Covers are kept as fractions of the slide's content (its boxes together), so they stay on the
+  // same part of the question whatever the shape of the screen.
+  const coverRect = (r, L) => ({ x:L.box.x + r.x * L.box.w, y:L.box.y + r.y * L.box.h, w:r.w * L.box.w, h:r.h * L.box.h });
+  const toCover = (r, L) => ({ x:(r.x - L.box.x) / L.box.w, y:(r.y - L.box.y) / L.box.h, w:r.w / L.box.w, h:r.h / L.box.h });
+  async function drawSlide(slide, W, H, dpr, margin, withCovers){
+    const L = slideLayout(slide, W, H, margin);
     const out = document.createElement('canvas');
     out.width = Math.round(W * dpr); out.height = Math.round(H * dpr);
     const ctx = out.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
-    let x = (W - totW) / 2, y = (H - totH) / 2;
-    for (const it of items){
-      const w = it.w * s, h = it.h * s;
-      const px = vertical ? x + (totW - w) / 2 : x, py = vertical ? y : y + (totH - h) / 2;
-      const crop = await renderBox(it.b, s * dpr);
-      ctx.drawImage(crop, Math.round(px * dpr), Math.round(py * dpr), Math.round(w * dpr), Math.round(h * dpr));
+    for (const it of L.items){
+      const crop = await renderBox(it.b, L.s * dpr);
+      ctx.drawImage(crop, Math.round(it.x * dpr), Math.round(it.y * dpr), Math.round(it.w * dpr), Math.round(it.h * dpr));
       crop.width = crop.height = 0;
-      if (vertical) y += h + gap; else x += w + gap;
+    }
+    if (withCovers) for (const r of slide.covers || []){
+      const c = coverRect(r, L);
+      ctx.fillStyle = 'rgba(195,204,200,.9)'; ctx.fillRect(c.x * dpr, c.y * dpr, c.w * dpr, c.h * dpr);
+      ctx.strokeStyle = '#a9b5b0'; ctx.lineWidth = dpr; ctx.strokeRect(c.x * dpr, c.y * dpr, c.w * dpr, c.h * dpr);
     }
     return out;
   }
@@ -487,6 +611,7 @@
     return c;
   }
   const slideKey = s => JSON.stringify(s.boxes);
+  const lookKey = s => JSON.stringify([s.boxes, s.covers]);   // what a thumbnail shows
   const screenAspect = () => (screen.height && screen.width) ? screen.width / screen.height : 16 / 9;
 
   // ---------- caches: page images and slide thumbnails (object URLs)
@@ -515,10 +640,10 @@
     return pageImgs.get(i);
   }
   function thumb(s){
-    const key = gen + '|' + slideKey(s);
+    const key = gen + '|' + lookKey(s);
     if (!thumbs.has(key)){
       const W = 240, H = W / screenAspect();
-      thumbs.set(key, drawSlide(s, W, H, 2, 0.04).then(c => toUrl(c, 0.85)));
+      thumbs.set(key, drawSlide(s, W, H, 2, 0.03, true).then(c => toUrl(c, 0.85)));
     }
     return thumbs.get(key);
   }
@@ -527,7 +652,7 @@
   let listKey = '';
   function renderList(){
     const ul = $('slides'), slides = lesson ? lesson.slides : [];
-    const key = gen + '|' + slides.map(s => s.id + ':' + slideKey(s)).join(',');
+    const key = gen + '|' + slides.map(s => s.id + ':' + lookKey(s)).join(',');
     if (key !== listKey){
       listKey = key; ul.innerHTML = '';
       ul.style.setProperty('--aspect', String(screenAspect()));
@@ -539,7 +664,8 @@
         li.innerHTML =
           '<span class="num" draggable="true" title="Drag to reorder">' + (i + 1) + '</span>' +
           '<div class="body"><img class="pic" alt="Slide ' + (i + 1) + '">' +
-          '<div class="row"><button class="btn small addb" title="Draw another box for this slide">+ box</button></div>' + chips + '</div>' +
+          '<div class="row"><button class="btn small addb" title="Draw another box for this slide">+ box</button>' +
+            '<button class="btn small covb" title="Hide parts of this slide until you click them while presenting">▭ Covers' + (s.covers.length ? ' · ' + s.covers.length : '') + '</button></div>' + chips + '</div>' +
           '<div class="tools">' +
             '<button class="xbtn up" aria-label="Move up"' + (i ? '' : ' disabled') + '>▲</button>' +
             '<button class="xbtn down" aria-label="Move down"' + (i < slides.length - 1 ? '' : ' disabled') + '>▼</button>' +
@@ -554,6 +680,7 @@
       li.classList.toggle('sel', li.dataset.id === sel);
       li.classList.toggle('adding', li.dataset.id === addTo);
       li.querySelector('.addb').classList.toggle('on', li.dataset.id === addTo);
+      li.querySelector('.covb').classList.toggle('on', li.dataset.id === coverEdit);
     }
     $('slidesTitle').textContent = '2 · Slides' + (slides.length ? ' · ' + slides.length : '');
     $('slidesNote').hidden = !lesson || slides.length > 0;
@@ -566,6 +693,7 @@
       lesson.slides.splice(i, 1);
       if (sel === s.id) sel = (lesson.slides[i] || lesson.slides[i - 1] || {}).id || null;
       if (addTo === s.id) addTo = null;
+      if (coverEdit === s.id) coverEdit = null;
       return changed();
     }
     if (e.target.closest('.up')) return move(i, i - 1);
@@ -573,7 +701,9 @@
     const bd = e.target.closest('.bdel');
     if (bd){ s.boxes.splice(+bd.dataset.b, 1); return changed(); }
     sel = s.id;
-    if (e.target.closest('.addb')) addTo = addTo === s.id ? null : s.id;
+    if (e.target.closest('.addb')){ addTo = addTo === s.id ? null : s.id; coverEdit = null; }
+    else if (e.target.closest('.covb')){ coverEdit = coverEdit === s.id ? null : s.id; addTo = null; }
+    else if (coverEdit) coverEdit = s.id;   // covering: another slide's covers
     else {
       const pb = s.boxes.find(b => !b.img);
       if (pb && pb.page !== page){ page = pb.page; $('scroller').scrollTop = 0; }
@@ -628,6 +758,7 @@
   const place = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
   function renderSheet(){
     const wrap = $('sheetWrap');
+    if (lesson && slideById(coverEdit)) return renderCoverEditor(wrap, slideById(coverEdit));
     if (!lesson || !lesson.bytes){ wrap.innerHTML = ''; sheetKey = ''; return; }
     const key = gen + '|' + page;
     if (key !== sheetKey){
@@ -636,7 +767,7 @@
       const c = wrap.firstChild, s = sizes[page];
       c.style.aspectRatio = s.w + ' / ' + s.h;
       pageImg(page).then(u => { if (sheetKey === key) c.querySelector('img').src = u; }, () => {});
-      boxDrawing(c);
+      boxDrawing(c, addBox, '.tag');
     }
     const layer = wrap.querySelector('.bxs'); layer.innerHTML = '';
     lesson.slides.forEach((s, i) => s.boxes.forEach((b, bi) => {
@@ -648,12 +779,40 @@
     }));
     const d = wrap.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
   }
-  // Drag on the page to draw a box. A tiny drag (a click) does nothing.
-  function boxDrawing(c){
+  // The selected slide, large, to draw its covers on (at this screen's shape, as it is presented).
+  const CW = 1200;
+  let coverUrl = null;
+  function renderCoverEditor(wrap, sl){
+    const CH = Math.round(CW / screenAspect()), L = slideLayout(sl, CW, CH, 0.03);
+    const key = 'cov|' + gen + '|' + sl.id + '|' + slideKey(sl);
+    if (key !== sheetKey){
+      sheetKey = key;
+      wrap.innerHTML = '<div class="sheet slideview"><img alt=""><div class="bxs"></div><div class="bx draft" hidden></div></div>';
+      const c = wrap.firstChild;
+      c.style.aspectRatio = CW + ' / ' + CH;
+      drawSlide(sl, CW, CH, 1, 0.03).then(cv => toUrl(cv, 0.9)).then(u => {
+        if (coverUrl) URL.revokeObjectURL(coverUrl);
+        coverUrl = u; if (sheetKey === key) c.querySelector('img').src = u;
+      }, () => {});
+      boxDrawing(c, r => {
+        sl.covers.push(toCover({ x:r.x * CW, y:r.y * CH, w:r.w * CW, h:r.h * CH }, L));
+        changed();
+      }, '.cv');
+    }
+    const layer = wrap.querySelector('.bxs'); layer.innerHTML = '';
+    sl.covers.forEach((r, i) => {
+      const c = coverRect(r, L), el = document.createElement('div');
+      el.className = 'cv'; el.dataset.i = i; el.title = 'Remove this cover';
+      place(el, { x:c.x / CW, y:c.y / CH, w:c.w / CW, h:c.h / CH }); layer.appendChild(el);
+    });
+    const d = wrap.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
+  }
+  // Drag to draw a box (a slide part, or a cover). A tiny drag (a click) does nothing.
+  function boxDrawing(c, done, skip){
     let start = null, bounds = null;
     const at = e => ({ x:frac((e.clientX - bounds.left) / bounds.width), y:frac((e.clientY - bounds.top) / bounds.height) });
     c.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || e.target.closest('.tag')) return;
+      if (e.button !== 0 || e.target.closest(skip)) return;
       e.preventDefault(); bounds = c.getBoundingClientRect(); start = at(e); draft = null;
       c.setPointerCapture(e.pointerId);
     });
@@ -666,7 +825,7 @@
     const finish = keep => {
       if (!start) return;
       start = null; const r = draft; draft = null;
-      if (keep && r && r.w > 0.02 && r.h > 0.01) addBox(r); else renderSheet();
+      if (keep && r && r.w > 0.02 && r.h > 0.01) done(r); else renderSheet();
     };
     c.addEventListener('pointerup', () => finish(true));
     c.addEventListener('pointercancel', () => finish(false));
@@ -677,7 +836,7 @@
     const target = slideById(addTo);
     if (target){ target.boxes.push(b); sel = target.id; addTo = null; }
     else {
-      const s = { id:newId(), boxes:[b] };
+      const s = { id:newId(), boxes:[b], covers:[] };
       // A new slide goes after the selected one, so questions can be added in between.
       const i = lesson.slides.findIndex(x => x.id === sel);
       lesson.slides.splice(i < 0 ? lesson.slides.length : i + 1, 0, s); sel = s.id;
@@ -686,6 +845,8 @@
     const li = $('slides').querySelector('.slide.sel'); if (li) li.scrollIntoView({ block:'nearest' });
   }
   $('sheetWrap').addEventListener('click', e => {
+    const cv = e.target.closest('.cv'), sl = slideById(coverEdit);
+    if (cv && sl){ sl.covers.splice(+cv.dataset.i, 1); return changed(); }
     const t = e.target.closest('.tag'); if (!t) return;
     sel = t.dataset.id; render();
     const li = $('slides').querySelector('.slide.sel'); if (li) li.scrollIntoView({ block:'nearest' });
@@ -694,35 +855,160 @@
   $('pgPrev').onclick = () => goPage(page - 1);
   $('pgNext').onclick = () => goPage(page + 1);
   $('cancelAdd').onclick = () => { addTo = null; render(); };
+  $('doneCovers').onclick = () => { coverEdit = null; render(); };
 
   function changed(){
-    if (lesson && !lesson.bytes && !lesson.slides.length){ lesson = null; sel = addTo = null; clearCaches(); }
-    save(); render();
+    if (lesson && !lesson.bytes && !lesson.slides.length){ forget(lesson.id); close(); }
+    else save();
+    render();
   }
   function render(){
     const has = !!lesson, pdf = has && !!lesson.bytes;
     $('empty').hidden = pdf;
     $('drop').classList.toggle('has-file', pdf);
     $('dropText').innerHTML = pdf
-      ? '<div class="fname"></div><div class="meta">' + sizes.length + ' page' + (sizes.length === 1 ? '' : 's') + ' · click or drop to open another</div>'
+      ? '<div class="fname"></div><div class="meta">' + sizes.length + ' page' + (sizes.length === 1 ? '' : 's') + ' · click or drop another PDF to start a new lesson</div>'
       : 'Drop a PDF lesson here, or click to choose one.';
     if (pdf) $('dropText').querySelector('.fname').textContent = lesson.name;
     $('clearBtn').hidden = !has;
+    $('exportBtn').disabled = !has || !lesson.slides.length;
+    const ti = $('titleIn'); ti.hidden = !has;
+    if (has && (document.activeElement !== ti || ti.dataset.id !== lesson.id)){ ti.value = lesson.title; ti.dataset.id = lesson.id; }
+    renderLessons();
     $('presentBtn').disabled = !has || !lesson.slides.length;
     $('pgPrev').disabled = !pdf || page <= 0;
     $('pgNext').disabled = !pdf || page >= sizes.length - 1;
     $('pgLabel').textContent = pdf ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
-    const adding = slideById(addTo), msg = $('msg');
+    const adding = slideById(addTo), covering = slideById(coverEdit), msg = $('msg');
     msg.classList.toggle('adding', !!adding);
-    msg.textContent = !has ? '' : adding
+    $('doneCovers').hidden = !covering;
+    $('empty').hidden = pdf || !!covering;
+    if (covering){
+      $('pgPrev').disabled = $('pgNext').disabled = true;
+      $('pgLabel').textContent = 'Slide ' + (lesson.slides.indexOf(covering) + 1);
+    }
+    msg.textContent = covering
+      ? 'Drag to cover part of the slide. It stays covered when you present until you click it. Click a cover here to remove it.'
+      : !has ? '' : adding
       ? (pdf ? 'Drag a box on any page, or paste a screenshot, to add it to slide ' : 'Paste a screenshot to add it to slide ') + (lesson.slides.indexOf(adding) + 1) + '.'
       : pdf ? 'Drag a box around a question to make a new slide.' : '';
     $('cancelAdd').hidden = !adding;
     renderList(); renderSheet();
   }
   document.addEventListener('keydown', e => {
-    if ($('show').hidden && e.key === 'Escape' && addTo){ addTo = null; render(); }
+    if ($('show').hidden && e.key === 'Escape' && (addTo || coverEdit) && !(e.target.closest && e.target.closest('input, select'))){ addTo = coverEdit = null; render(); }
   });
+
+  // ---------- Export PDF: one page per slide, with the whole lesson attached as lesson-slides.json
+  // (the same idea as the Periodic Table's Save PDF). Opening that PDF here brings the lesson back.
+  const PACK_NAME = 'lesson-slides.json', PACK_FORMAT = 'lesson-slides';
+  function b64(buf){
+    const u = new Uint8Array(buf); let out = '';
+    for (let i = 0; i < u.length; i += 0x8000) out += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(out);
+  }
+  function unb64(t){ const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  async function squeeze(u8){   // Flate, where the browser can
+    if (!window.CompressionStream) return null;
+    try { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()); }
+    catch(e){ return null; }
+  }
+  async function unsqueeze(u8){
+    if (!window.DecompressionStream) return null;
+    try { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
+    catch(e){ return null; }
+  }
+  // A PDF string in UTF-16 (hex), so any title survives.
+  const pdfText = t => '<FEFF' + [...String(t)].map(ch => { const c = ch.codePointAt(0);
+    const h = n => n.toString(16).padStart(4, '0');
+    return c > 0xffff ? h(0xd800 + ((c - 0x10000) >> 10)) + h(0xdc00 + ((c - 0x10000) & 0x3ff)) : h(c); }).join('') + '>';
+  function buildPdf(pages, PW, PH, title, attach){
+    const enc = new TextEncoder(), parts = [], offs = [];
+    let len = 0;
+    const put = x => { const u = typeof x === 'string' ? enc.encode(x) : x; parts.push(u); len += u.length; };
+    const obj = (n, ...body) => { offs[n] = len; put(n + ' 0 obj\n'); body.forEach(put); put('\nendobj\n'); };
+    const first = 6, kids = pages.map((_, i) => (first + i * 3) + ' 0 R').join(' ');
+    put('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(' + PACK_NAME + ') 4 0 R] >> >> >>');
+    obj(2, '<< /Type /Pages /Kids [' + kids + '] /Count ' + pages.length + ' >>');
+    obj(3, '<< /Type /EmbeddedFile /Subtype /application#2Fjson /Length ' + attach.bytes.length +
+      (attach.flate ? ' /Filter /FlateDecode' : '') + ' /Params << /Size ' + attach.size + ' >> >>\nstream\n', attach.bytes, '\nendstream');
+    obj(4, '<< /Type /Filespec /F (' + PACK_NAME + ') /UF (' + PACK_NAME + ') /EF << /F 3 0 R >> /Desc (Lesson Slides lesson: open this PDF in Lesson Slides to edit it) >>');
+    obj(5, '<< /Title ' + pdfText(title) + ' /Producer (Lesson Slides) >>');
+    pages.forEach((pg, i) => {
+      const n = first + i * 3, draw = 'q ' + PW + ' 0 0 ' + PH + ' 0 0 cm /Im0 Do Q';
+      obj(n, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Contents ' + (n + 1) + ' 0 R /Resources << /XObject << /Im0 ' + (n + 2) + ' 0 R >> >> >>');
+      obj(n + 1, '<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream');
+      obj(n + 2, '<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.jpeg.length + ' >>\nstream\n', pg.jpeg, '\nendstream');
+    });
+    const count = first + pages.length * 3, x = len;
+    put('xref\n0 ' + count + '\n0000000000 65535 f \n');
+    for (let i = 1; i < count; i++) put(String(offs[i]).padStart(10, '0') + ' 00000 n \n');
+    put('trailer\n<< /Size ' + count + ' /Root 1 0 R /Info 5 0 R >>\nstartxref\n' + x + '\n%%EOF\n');
+    return new Blob(parts, { type:'application/pdf' });
+  }
+  async function exportPdf(){
+    if (!lesson || !lesson.slides.length) return;
+    const l = lesson, btn = $('exportBtn');
+    btn.disabled = true; toast('Making the PDF…');
+    try {
+      await flushSave();
+      const images = {};
+      for (const [id, im] of Object.entries(l.images))
+        images[id] = { type:im.blob.type || 'image/png', w:im.w, h:im.h, data:b64(await im.blob.arrayBuffer()) };
+      const pack = { format:PACK_FORMAT, version:1, id:l.id, title:l.title, name:l.name, savedAt:new Date().toISOString(),
+        pdf:l.bytes ? b64(l.bytes) : null, images, slides:l.slides };
+      const raw = new TextEncoder().encode(JSON.stringify(pack)), z = await squeeze(raw);
+      // Pages: each slide as it is presented (without covers), 10 inches wide at this screen's shape.
+      const W = 1600, H = Math.round(W / screenAspect()), PW = 720, PH = Math.round(720 * H / W * 100) / 100, pages = [];
+      for (const sl of l.slides){
+        const c = await drawSlide(sl, W, H, 1, 0.03);
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+        c.width = c.height = 0;
+        pages.push({ w:W, h:H, jpeg:new Uint8Array(await blob.arrayBuffer()) });
+      }
+      const pdf = buildPdf(pages, PW, PH, l.title, { bytes:z || raw, flate:!!z, size:raw.length });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(pdf);
+      a.download = (l.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Lesson') + ' - slides.pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    } catch(e){ toast('The PDF could not be made: ' + (e && e.message || e), 'err'); }
+    render();
+  }
+  $('exportBtn').onclick = exportPdf;
+  // The lesson inside a PDF from Export PDF, or null for any other PDF.
+  async function findPacked(doc){
+    let att = null;
+    try { att = await doc.getAttachments(); } catch(e){ return null; }
+    for (const a of Object.values(att || {})){
+      if (!a || !a.content || !/lesson-slides/i.test(a.filename || '')) continue;
+      let u = a.content;
+      if (u[0] !== 0x7b) u = await unsqueeze(u) || u;   // '{' unless still compressed
+      try {
+        const p = JSON.parse(new TextDecoder().decode(u));
+        if (p && p.format === PACK_FORMAT) return p;
+      } catch(e){}
+    }
+    return null;
+  }
+  async function importLesson(p){
+    if (p.version > 1) throw new Error('This PDF was made by a newer Lesson Slides. Reload the page and try again.');
+    const bytes = typeof p.pdf === 'string' ? unb64(p.pdf).buffer : null, images = {};
+    for (const [id, d] of Object.entries(p.images && typeof p.images === 'object' ? p.images : {})){
+      if (!d || typeof d.data !== 'string') continue;
+      images[id] = { blob:new Blob([unb64(d.data)], { type:/^image\//.test(d.type) ? d.type : 'image/png' }), w:+d.w || 1, h:+d.h || 1 };
+    }
+    await flushSave();
+    const title = typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 120) : titleFrom(p.name);
+    let id = null;
+    if (typeof p.id === 'string' && lessonsIdx.some(e => e.id === p.id)){
+      if (confirm('The lesson "' + title + '" is already saved here.\n\nOK replaces the saved copy with the one in this PDF. Cancel keeps both.')) id = p.id;
+    } else if (typeof p.id === 'string') id = p.id;
+    await load({ id, title, name:typeof p.name === 'string' ? p.name : null, size:bytes ? bytes.byteLength : 0, bytes, images, slides:p.slides });
+    save(); render(); $('scroller').scrollTop = 0;
+    toast('Opened the lesson "' + lesson.title + '" with ' + lesson.slides.length + ' slide' + (lesson.slides.length === 1 ? '' : 's') + '.');
+  }
 
   // ---------- pasted screenshots (Ctrl+V, the Paste button, or image files dropped on the page)
   const NO_PICTURE = 'There is no picture on the clipboard. Take a screenshot first (Windows: Win+Shift+S, Mac: Cmd+Ctrl+Shift+4), then paste.';
@@ -730,7 +1016,7 @@
     for (const blob of blobs){
       let bm;
       try { bm = await createImageBitmap(blob); } catch(e){ toast('That picture could not be read.', 'err'); continue; }
-      if (!lesson) lesson = { name:null, size:0, bytes:null, images:{}, slides:[] };
+      if (!lesson){ await flushSave(); lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[] }; }
       const id = 'i' + Date.now().toString(36) + (seq++);
       lesson.images[id] = { blob, w:bm.width, h:bm.height };
       bitmaps.set(id, Promise.resolve(bm));
@@ -799,7 +1085,7 @@
   }
   function stop(){
     if (show.hidden) return;
-    show.hidden = true; blank = false; $('timerPanel').hidden = true; covers.clear();
+    show.hidden = true; blank = false; $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
     if (shown){ shown.remove(); shown = null; }
     presCache.clear();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -817,26 +1103,34 @@
   $('ctl').addEventListener('click', e => e.stopPropagation());
   $('timerChip').addEventListener('click', e => e.stopPropagation());
   $('timerPanel').addEventListener('click', e => e.stopPropagation());
+  $('namePanel').addEventListener('click', e => e.stopPropagation());
+  $('namePanel').addEventListener('contextmenu', e => e.stopPropagation());
+  $('nameCard').addEventListener('click', e => { e.stopPropagation(); hideName(); });
   $('timerChip').addEventListener('contextmenu', e => e.stopPropagation());
   $('timerPanel').addEventListener('contextmenu', e => e.stopPropagation());
   // Covers, per slide, as fractions of the screen. Temporary: cleared when presenting stops.
   const covers = new Map();
   let coverStart = null, coverDraft = null, coverDragged = false;
-  const curCovers = () => { const id = lesson.slides[cur].id; if (!covers.has(id)) covers.set(id, []); return covers.get(id); };
+  // Each slide starts with its saved covers; clicking one or drawing more changes only this showing.
+  const curCovers = () => { const sl = lesson.slides[cur]; if (!covers.has(sl.id)) covers.set(sl.id, (sl.covers || []).map(r => Object.assign({}, r))); return covers.get(sl.id); };
+  const presLayout = () => slideLayout(lesson.slides[cur], innerWidth, innerHeight, 0.03);
   const placeCover = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
   function renderCovers(){
     const layer = $('covers'), draft = layer.querySelector('.draft');
     layer.querySelectorAll('.cover:not(.draft)').forEach(el => el.remove());
-    if (lesson && lesson.slides[cur]) curCovers().forEach((r, i) => {
-      const el = document.createElement('div');
-      el.className = 'cover'; el.dataset.i = i; el.title = 'Click to show what is under it';
-      placeCover(el, r); layer.insertBefore(el, draft);
-    });
+    if (lesson && lesson.slides[cur]){
+      const L = presLayout();
+      curCovers().forEach((r, i) => {
+        const c = coverRect(r, L), el = document.createElement('div');
+        el.className = 'cover'; el.dataset.i = i; el.title = 'Click to show what is under it';
+        placeCover(el, { x:c.x / innerWidth, y:c.y / innerHeight, w:c.w / innerWidth, h:c.h / innerHeight }); layer.insertBefore(el, draft);
+      });
+    }
     draft.hidden = !coverDraft; if (coverDraft) placeCover(draft, coverDraft);
   }
   const atScreen = e => ({ x:frac(e.clientX / innerWidth), y:frac(e.clientY / innerHeight) });
   show.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || blank || e.target.closest('.ctl, .timer-chip, .tpanel, .cover')) return;
+    if (e.button !== 0 || blank || !$('nameCard').hidden || e.target.closest('.ctl, .timer-chip, .tpanel, .cover, .namecard')) return;
     coverStart = atScreen(e); coverDraft = null; coverDragged = false;
     show.setPointerCapture(e.pointerId);
   });
@@ -851,7 +1145,7 @@
   const endCover = keep => {
     if (!coverStart) return;
     const r = coverDraft; coverStart = coverDraft = null;
-    if (keep && r) curCovers().push(r);
+    if (keep && r) curCovers().push(toCover({ x:r.x * innerWidth, y:r.y * innerHeight, w:r.w * innerWidth, h:r.h * innerHeight }, presLayout()));
     renderCovers();
   };
   show.addEventListener('pointerup', () => endCover(true));
@@ -861,7 +1155,11 @@
     e.stopPropagation(); curCovers().splice(+el.dataset.i, 1); renderCovers();
   });
   // A click moves on, unless it ended a drag that drew a cover.
-  show.addEventListener('click', () => { if (coverDragged){ coverDragged = false; return; } go(cur + 1); });
+  show.addEventListener('click', () => {
+    if (coverDragged){ coverDragged = false; return; }
+    if (!$('nameCard').hidden) return hideName();
+    go(cur + 1);
+  });
   show.addEventListener('contextmenu', e => { e.preventDefault(); go(cur - 1); });
   show.addEventListener('pointermove', wake);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !show.hidden) stop(); });
@@ -869,8 +1167,11 @@
   document.addEventListener('keydown', e => {
     if (show.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if (e.target.closest && e.target.closest('input')){ if (k === 'Escape') toggleTimerPanel(false); return; }
+    if (e.target.closest && e.target.closest('input, select')){ if (k === 'Escape'){ toggleTimerPanel(false); toggleNamePanel(false); } return; }
     if (k === 't' || k === 'T'){ toggleTimerPanel(); e.preventDefault(); return; }
+    if (k === 'r' || k === 'R'){ pickName(); e.preventDefault(); return; }
+    if (k === 'Escape' && !$('nameCard').hidden){ hideName(); e.preventDefault(); return; }
+    if (k === 'Escape' && !$('namePanel').hidden){ toggleNamePanel(false); e.preventDefault(); return; }
     if (k === 'Escape' && !$('timerPanel').hidden){ toggleTimerPanel(false); e.preventDefault(); return; }
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(k)) go(cur + 1);
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(k)) go(cur - 1);
@@ -1014,7 +1315,7 @@
   setInterval(() => { if (timer.kind) renderTimer(); }, 200);
   function toggleTimerPanel(force){
     const panel = $('timerPanel'), open = force === undefined ? panel.hidden : force;
-    if (open){ $('tmMin').value = prefs.timerMin; $('tmSound').checked = !!prefs.timerSound; }
+    if (open){ $('tmMin').value = prefs.timerMin; $('tmSound').checked = !!prefs.timerSound; $('namePanel').hidden = true; $('shName').classList.remove('on'); }
     panel.hidden = !open; renderTimer();
   }
   $('shTimer').onclick = e => { e.stopPropagation(); toggleTimerPanel(); };
@@ -1028,14 +1329,86 @@
   $('tmClose').onclick = () => { timer.kind = null; renderTimer(); };
   $('tmCorner').onclick = () => { const order = ['c-tr', 'c-br', 'c-bl', 'c-tl']; prefs.timerCorner = order[(order.indexOf(prefs.timerCorner) + 1) % 4]; savePrefs(); renderTimer(); };
 
+  // ---------- a random name, from the home page's Class Lists (localStorage teachingtools:rosters)
+  // Nobody is picked twice in a class until everyone has been; that is remembered on this computer.
+  const ROSTER_LS = 'teachingtools:rosters';
+  function rosters(){
+    try {
+      const d = JSON.parse(localStorage.getItem(ROSTER_LS) || 'null');
+      if (!d || !Array.isArray(d.classes)) return [];
+      return d.classes.map((c, i) => ({ name:String(c && c.name || 'Class ' + (i + 1)),
+        students:[...new Set((c && Array.isArray(c.students) ? c.students : []).map(x => String(x).trim()).filter(Boolean))] }))
+        .filter(c => c.students.length);
+    } catch(e){ return []; }
+  }
+  const pickedOf = c => { prefs.picked = prefs.picked && typeof prefs.picked === 'object' ? prefs.picked : {}; return prefs.picked[c.name] = (prefs.picked[c.name] || []).filter(n => c.students.includes(n)); };
+  const leftOf = c => { const done = new Set(pickedOf(c)); return c.students.filter(n => !done.has(n)); };
+  const pickClass = () => { const cl = rosters(); return cl.find(c => c.name === prefs.pickClass) || cl[0] || null; };
+  function renderNamePanel(){
+    const cl = rosters(), c = pickClass();
+    $('npHas').hidden = !cl.length; $('npNone').hidden = !!cl.length;
+    if (!c) return;
+    const sel_ = $('npClass'); sel_.innerHTML = '';
+    for (const x of cl){ const o = document.createElement('option'); o.value = o.textContent = x.name; sel_.appendChild(o); }
+    sel_.value = c.name;
+    const left = leftOf(c).length;
+    $('npLeft').textContent = left === c.students.length ? 'Everyone (' + left + ') is still to be picked.'
+      : left + ' of ' + c.students.length + ' still to be picked. Then everyone goes back in.';
+  }
+  function toggleNamePanel(force){
+    const panel = $('namePanel'), open = force === undefined ? panel.hidden : force;
+    if (open){ $('timerPanel').hidden = true; renderNamePanel(); }
+    panel.hidden = !open; $('shName').classList.toggle('on', open); renderTimer();
+  }
+  let rollTimer = 0;
+  function hideName(){ clearInterval(rollTimer); $('nameCard').hidden = true; }
+  function pickName(){
+    const c = pickClass();
+    if (!c){ toggleNamePanel(true); return; }
+    let left = leftOf(c);
+    if (!left.length){ prefs.picked[c.name] = []; left = c.students.slice(); }
+    const name = left[Math.floor(Math.random() * left.length)];
+    prefs.picked[c.name].push(name);
+    if (left.length === 1) prefs.picked[c.name] = [];   // that was the last one: everyone goes back in
+    prefs.pickClass = c.name; savePrefs();
+    toggleNamePanel(false);
+    const card = $('nameCard'), still = left.length - 1;
+    $('ncLab').textContent = c.name;
+    $('ncLeft').textContent = still ? still + ' still to be picked' : 'Everyone has been picked. All back in for next time.';
+    clearInterval(rollTimer); card.hidden = false; card.classList.remove('landed');
+    const land = () => { clearInterval(rollTimer); card.classList.remove('rolling'); $('ncName').textContent = name; void card.offsetWidth; card.classList.add('landed'); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || c.students.length < 2) return land();
+    card.classList.add('rolling'); let n = 0;
+    rollTimer = setInterval(() => { $('ncName').textContent = c.students[Math.floor(Math.random() * c.students.length)]; if (++n >= 12) land(); }, 70);
+  }
+  $('shName').onclick = e => { e.stopPropagation(); toggleNamePanel(); };
+  $('npPick').onclick = pickName;
+  $('npClass').onchange = e => { prefs.pickClass = e.target.value; savePrefs(); renderNamePanel(); };
+  $('npReset').onclick = () => { const c = pickClass(); if (c){ pickedOf(c); prefs.picked[c.name] = []; savePrefs(); renderNamePanel(); } };
+
   // ---------- start: reopen the last lesson
   // (after the whole file has loaded, so the pdf.js blocks below exist)
   render();
-  addEventListener('DOMContentLoaded', () => dbRun('readonly', s => s.get('lesson')).then(async rec => {
-    if (!rec || lesson) return;
-    try { await load(rec); render(); }
-    catch(e){ showErr('The saved lesson could not be opened: ' + e.message); }
-  }, () => {}));
+  addEventListener('DOMContentLoaded', async () => {
+    let idx, cur;
+    try {
+      idx = await dbGet('lessons'); cur = await dbGet('current');
+      if (!Array.isArray(idx)){   // from before several lessons: the one saved lesson becomes the first
+        idx = []; const old = await dbGet('lesson');
+        if (old){
+          old.id = lessonId(); old.title = titleFrom(old.name); cur = old.id;
+          idx = [{ id:old.id, title:old.title, count:(old.slides || []).length, updated:Date.now() }];
+          await dbRun('readwrite', s => { s.put(old, 'L:' + old.id); s.put(idx, 'lessons'); s.put(cur, 'current'); s.delete('lesson'); });
+        }
+      }
+    } catch(e){ return; }
+    lessonsIdx = idx.concat(lessonsIdx.filter(e => !idx.some(x => x.id === e.id)));
+    if (cur && !lesson && idx.some(e => e.id === cur)){
+      try { const rec = await dbGet('L:' + cur); if (rec && !lesson) await load(rec); }
+      catch(e){ showErr('The saved lesson could not be opened: ' + e.message); }
+    }
+    render();
+  });
 })();
 </script>
 
