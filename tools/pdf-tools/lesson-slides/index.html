@@ -32,6 +32,7 @@
     box-shadow:inset 0 0 0 2px rgba(0,0,0,.06);flex:none;}
   .brand small{font-weight:500;letter-spacing:.02em;text-transform:none;color:var(--muted);font-size:11px;}
   .spacer{flex:1;}
+  @media (max-width:1360px){ .brand small{display:none;} .toolbar{gap:8px;} }
 
   .main{flex:1;display:flex;min-height:0;}
   .panel{width:320px;flex:none;background:var(--panel);border-right:1px solid var(--line);
@@ -95,6 +96,8 @@
   .slide.dragging{opacity:.4;}
   .slide.drop-before{box-shadow:0 -3px 0 var(--accent);}
   .slide.drop-after{box-shadow:0 3px 0 var(--accent);}
+  .slide.drop-into{outline:2px dashed var(--accent);outline-offset:2px;background:var(--accent-soft);}
+  .slide .pic{cursor:grab;} .slide .bchip{cursor:grab;}
   .slide .num{font-family:var(--mono);font-weight:700;font-size:12px;color:var(--muted);width:18px;flex:none;
     text-align:right;padding-top:2px;cursor:grab;}
   .slide .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;}
@@ -117,7 +120,21 @@
   .slide .tmin{width:64px;font-family:var(--mono);padding:4px 6px;}
   .slide .flags[hidden]{display:none;}
   .slide .flags{font-size:11px;color:var(--muted);font-family:var(--mono);}
-  .slide-actions{display:flex;gap:6px;margin-bottom:8px;}
+  .slide-actions{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;}
+  .slide-actions input[type=file]{display:none;}
+  .lookrow{display:flex;gap:8px;margin-bottom:8px;}
+  .lookrow[hidden]{display:none;}
+  .lookrow label{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+  .lookrow select{width:100%;}
+  .slide .sbg{padding:3px 6px;font-size:12px;}
+  .field.bad{border-color:var(--danger);}
+  .show .media{position:absolute;inset:0;pointer-events:none;z-index:1;}
+  .show .media video,.show .media a{position:absolute;pointer-events:auto;}
+  .show .media video{background:#000;object-fit:contain;}
+  .show .media a{cursor:pointer;border-radius:1vw;}
+  .show .media a:hover{box-shadow:0 0 0 3px var(--accent);}
+  .show.inking .media *{pointer-events:none;}
+  .show .covers{z-index:2;}
   /* text slides and cropping, in the stage */
   .textedit{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:8px;background:#fff;padding:16px;
     border-radius:12px;box-shadow:var(--shadow);}
@@ -248,6 +265,22 @@
   .dlg .opt input{accent-color:var(--board);}
   .dlg .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}
   .dlg hr{border:none;border-top:1px solid var(--line);margin:8px 0;}
+  .dlg.wide{width:min(860px,94vw);}
+  .reuse-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;max-height:56vh;overflow:auto;margin-top:10px;padding:2px;}
+  .reuse-grid label{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:9px;padding:6px;cursor:pointer;font-size:12px;color:var(--muted);}
+  .reuse-grid label:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+  .reuse-grid img{width:100%;aspect-ratio:var(--aspect,16/9);object-fit:contain;background:var(--panel-2);border-radius:5px;}
+  .reuse-grid input{accent-color:var(--board);}
+  /* arranging the parts of a slide */
+  .arrange{cursor:default;overflow:hidden;}
+  .arrange .af{position:absolute;outline:1px dashed rgba(31,61,53,.45);cursor:move;touch-action:none;}
+  .arrange .af img{width:100%;height:100%;display:block;pointer-events:none;}
+  .arrange .af.on{outline:2px solid var(--accent);z-index:2;}
+  .arrange .ah{position:absolute;width:14px;height:14px;background:#fff;border:2px solid var(--accent);border-radius:3px;z-index:3;}
+  .arrange .ah.nw{left:-8px;top:-8px;cursor:nwse-resize;} .arrange .ah.ne{right:-8px;top:-8px;cursor:nesw-resize;}
+  .arrange .ah.sw{left:-8px;bottom:-8px;cursor:nesw-resize;} .arrange .ah.se{right:-8px;bottom:-8px;cursor:nwse-resize;}
+  .arrange .gd{position:absolute;background:#d62f8a;z-index:4;pointer-events:none;}
+  .arrange .gd.v{top:0;bottom:0;width:1px;} .arrange .gd.h{left:0;right:0;height:1px;}
   #printArea{display:none;}
   @media print{
     body > *:not(#printArea){display:none !important;}
@@ -287,10 +320,10 @@
     <div class="brand"><span class="mark"></span>Lesson Slides <small>show a worksheet one question at a time</small></div>
     <div class="spacer"></div>
     <button class="btn" id="openBtn"><span class="ic">📄</span>Choose PDF…</button>
-    <button class="btn" id="pasteBtn" title="Paste a screenshot as a slide (Ctrl+V)"><span class="ic">📋</span>Paste screenshot</button>
+    <button class="btn" id="pasteBtn" title="Paste a screenshot as a slide (Ctrl+V)"><span class="ic">📋</span>Paste</button>
     <button class="btn" id="exportBtn" disabled title="Save the slides as a PDF with the whole lesson inside it"><span class="ic">⬇</span>Export PDF</button>
     <button class="btn" id="handoutBtn" disabled title="Print the slides for students, with lines to write on"><span class="ic">🖨</span>Handouts</button>
-    <button class="btn" id="pvBtn" disabled title="Present here, with your notes and the next slide in a window of their own"><span class="ic">🖥</span>Presenter view</button>
+    <button class="btn" id="pvBtn" disabled title="Present here, with your notes and the next slide in a window of their own"><span class="ic">🖥</span>Presenter</button>
     <button class="btn primary" id="presentBtn" disabled><span class="ic">▶</span>Present</button>
   </header>
   <div class="main">
@@ -303,6 +336,10 @@
           <button class="btn small" id="dupBtn" title="Make a copy of this lesson, to change for another class or next year" hidden>⧉ Copy</button>
         </div>
         <input class="field titlein" id="titleIn" placeholder="Lesson name" aria-label="Lesson name" maxlength="120" hidden>
+        <div class="lookrow" id="lookRow" hidden>
+          <label>Slide colour<select class="field" id="bgSel"></select></label>
+          <label>Text size<select class="field" id="sizeSel"></select></label>
+        </div>
         <label class="drop" id="drop">
           <input type="file" id="file" accept="application/pdf,.pdf">
           <span id="dropText">Drop a PDF lesson here, or click to choose one.</span>
@@ -312,7 +349,14 @@
       </div>
       <div class="section">
         <h2 class="section-title" id="slidesTitle">2 · Slides</h2>
-        <div class="slide-actions"><button class="btn small" id="addText" title="A slide you type: a title, instructions or an exit ticket">+ Text slide</button></div>
+        <div class="slide-actions">
+          <button class="btn small" id="addText" title="A slide you type: a title, instructions or an exit ticket">+ Text slide</button>
+          <button class="btn small" id="addPic" title="A picture from a file (or paste one with Ctrl+V)">+ Picture</button>
+          <button class="btn small" id="addVid" title="A video file that plays on the slide">+ Video</button>
+          <button class="btn small" id="addLink" title="A link to a web page or an online video, opened with a click while presenting">+ Link</button>
+          <button class="btn small" id="reuseBtn" title="Copy slides from another lesson into this one">+ From another lesson</button>
+          <input type="file" id="picFile" accept="image/*" multiple><input type="file" id="vidFile" accept="video/*">
+        </div>
         <ul class="slides" id="slides"></ul>
         <p class="hint" id="slidesNote">Drag a box around a question on the page, or paste a screenshot (Ctrl+V). Each one is a new slide.</p>
         <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Mark a part as an <b>answer</b> (the A on its chip) and it stays hidden until you click it or press A. <b>⋯</b> holds notes for presenter view and a timer that starts by itself. Click a screenshot slide to crop it, or a text slide to edit it. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
@@ -325,6 +369,8 @@
     </aside>
     <section class="stage">
       <div class="stage-bar">
+        <button class="btn small" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+        <button class="btn small" id="redoBtn" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo" disabled>↷</button>
         <button class="btn small" id="pgPrev" aria-label="Previous page" disabled>‹</button>
         <span class="pg" id="pgLabel">–</span>
         <button class="btn small" id="pgNext" aria-label="Next page" disabled>›</button>
@@ -332,6 +378,7 @@
         <div class="spacer"></div>
         <button class="btn small" id="cancelAdd" hidden>Cancel</button>
         <button class="btn small" id="cropAll" hidden>Whole picture</button>
+        <button class="btn small" id="fitBtn" hidden title="Go back to laying the parts out by themselves">Size to fit</button>
         <button class="btn small primary" id="doneEdit" hidden>Done</button>
       </div>
       <div class="scroller" id="scroller">
@@ -392,6 +439,7 @@
   </div>
   <div class="pres" id="pres">
     <div class="covers" id="covers"><div class="cover draft" hidden></div></div>
+    <div class="media" id="media"></div>
     <canvas class="ink" id="ink"></canvas>
   </div>
   <div class="spot" id="spot" hidden></div>
@@ -423,6 +471,15 @@
     <label class="opt"><input type="checkbox" id="hoHide" checked> Leave covered parts and answers blank</label>
     <label class="opt"><input type="checkbox" id="hoName" checked> A name and date line at the top</label>
     <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="print">🖨 Print…</button></div>
+  </form>
+</dialog>
+<dialog class="dlg wide" id="reuseDlg">
+  <form method="dialog">
+    <h2 class="section-title">Copy slides from another lesson</h2>
+    <select class="field" id="reuseFrom" aria-label="Lesson to copy from" style="width:100%"></select>
+    <p class="hint" id="reuseMsg"></p>
+    <div class="reuse-grid" id="reuseGrid"></div>
+    <div class="row"><button class="btn small" type="button" id="reuseAll">Select all</button><span class="spacer"></span><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="copy" id="reuseGo" disabled>Copy slides</button></div>
   </form>
 </dialog>
 <div id="printArea"></div>
@@ -463,22 +520,40 @@
   // lesson = { id, title, name, size, bytes (ArrayBuffer, or null for pictures only), images:{ id:{ blob, w, h (pixels) } },
   //   slides:[{ id, boxes:[{ page (from 0), r:{x,y,w,h} as page fractions } or { img:id } for a whole picture] }] }
   let lesson = null, js = null, sizes = [], gen = 0;
-  let page = 0, sel = null, addTo = null, coverEdit = null, partEdit = null, seq = 0;   // partEdit = { id, bi }: crop a picture or type a text part
+  let page = 0, sel = null, addTo = null, coverEdit = null, partEdit = null, arrangeEdit = null, seq = 0;   // partEdit = { id, bi }: crop a picture or type a text part
   const moreOpen = new Set();
   const newId = () => 's' + Date.now().toString(36) + (seq++);
   const slideById = id => lesson && lesson.slides.find(s => s.id === id);
   // A screenshot pixel counts as 3/4 of a point (96 px to the inch), so a picture sits beside a page box at a sensible size.
   const PX = 0.75;
-  const boxDims = b => b.img ? { w:lesson.images[b.img].w * PX * (b.crop ? b.crop.w : 1), h:lesson.images[b.img].h * PX * (b.crop ? b.crop.h : 1) }
-    : b.txt ? textLayout(b.txt)
+  const boxDims = (b, k) => b.img ? { w:lesson.images[b.img].w * PX * (b.crop ? b.crop.w : 1), h:lesson.images[b.img].h * PX * (b.crop ? b.crop.h : 1) }
+    : b.txt ? textLayout(b.txt, k || 1)
+    : b.link ? { w:1000, h:200 }
     : { w:b.r.w * sizes[b.page].w, h:b.r.h * sizes[b.page].h };   // in points
+
+  // ---------- the look: the slide colour (a lesson's, or one slide's own), a dark mode for projectors, and the text size
+  const BGS = {
+    white:{ name:'White', bg:'#ffffff', ink:'#16241f' },
+    cream:{ name:'Cream', bg:'#fbf5e6', ink:'#2a2418' },
+    mint:{ name:'Mint', bg:'#e8f3ec', ink:'#16241f' },
+    sky:{ name:'Sky', bg:'#e6eff9', ink:'#13233a' },
+    dark:{ name:'Dark, for projectors (pages shown light on dark)', bg:'#121816', ink:'#eef3f0', dark:true }
+  };
+  const TEXT_SIZES = { s:{ name:'Small', k:0.8 }, m:{ name:'Medium', k:1 }, l:{ name:'Large', k:1.3 }, xl:{ name:'Extra large', k:1.65 } };
+  function lookOf(slide){
+    const st = (lesson && lesson.style) || { bg:'white', size:'m' }, id = (slide && slide.bg) || st.bg, b = BGS[id] || BGS.white;
+    return { bg:b.bg, ink:b.ink, dark:!!b.dark, k:(TEXT_SIZES[st.size] || TEXT_SIZES.m).k, key:id + '|' + st.size };
+  }
+  const isVideo = b => !!(b && b.img && lesson && lesson.images[b.img] && lesson.images[b.img].kind === 'video');
+  const safeUrl = u => { u = String(u || '').trim().slice(0, 2000); return /^https?:\/\/\S+$/i.test(u) ? u : ''; };
 
   // ---------- typed text (a title and lines of text; "- " starts a bullet), laid out 1000 points wide
   const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   const textCache = new Map();
   let measurer = null;
-  function textLayout(t){
-    const key = t.t + '\u0000' + t.b;
+  function textLayout(t, k){
+    k = k || 1;
+    const key = k + '\u0000' + t.t + '\u0000' + t.b;
     if (textCache.has(key)) return textCache.get(key);
     measurer = measurer || document.createElement('canvas').getContext('2d');
     const W = 1000, pad = 36, max = W - pad * 2, lines = [];
@@ -495,29 +570,50 @@
     };
     let y = pad;
     const title = t.t.trim(), body = t.b.replace(/\s+$/, '');
-    if (title) wrap(title, '700 64px ' + FONT, 64, 78, 0, false, body ? 'left' : 'center');
-    if (title && body) y += 22;
+    const T = 64 * k, B = 40 * k;
+    if (title) wrap(title, '700 ' + T + 'px ' + FONT, T, T * 1.22, 0, false, body ? 'left' : 'center');
+    if (title && body) y += 22 * k;
     if (body) for (const para of body.split('\n')){
-      if (!para.trim()){ y += 22; continue; }
+      if (!para.trim()){ y += 22 * k; continue; }
       const m = /^\s*[-•*]\s+(.*)$/.exec(para);
-      wrap(m ? m[1] : para, '400 40px ' + FONT, 40, 54, m ? 44 : 0, !!m, 'left');
+      wrap(m ? m[1] : para, '400 ' + B + 'px ' + FONT, B, B * 1.35, m ? B * 1.1 : 0, !!m, 'left');
     }
     const out = { w:W, h:Math.max(140, y + pad - 12), lines, centred:!!title && !body };
     if (textCache.size > 200) textCache.clear();
     textCache.set(key, out);
     return out;
   }
-  function textBox(b, scale){
-    const L = textLayout(b.txt), c = document.createElement('canvas');
+  function textBox(b, scale, look){
+    const L = textLayout(b.txt, look.k), c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(L.w * scale)); c.height = Math.max(1, Math.round(L.h * scale));
     const ctx = c.getContext('2d');
-    ctx.scale(scale, scale); ctx.fillStyle = '#16241f'; ctx.textBaseline = 'alphabetic';
+    ctx.scale(scale, scale); ctx.fillStyle = look.ink; ctx.textBaseline = 'alphabetic';
     if (!b.txt.t.trim() && !b.txt.b.trim()){ ctx.fillStyle = '#9aa6a1'; ctx.font = 'italic 400 40px ' + FONT; ctx.textAlign = 'center'; ctx.fillText('(type the text)', L.w / 2, L.h / 2 + 14); return c; }
     for (const ln of L.lines){
       ctx.font = ln.font;
       if (ln.align === 'center'){ ctx.textAlign = 'center'; ctx.fillText(ln.text, L.w / 2, ln.y); }
-      else { ctx.textAlign = 'left'; ctx.fillText(ln.text, ln.x, ln.y); if (ln.bullet) ctx.fillText('•', ln.x - 30, ln.y); }
+      else { ctx.textAlign = 'left'; ctx.fillText(ln.text, ln.x, ln.y); if (ln.bullet) ctx.fillText('•', ln.x - 30 * look.k, ln.y); }
     }
+    return c;
+  }
+  // A link: a card with its label and address. While presenting, clicking it opens the link in a new tab.
+  const isVideoUrl = u => /youtube\.com|youtu\.be|vimeo\.com|\.(mp4|webm|mov)(\?|$)/i.test(u);
+  function linkBox(b, scale, look){
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(1000 * scale)); c.height = Math.max(1, Math.round(200 * scale));
+    const ctx = c.getContext('2d'); ctx.scale(scale, scale);
+    ctx.fillStyle = look.dark ? '#1d2824' : '#ffffff'; ctx.strokeStyle = look.dark ? '#3a4a44' : '#c9d2ce'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(4, 4, 992, 192, 26) : ctx.rect(4, 4, 992, 192); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e0982e'; ctx.beginPath(); ctx.arc(100, 100, 60, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    if (isVideoUrl(b.link.u)){ ctx.beginPath(); ctx.moveTo(82, 68); ctx.lineTo(132, 100); ctx.lineTo(82, 132); ctx.closePath(); ctx.fill(); }
+    else { ctx.font = '700 64px ' + FONT; ctx.textAlign = 'center'; ctx.fillText('↗', 100, 122); }
+    const fit = (t, w) => { if (ctx.measureText(t).width <= w) return t; while (t && ctx.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
+    let host = ''; try { host = new URL(b.link.u).host; } catch(e){}
+    ctx.textAlign = 'left'; ctx.fillStyle = look.ink; ctx.font = '700 46px ' + FONT;
+    ctx.fillText(fit(b.link.t.trim() || host || '(add the link)', 760), 190, 92);
+    ctx.fillStyle = look.dark ? '#9fb3ab' : '#67756f'; ctx.font = '400 26px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText(fit(b.link.u || 'https://…', 760), 190, 142);
     return c;
   }
 
@@ -549,10 +645,7 @@
   const titleFrom = name => name ? name.replace(/\.pdf$/i, '') : 'Untitled lesson';
   function save(){
     if (!lesson) return;
-    // drop pictures no slide uses any more
-    const used = {};
-    lesson.slides.forEach(s => s.boxes.forEach(b => { if (b.img && lesson.images[b.img]) used[b.img] = lesson.images[b.img]; }));
-    lesson.images = used;
+    recordHist();
     if (pending && pending !== lesson) flushSave();
     pending = lesson;
     clearTimeout(saveTimer); saveTimer = setTimeout(flushSave, 250);
@@ -561,7 +654,10 @@
     clearTimeout(saveTimer);
     const l = pending; pending = null;
     if (!l) return Promise.resolve();
-    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, images:l.images, slides:l.slides };
+    // Only the pictures a slide uses are saved (the rest stay in memory, so Undo can bring a slide back).
+    const used = {};
+    l.slides.forEach(s => s.boxes.forEach(b => { if (b.img && l.images[b.img]) used[b.img] = l.images[b.img]; }));
+    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, images:used, slides:l.slides, style:l.style };
     lessonsIdx = [{ id:l.id, title:l.title, count:l.slides.length, updated:Date.now() }, ...lessonsIdx.filter(e => e.id !== l.id)];
     renderLessons();
     return dbRun('readwrite', s => { s.put(rec, 'L:' + l.id); s.put(lessonsIdx, 'lessons'); s.put(l.id, 'current'); }).catch(warnSave);
@@ -573,7 +669,8 @@
   }
   function close(){   // nothing open: the next PDF or screenshot starts a new lesson
     if (js) js.destroy();
-    lesson = null; js = null; sizes = []; gen++; sel = addTo = coverEdit = partEdit = null; clearCaches();
+    lesson = null; js = null; sizes = []; gen++; sel = addTo = coverEdit = partEdit = arrangeEdit = null; clearCaches();
+    hist = { id:null, stack:[], i:0, at:0 }; renderUndo();
     dbRun('readwrite', s => s.put(null, 'current')).catch(() => {});
   }
   async function openLesson(id){
@@ -609,6 +706,38 @@
         : 'This file could not be read as a PDF.');
     }
   }
+  // ---------- undo and redo: snapshots of the slides (and the title and look), per open lesson
+  let hist = { id:null, stack:[], i:0, at:0 };
+  const histNow = () => JSON.stringify({ t:lesson.title, s:lesson.slides, st:lesson.style || null });
+  function recordHist(){
+    if (!lesson) return;
+    const now = histNow();
+    if (hist.id !== lesson.id){ hist = { id:lesson.id, stack:[now], i:0, at:0 }; return; }
+    if (now === hist.stack[hist.i]) return;
+    hist.stack.length = hist.i + 1;
+    // Typing (several changes within a moment) is one step.
+    if (hist.i > 0 && Date.now() - hist.at < 700) hist.stack[hist.i] = now;
+    else { hist.stack.push(now); if (hist.stack.length > 100) hist.stack.shift(); hist.i = hist.stack.length - 1; }
+    hist.at = Date.now();
+    renderUndo();
+  }
+  function undoRedo(step){
+    if (!lesson || hist.id !== lesson.id) return;
+    const j = hist.i + step;
+    if (j < 0 || j >= hist.stack.length) return;
+    hist.i = j; hist.at = 0;
+    const st = JSON.parse(hist.stack[j]);
+    lesson.title = st.t; lesson.slides = st.s; lesson.style = st.st || undefined;
+    if (!slideById(sel)) sel = lesson.slides[0] ? lesson.slides[0].id : null;
+    addTo = coverEdit = partEdit = arrangeEdit = null; sheetKey = ''; listKey = '';
+    save(); render(); renderUndo();
+  }
+  function renderUndo(){
+    const on = lesson && hist.id === lesson.id;
+    $('undoBtn').disabled = !on || hist.i <= 0;
+    $('redoBtn').disabled = !on || hist.i >= hist.stack.length - 1;
+  }
+
   async function load(rec, opened){
     let doc = null;
     const sz = [];
@@ -634,6 +763,7 @@
       if (typeof b.img === 'string'){
         if (lesson.images[b.img]){ o = { img:b.img }; const c = rect(b.crop); if (c && c.w > 0 && c.h > 0) o.crop = c; }
       } else if (b.txt && typeof b.txt === 'object') o = { txt:{ t:String(b.txt.t || '').slice(0, 300), b:String(b.txt.b || '').slice(0, 5000) } };
+      else if (b.link && typeof b.link === 'object') o = { link:{ u:safeUrl(b.link.u), t:String(b.link.t || '').slice(0, 200) } };
       else if (Number.isInteger(b.page) && b.page >= 0 && b.page < sizes.length && rect(b.r)) o = { page:b.page, r:rect(b.r) };
       if (o && b.ans) o.ans = true;
       return o;
@@ -643,10 +773,16 @@
       boxes:(Array.isArray(s.boxes) ? s.boxes : []).map(box).filter(Boolean),
       covers:(Array.isArray(s.covers) ? s.covers : []).map(rect).filter(r => r && r.w > 0 && r.h > 0),
       notes:typeof s.notes === 'string' ? s.notes.slice(0, 10000) : '',
-      timer:Math.min(180, Math.max(0, +s.timer || 0))
+      timer:Math.min(180, Math.max(0, +s.timer || 0)),
+      bg:BGS[s.bg] ? s.bg : undefined,
+      pos:Array.isArray(s.pos) ? s.pos.map(rect) : undefined
     })).filter(s => s.boxes.length);
-    page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = coverEdit = partEdit = null;
+    lesson.slides.forEach(s => { if (!s.pos || s.pos.length !== s.boxes.length || s.pos.some(r => !r || r.w <= 0 || r.h <= 0)) delete s.pos; if (!s.bg) delete s.bg; });
+    const st = rec.style && typeof rec.style === 'object' ? rec.style : {};
+    lesson.style = { bg:BGS[st.bg] ? st.bg : 'white', size:TEXT_SIZES[st.size] ? st.size : 'm' };
+    page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = coverEdit = partEdit = arrangeEdit = null;
     clearCaches();
+    hist = { id:lesson.id, stack:[histNow()], i:0, at:0 }; renderUndo();
   }
   // A PDF starts a new lesson, unless the open lesson has no PDF yet (only screenshots): then it joins it.
   // A PDF made by Export PDF brings back the whole lesson inside it.
@@ -675,8 +811,8 @@
   document.addEventListener('drop', e => {
     if (!isFileDrag(e)) return;
     e.preventDefault(); $('drop').classList.remove('over');
-    const files = [...e.dataTransfer.files], pics = files.filter(f => /^image\//.test(f.type));
-    if (pics.length) addPictures(pics); else openFile(files[0]);
+    const files = [...e.dataTransfer.files], pics = files.filter(f => /^image\//.test(f.type)), vids = files.filter(f => /^video\//.test(f.type));
+    if (pics.length) addPictures(pics); else if (vids.length) addVideo(vids[0]); else openFile(files[0]);
   });
   $('clearBtn').onclick = async () => {
     if (!lesson || !confirm('Remove the lesson "' + lesson.title + '" and its slides from this browser?')) return;
@@ -687,8 +823,20 @@
   // ---------- drawing a slide (used for thumbnails and for presenting)
   // Lays the slide's boxes out at their true relative size, stacked or side by side (whichever lets
   // them be bigger), centred in a W × H area with a margin. Returns a canvas of W·dpr × H·dpr.
+  // A slide that has been arranged by hand (slide.pos: one frame per part, as fractions of the slide)
+  // puts each part in its frame, as big as fits; otherwise the parts are laid out as above.
   function slideLayout(slide, W, H, margin){
-    const items = slide.boxes.map(b => Object.assign({ b }, boxDims(b)));
+    const look = lookOf(slide);
+    const items = slide.boxes.map(b => Object.assign({ b }, boxDims(b, look.k)));
+    if (slide.pos && slide.pos.length === items.length){
+      const placed = items.map((it, i) => {
+        const p = slide.pos[i], fw = p.w * W, fh = p.h * H, sc = Math.min(fw / it.w, fh / it.h), w = it.w * sc, h = it.h * sc;
+        return { b:it.b, x:p.x * W + (fw - w) / 2, y:p.y * H + (fh - h) / 2, w, h, sc };
+      });
+      const x0 = Math.min(...placed.map(p => p.x)), y0 = Math.min(...placed.map(p => p.y));
+      const x1 = Math.max(...placed.map(p => p.x + p.w)), y1 = Math.max(...placed.map(p => p.y + p.h));
+      return { box:{ x:x0, y:y0, w:x1 - x0, h:y1 - y0 }, items:placed, look };
+    }
     const n = items.length, aw = W * (1 - 2 * margin), ah = H * (1 - 2 * margin), gap = Math.min(W, H) * 0.03;
     const sum = k => items.reduce((a, it) => a + it[k], 0), max = k => Math.max(...items.map(it => it[k]));
     const sV = Math.min(aw / max('w'), (ah - gap * (n - 1)) / sum('h'));
@@ -700,10 +848,10 @@
     let x = box.x, y = box.y;
     for (const it of items){
       const w = it.w * s, h = it.h * s;
-      placed.push({ b:it.b, x:vertical ? x + (totW - w) / 2 : x, y:vertical ? y : y + (totH - h) / 2, w, h });
+      placed.push({ b:it.b, x:vertical ? x + (totW - w) / 2 : x, y:vertical ? y : y + (totH - h) / 2, w, h, sc:s });
       if (vertical) y += h + gap; else x += w + gap;
     }
-    return { s, box, items:placed };
+    return { box, items:placed, look };
   }
   // Covers are kept as fractions of the slide's content (its boxes together), so they stay on the
   // same part of the question whatever the shape of the screen.
@@ -711,13 +859,19 @@
   const toCover = (r, L) => ({ x:(r.x - L.box.x) / L.box.w, y:(r.y - L.box.y) / L.box.h, w:r.w / L.box.w, h:r.h / L.box.h });
   async function drawSlide(slide, W, H, dpr, margin, withCovers){
     const L = slideLayout(slide, W, H, margin);
+    // On paper, always dark on white.
+    const look = withCovers === 'print' ? Object.assign({}, L.look, { bg:'#ffffff', ink:'#000000', dark:false }) : L.look;
     const out = document.createElement('canvas');
     out.width = Math.round(W * dpr); out.height = Math.round(H * dpr);
     const ctx = out.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.fillStyle = look.bg; ctx.fillRect(0, 0, out.width, out.height);
     for (const it of L.items){
-      const crop = await renderBox(it.b, L.s * dpr);
+      const crop = await renderBox(it.b, it.sc * dpr, look);
+      // Dark mode shows pages light on dark (colours kept close by turning the hue back round).
+      const flip = look.dark && it.b.page !== undefined;
+      if (flip) ctx.filter = 'invert(1) hue-rotate(180deg)';
       ctx.drawImage(crop, Math.round(it.x * dpr), Math.round(it.y * dpr), Math.round(it.w * dpr), Math.round(it.h * dpr));
+      if (flip) ctx.filter = 'none';
       crop.width = crop.height = 0;
     }
     if (withCovers === 'print'){   // handouts: covered parts and answers are left as empty boxes
@@ -740,12 +894,17 @@
     return out;
   }
   // Only the boxed part of the page: pdf.js draws with the box's corner moved to (0,0).
-  function renderBox(b, scale){
+  function renderBox(b, scale, look){
+    look = look || lookOf(null);
     if (b.img) return pictureBox(b, scale);
-    if (b.txt) return Promise.resolve(textBox(b, scale));
-    const my = gen, doc = js;
+    if (b.txt) return Promise.resolve(textBox(b, scale, look));
+    if (b.link) return Promise.resolve(linkBox(b, scale, look));
+    const my = gen;
+    return renderPage(js, b, scale, () => my !== gen);
+  }
+  function renderPage(doc, b, scale, stale){
     return enqueue(async () => {
-      if (my !== gen) throw new Error('stale');
+      if (stale && stale()) throw new Error('stale');
       const pg = await doc.getPage(b.page + 1), v1 = pg.getViewport({ scale:1 });
       const maxSide = 8000, sc = Math.min(scale, maxSide / (b.r.w * v1.width), maxSide / (b.r.h * v1.height));
       const vp = pg.getViewport({ scale:sc, offsetX:-b.r.x * v1.width * sc, offsetY:-b.r.y * v1.height * sc });
@@ -759,7 +918,7 @@
   // A whole picture, drawn at the slide's scale (capped, like a page box).
   const bitmaps = new Map();
   function bitmap(id){
-    if (!bitmaps.has(id)) bitmaps.set(id, createImageBitmap(lesson.images[id].blob));
+    if (!bitmaps.has(id)) bitmaps.set(id, createImageBitmap(lesson.images[id].poster || lesson.images[id].blob));
     return bitmaps.get(id);
   }
   async function pictureBox(b, scale){
@@ -769,10 +928,15 @@
     c.width = Math.max(1, Math.round(sw * sc)); c.height = Math.max(1, Math.round(sh * sc));
     const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bm, k.x * bm.width, k.y * bm.height, k.w * bm.width, k.h * bm.height, 0, 0, c.width, c.height);
+    if (im.kind === 'video'){   // a video shows its first frame with a play button (it plays while presenting)
+      const r = Math.min(c.width, c.height) * 0.12, cx = c.width / 2, cy = c.height / 2;
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(cx - r * .35, cy - r * .5); ctx.lineTo(cx + r * .55, cy); ctx.lineTo(cx - r * .35, cy + r * .5); ctx.closePath(); ctx.fill();
+    }
     return c;
   }
-  const slideKey = s => JSON.stringify(s.boxes);
-  const lookKey = s => JSON.stringify([s.boxes, s.covers]);   // what a thumbnail shows
+  const slideKey = s => JSON.stringify([s.boxes, s.pos, lookOf(s).key]);
+  const lookKey = s => JSON.stringify([s.boxes, s.covers, s.pos, lookOf(s).key]);   // what a thumbnail shows
   const screenAspect = () => (screen.height && screen.width) ? screen.width / screen.height : 16 / 9;
 
   // ---------- caches: page images and slide thumbnails (object URLs)
@@ -824,23 +988,26 @@
         li.className = 'slide'; li.dataset.id = s.id;
         const many = s.boxes.length > 1;
         const chips = '<div class="row">' + s.boxes.map((b, bi) =>
-          '<span class="bchip' + (b.ans ? ' ans' : '') + '"><span class="lab">' + (b.img ? 'pic' : b.txt ? 'text' : 'p' + (b.page + 1)) + '</span>' +
-          (b.img ? '<button class="xbtn bedit" data-b="' + bi + '" title="Crop this screenshot" aria-label="Crop">✂</button>' : '') +
+          '<span class="bchip' + (b.ans ? ' ans' : '') + '" draggable="true" data-b="' + bi + '" title="Drag onto another slide to move this part there"><span class="lab">' + (b.img ? (isVideo(b) ? 'video' : 'pic') : b.txt ? 'text' : b.link ? 'link' : 'p' + (b.page + 1)) + '</span>' +
+          (b.img && !isVideo(b) ? '<button class="xbtn bedit" data-b="' + bi + '" title="Crop this picture" aria-label="Crop">✂</button>' : '') +
+          (b.link ? '<button class="xbtn bedit" data-b="' + bi + '" title="Edit the link" aria-label="Edit the link">✎</button>' : '') +
           (b.txt ? '<button class="xbtn bedit" data-b="' + bi + '" title="Edit the text" aria-label="Edit the text">✎</button>' : '') +
           '<button class="xbtn abtn" data-b="' + bi + '" title="' + (b.ans ? 'An answer: hidden until you click it or press A. Click to make it an ordinary part.' : 'Make this part an answer, hidden until you click it or press A') + '" aria-pressed="' + !!b.ans + '">A</button>' +
           (many ? '<button class="xbtn bdel" data-b="' + bi + '" aria-label="Remove this part">×</button>' : '') + '</span>').join('') + '</div>';
 
         li.innerHTML =
           '<span class="num" draggable="true" title="Drag to reorder">' + (i + 1) + '</span>' +
-          '<div class="body"><img class="pic" alt="Slide ' + (i + 1) + '">' +
+          '<div class="body"><img class="pic" draggable="true" title="Drag to reorder; double-click to present from here" alt="Slide ' + (i + 1) + '">' +
           '<div class="row"><button class="btn small addb" title="Draw another box for this slide">+ box</button>' +
             '<button class="btn small covb" title="Hide parts of this slide until you click them while presenting">▭ Covers' + (s.covers.length ? ' · ' + s.covers.length : '') + '</button>' +
+            '<button class="btn small arrb" title="Move and resize the parts of this slide">⤧ Arrange</button>' +
             '<button class="btn small moreb" title="Notes, a timer, and a text part" aria-expanded="' + moreOpen.has(s.id) + '">⋯</button></div>' + chips +
             '<div class="flags"></div>' +
             '<div class="more"' + (moreOpen.has(s.id) ? '' : ' hidden') + '>' +
-              '<div class="row"><button class="btn small addt" title="Add a typed part to this slide">+ text</button></div>' +
+              '<div class="row"><button class="btn small addt" title="Add a typed part to this slide">+ text</button><button class="btn small addl" title="Add a link to this slide">+ link</button></div>' +
               '<label class="mlab">Notes <span style="text-transform:none;letter-spacing:0;font-weight:500">(only you see them, in presenter view)</span><textarea class="field notes" rows="2"></textarea></label>' +
               '<label class="tline">Timer <input type="number" class="field tmin" min="0" max="180" step="0.5" placeholder="0"> min, starts by itself when this slide is shown</label>' +
+              '<label class="tline">Colour <select class="field sbg"><option value="">Same as the lesson</option>' + Object.entries(BGS).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('') + '</select></label>' +
             '</div></div>' +
           '<div class="tools">' +
             '<button class="xbtn up" aria-label="Move up"' + (i ? '' : ' disabled') + '>▲</button>' +
@@ -850,6 +1017,7 @@
         const img = li.querySelector('img');
         li.querySelector('.notes').value = s.notes || '';
         li.querySelector('.tmin').value = s.timer || '';
+        li.querySelector('.sbg').value = s.bg || '';
         showFlags(li, s);
         thumb(s).then(u => { img.src = u; }, () => {});
         ul.appendChild(li);
@@ -860,6 +1028,7 @@
       li.classList.toggle('adding', li.dataset.id === addTo);
       li.querySelector('.addb').classList.toggle('on', li.dataset.id === addTo);
       li.querySelector('.covb').classList.toggle('on', li.dataset.id === coverEdit);
+      li.querySelector('.arrb').classList.toggle('on', li.dataset.id === arrangeEdit);
       li.querySelectorAll('.bedit').forEach(b => b.classList.toggle('on', !!partEdit && partEdit.id === li.dataset.id && partEdit.bi === +b.dataset.b));
     }
     $('slidesTitle').textContent = '2 · Slides' + (slides.length ? ' · ' + slides.length : '');
@@ -872,26 +1041,30 @@
     const s = slideById(li.dataset.id), i = lesson.slides.indexOf(s);
     if (e.target.closest('.moreb')){ if (moreOpen.has(s.id)) moreOpen.delete(s.id); else moreOpen.add(s.id); return render(); }
     if (e.target.closest('.addt')){ addText(s.id); return; }
+    if (e.target.closest('.addl')){ addLink(s.id); return; }
     const ab = e.target.closest('.abtn');
     if (ab){ const b = s.boxes[+ab.dataset.b]; if (b.ans) delete b.ans; else b.ans = true; return changed(); }
     const be = e.target.closest('.bedit');
-    if (be){ sel = s.id; partEdit = { id:s.id, bi:+be.dataset.b }; addTo = coverEdit = null; return render(); }
+    if (be){ sel = s.id; partEdit = { id:s.id, bi:+be.dataset.b }; addTo = coverEdit = arrangeEdit = null; return render(); }
     if (e.target.closest('.del')){
       lesson.slides.splice(i, 1);
       if (sel === s.id) sel = (lesson.slides[i] || lesson.slides[i - 1] || {}).id || null;
       if (addTo === s.id) addTo = null;
       if (coverEdit === s.id) coverEdit = null;
+      if (arrangeEdit === s.id) arrangeEdit = null;
       if (partEdit && partEdit.id === s.id) partEdit = null;
       return changed();
     }
     if (e.target.closest('.up')) return move(i, i - 1);
     if (e.target.closest('.down')) return move(i, i + 1);
     const bd = e.target.closest('.bdel');
-    if (bd){ s.boxes.splice(+bd.dataset.b, 1); partEdit = null; return changed(); }
+    if (bd){ const i = +bd.dataset.b; s.boxes.splice(i, 1); if (s.pos) s.pos.splice(i, 1); partEdit = null; return changed(); }
     sel = s.id;
-    if (e.target.closest('.addb')){ addTo = addTo === s.id ? null : s.id; coverEdit = partEdit = null; }
-    else if (e.target.closest('.covb')){ coverEdit = coverEdit === s.id ? null : s.id; addTo = partEdit = null; }
+    if (e.target.closest('.addb')){ addTo = addTo === s.id ? null : s.id; coverEdit = partEdit = arrangeEdit = null; }
+    else if (e.target.closest('.covb')){ coverEdit = coverEdit === s.id ? null : s.id; addTo = partEdit = arrangeEdit = null; }
+    else if (e.target.closest('.arrb')){ arrangeEdit = arrangeEdit === s.id ? null : s.id; addTo = partEdit = coverEdit = null; }
     else if (coverEdit) coverEdit = s.id;   // covering: another slide's covers
+    else if (arrangeEdit) arrangeEdit = s.id;
     else {
       // A slide from the PDF shows its page; a screenshot or text slide opens it to crop or type.
       const pb = s.boxes.findIndex(b => b.page !== undefined);
@@ -907,6 +1080,7 @@
   });
   $('slides').addEventListener('input', e => {
     const li = e.target.closest('.slide'), s = li && slideById(li.dataset.id); if (!s) return;
+    if (e.target.classList.contains('sbg')){ if (e.target.value) s.bg = e.target.value; else delete s.bg; return changed(); }
     if (e.target.classList.contains('notes')) s.notes = e.target.value.slice(0, 10000);
     else if (e.target.classList.contains('tmin')) s.timer = Math.min(180, Math.max(0, +e.target.value || 0));
     else return;
@@ -917,22 +1091,47 @@
     const t = [s.notes && s.notes.trim() ? 'notes' : '', s.timer ? '⏱ ' + s.timer + ' min' : ''].filter(Boolean).join(' · ');
     const el = li.querySelector('.flags'); el.textContent = t; el.hidden = !t;
   }
+  function movePart(fromId, bi, toId){
+    const from = slideById(fromId), to = slideById(toId);
+    if (!from || !to || !from.boxes[bi]) return;
+    const [b] = from.boxes.splice(bi, 1);
+    to.boxes.push(b);
+    delete from.pos; delete to.pos;   // both go back to the automatic layout
+    const gone = !from.boxes.length;
+    if (gone) lesson.slides.splice(lesson.slides.indexOf(from), 1);
+    sel = to.id; partEdit = coverEdit = arrangeEdit = null;
+    changed();
+    toast('Moved to slide ' + (lesson.slides.indexOf(to) + 1) + '.' + (gone ? ' Its old slide was left empty, so it is gone (Undo brings it back).' : ''));
+  }
   function move(from, to){
     if (to < 0 || to >= lesson.slides.length || from === to) return;
     const [s] = lesson.slides.splice(from, 1);
     lesson.slides.splice(to, 0, s);
     changed();
   }
-  // Reorder by dragging a slide's number onto another slide.
-  let dragId = null;
+  // Reorder by dragging a slide (its picture or number) onto another slide; drag a part's chip onto
+  // another slide to move that part there.
+  let dragId = null, dragPart = null;
   $('slides').addEventListener('dragstart', e => {
     const li = e.target.closest('.slide'); if (!li) return;
+    const chip = e.target.closest && e.target.closest('.bchip');
+    if (chip){
+      dragPart = { id:li.dataset.id, bi:+chip.dataset.b }; e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', 'part'); e.stopPropagation(); return;
+    }
+    if (!e.target.closest || !e.target.closest('.num, .pic')){ e.preventDefault(); return; }
     dragId = li.dataset.id; e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.setDragImage(li, 20, 20);
     li.classList.add('dragging');
   });
   const dropMarks = () => $('slides').querySelectorAll('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
   $('slides').addEventListener('dragover', e => {
+    if (dragPart){
+      const li = e.target.closest('.slide');
+      $('slides').querySelectorAll('.drop-into').forEach(el => el !== li && el.classList.remove('drop-into'));
+      if (li && li.dataset.id !== dragPart.id){ e.preventDefault(); li.classList.add('drop-into'); }
+      return;
+    }
     if (!dragId) return;
     const li = e.target.closest('.slide'); if (!li) return;
     e.preventDefault(); dropMarks();
@@ -940,6 +1139,12 @@
     li.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
   });
   $('slides').addEventListener('drop', e => {
+    if (dragPart){
+      e.preventDefault(); e.stopPropagation();
+      const li = e.target.closest('.slide');
+      if (li && li.dataset.id !== dragPart.id) movePart(dragPart.id, dragPart.bi, li.dataset.id);
+      return;
+    }
     if (!dragId) return;
     e.preventDefault(); e.stopPropagation();
     const li = e.target.closest('.slide');
@@ -952,7 +1157,8 @@
     }
   });
   $('slides').addEventListener('dragend', () => {
-    dragId = null; dropMarks();
+    dragId = dragPart = null; dropMarks();
+    $('slides').querySelectorAll('.drop-into').forEach(el => el.classList.remove('drop-into'));
     $('slides').querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
   });
 
@@ -962,8 +1168,10 @@
   function renderSheet(){
     const wrap = $('sheetWrap');
     if (lesson && slideById(coverEdit)) return renderCoverEditor(wrap, slideById(coverEdit));
+    if (lesson && slideById(arrangeEdit)) return renderArranger(wrap, slideById(arrangeEdit));
     const pe = editingPart();
     if (pe && pe.b.txt) return renderTextEditor(wrap, pe);
+    if (pe && pe.b.link) return renderLinkEditor(wrap, pe);
     if (pe && pe.b.img) return renderCropper(wrap, pe);
     if (!lesson || !lesson.bytes){ wrap.innerHTML = ''; sheetKey = ''; return; }
     const key = gen + '|' + page;
@@ -987,7 +1195,7 @@
   }
   function editingPart(){
     const sl = partEdit && slideById(partEdit.id), b = sl && sl.boxes[partEdit.bi];
-    if (!b || !(b.txt || b.img)){ partEdit = null; return null; }
+    if (!b || !(b.txt || b.link || (b.img && !isVideo(b)))){ partEdit = null; return null; }
     return { sl, b, bi:partEdit.bi };
   }
   // Typing a text part: the form, and the slide as it will look.
@@ -1016,6 +1224,38 @@
     ti.oninput = tb.oninput = typed;
     preview();
   }
+  // A link: its address and a label, with the card as it will look.
+  function renderLinkEditor(wrap, pe){
+    const key = 'link|' + pe.sl.id + '|' + pe.bi;
+    if (key === sheetKey) return;
+    sheetKey = key;
+    wrap.innerHTML = '<div class="textedit"><label class="mlab">Address</label><input class="field te-u" type="url" placeholder="https://www.youtube.com/watch?v=…">' +
+      '<label class="mlab">Label</label><input class="field te-t" maxlength="200" placeholder="Such as: Video: how volcanoes form">' +
+      '<p class="hint" style="margin:0">While presenting, click the card to open the link in a new tab. The address must start with https:// or http://.</p>' +
+      '<label class="mlab">How it looks</label><img alt="Preview of the slide"></div>';
+    const f = wrap.firstChild, tu = f.querySelector('.te-u'), tt = f.querySelector('.te-t');
+    f.style.setProperty('--aspect', String(screenAspect()));
+    tu.value = pe.b.link.u; tt.value = pe.b.link.t;
+    const preview = () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        const W = 960, H = Math.round(W / screenAspect());
+        drawSlide(pe.sl, W, H, 1, 0.03, true).then(c => toUrl(c, 0.9)).then(u => {
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          previewUrl = u; if (sheetKey === key) f.querySelector('img').src = u;
+        }, () => {});
+      }, 150);
+    };
+    const typed = () => {
+      let u = tu.value.trim();
+      if (u && !/^[a-z]+:/i.test(u)) u = 'https://' + u;   // "youtube.com/..." is fine too
+      pe.b.link = { u:safeUrl(u), t:tt.value.slice(0, 200) };
+      tu.classList.toggle('bad', !!tu.value.trim() && !pe.b.link.u);
+      save(); renderList(); preview();
+    };
+    tu.oninput = tt.oninput = typed;
+    preview();
+  }
   // Cropping a screenshot: the whole picture, with the part that is shown boxed.
   const picUrls = new Map();
   const picUrl = id => { if (!picUrls.has(id)) picUrls.set(id, URL.createObjectURL(lesson.images[id].blob)); return picUrls.get(id); };
@@ -1033,6 +1273,190 @@
     if (pe.b.crop){ const el = document.createElement('div'); el.className = 'bx sel'; place(el, pe.b.crop); layer.appendChild(el); }
     const d = wrap.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
   }
+
+  // Arranging: each part in a frame that can be dragged, or resized from a corner (keeping its shape).
+  // Edges and centres snap to the slide's middle and margins and to the other parts, with a pink guide.
+  let arrDrag = null;
+  function renderArranger(wrap, sl){
+    const CH = Math.round(CW / screenAspect()), look = lookOf(sl);
+    const key = 'arr|' + gen + '|' + sl.id + '|' + JSON.stringify(sl.boxes) + look.key;
+    if (key !== sheetKey){
+      sheetKey = key;
+      wrap.innerHTML = '<div class="sheet arrange"></div>';
+      const c = wrap.firstChild;
+      c.style.aspectRatio = CW + ' / ' + CH; c.style.background = look.bg;
+      sl.boxes.forEach((b, i) => {
+        const f = document.createElement('div');
+        f.className = 'af'; f.dataset.i = i;
+        f.innerHTML = '<img alt=""><span class="ah nw"></span><span class="ah ne"></span><span class="ah sw"></span><span class="ah se"></span>';
+        renderBox(b, 1.2, look).then(cv => {   // on the slide's own colour (a JPEG has no see-through parts)
+          const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height;
+          const ctx = o.getContext('2d'); ctx.fillStyle = look.bg; ctx.fillRect(0, 0, o.width, o.height);
+          if (look.dark && b.page !== undefined) ctx.filter = 'invert(1) hue-rotate(180deg)';
+          ctx.drawImage(cv, 0, 0); cv.width = cv.height = 0;
+          return toUrl(o, 0.9);
+        }).then(u => { if (sheetKey === key) f.querySelector('img').src = u; else URL.revokeObjectURL(u); }, () => {});
+        c.appendChild(f);
+      });
+      arrangeDrag(c, sl, CW, CH);
+    }
+    placeFrames(wrap.firstChild, sl, CW, CH);
+  }
+  function framesOf(sl, W, H){   // the parts as they are shown, as fractions of the slide
+    return slideLayout(sl, W, H, 0.03).items.map(it => ({ x:it.x / W, y:it.y / H, w:it.w / W, h:it.h / H }));
+  }
+  function placeFrames(c, sl, W, H){
+    const fr = framesOf(sl, W, H);
+    c.querySelectorAll('.af').forEach(f => place(f, fr[+f.dataset.i]));
+  }
+  function arrangeDrag(c, sl, W, H){
+    const M = 0.03, SNAP = 0.008;
+    const guides = (xs, ys) => {
+      c.querySelectorAll('.gd').forEach(g => g.remove());
+      xs.forEach(x => { const g = document.createElement('div'); g.className = 'gd v'; g.style.left = x * 100 + '%'; c.appendChild(g); });
+      ys.forEach(y => { const g = document.createElement('div'); g.className = 'gd h'; g.style.top = y * 100 + '%'; c.appendChild(g); });
+    };
+    // The nearest snap for any of the given edges (offsets from the moving value), or none.
+    const snap = (vals, targets) => {
+      let best = null;
+      for (const v of vals) for (const t of targets){ const d = t - v.at; if (Math.abs(d) < SNAP && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line:t }; }
+      return best;
+    };
+    c.addEventListener('pointerdown', e => {
+      const f = e.target.closest('.af'); if (!f || e.button !== 0) return;
+      e.preventDefault(); c.setPointerCapture(e.pointerId);
+      if (!sl.pos) sl.pos = framesOf(sl, W, H);   // the first move fixes the automatic layout in place
+      const i = +f.dataset.i, h = e.target.closest('.ah'), bd = c.getBoundingClientRect();
+      c.querySelectorAll('.af.on').forEach(x => x.classList.remove('on')); f.classList.add('on');
+      arrDrag = { i, corner:h ? h.classList[1] : null, start:{ x:(e.clientX - bd.left) / bd.width, y:(e.clientY - bd.top) / bd.height }, orig:Object.assign({}, sl.pos[i]), bd };
+    });
+    c.addEventListener('pointermove', e => {
+      if (!arrDrag) return;
+      const { i, corner, start, orig, bd } = arrDrag, p = { x:(e.clientX - bd.left) / bd.width, y:(e.clientY - bd.top) / bd.height };
+      const others = sl.pos.filter((_, j) => j !== i);
+      const tx = [M, 0.5, 1 - M].concat(...others.map(o => [o.x, o.x + o.w / 2, o.x + o.w]));
+      const ty = [M, 0.5, 1 - M].concat(...others.map(o => [o.y, o.y + o.h / 2, o.y + o.h]));
+      const r = Object.assign({}, orig), lx = [], ly = [];
+      if (!corner){
+        r.x = orig.x + p.x - start.x; r.y = orig.y + p.y - start.y;
+        const sx = snap([{ at:r.x }, { at:r.x + r.w / 2 }, { at:r.x + r.w }], tx), sy = snap([{ at:r.y }, { at:r.y + r.h / 2 }, { at:r.y + r.h }], ty);
+        if (sx){ r.x += sx.d; lx.push(sx.line); } if (sy){ r.y += sy.d; ly.push(sy.line); }
+        r.x = Math.min(1 - r.w, Math.max(0, r.x)); r.y = Math.min(1 - r.h, Math.max(0, r.y));
+      } else {
+        // Resize from a corner, keeping the part's shape; the opposite corner stays put.
+        const ar = orig.h / orig.w, west = corner === 'nw' || corner === 'sw', north = corner === 'nw' || corner === 'ne';
+        const ax = west ? orig.x + orig.w : orig.x, ay = north ? orig.y + orig.h : orig.y;
+        let ex = p.x;
+        const sx = snap([{ at:ex }], tx); if (sx){ ex += sx.d; lx.push(sx.line); }
+        let w = Math.max(0.04, Math.abs(ex - ax));
+        w = Math.min(w, west ? ax : 1 - ax, (north ? ay : 1 - ay) / ar);
+        r.w = w; r.h = w * ar; r.x = west ? ax - w : ax; r.y = north ? ay - r.h : ay;
+      }
+      sl.pos[i] = r;
+      guides(lx, ly);
+      placeFrames(c, sl, W, H);
+    });
+    const end = () => {
+      if (!arrDrag) return;
+      arrDrag = null; guides([], []);
+      changed();
+    };
+    c.addEventListener('pointerup', end);
+    c.addEventListener('pointercancel', end);
+  }
+
+  // ---------- copying slides from another lesson. Parts from its PDF come over as pictures of
+  // those parts, since this lesson has its own PDF (or none).
+  let reuseSet = null;
+  $('reuseBtn').onclick = () => {
+    const others = lessonsIdx.filter(e => !lesson || e.id !== lesson.id);
+    if (!others.length){ toast('There is no other lesson to copy from yet.'); return; }
+    $('reuseFrom').innerHTML = others.map(e => '<option value="' + e.id + '"></option>').join('');
+    [...$('reuseFrom').options].forEach((o, i) => { o.textContent = others[i].title + ' · ' + others[i].count + ' slide' + (others[i].count === 1 ? '' : 's'); });
+    $('reuseDlg').showModal();
+    loadReuse(others[0].id);
+  };
+  $('reuseFrom').onchange = e => loadReuse(e.target.value);
+  $('reuseAll').onclick = () => {
+    const boxes = [...$('reuseGrid').querySelectorAll('input')], all = boxes.every(b => b.checked);
+    boxes.forEach(b => { b.checked = !all; }); reuseCount();
+  };
+  $('reuseGrid').addEventListener('change', reuseCount);
+  function reuseCount(){
+    const n = $('reuseGrid').querySelectorAll('input:checked').length;
+    $('reuseGo').disabled = !n; $('reuseGo').textContent = n ? 'Copy ' + n + ' slide' + (n === 1 ? '' : 's') : 'Copy slides';
+  }
+  async function loadReuse(id){
+    const my = reuseSet = { id, slides:null };
+    $('reuseGrid').innerHTML = ''; $('reuseMsg').textContent = 'Getting the slides ready…'; reuseCount();
+    try {
+      const rec = await dbGet('L:' + id);
+      if (!rec) throw new Error('it is missing');
+      const out = await portable(rec);
+      if (reuseSet !== my) return;
+      my.slides = out;
+      $('reuseMsg').textContent = out.length ? 'Tick the slides to copy. They go after the selected slide, in this order.' : 'That lesson has no slides.';
+      $('reuseGrid').style.setProperty('--aspect', String(screenAspect()));
+      out.forEach((sl, i) => {
+        const lab = document.createElement('label');
+        lab.innerHTML = '<img alt=""><span><input type="checkbox" data-i="' + i + '"> Slide ' + (i + 1) + '</span>';
+        $('reuseGrid').appendChild(lab);
+        drawSlide(sl, 320, Math.round(320 / screenAspect()), 1, 0.03, true).then(c => toUrl(c, 0.85))
+          .then(u => { if (reuseSet === my) lab.querySelector('img').src = u; }, () => {});
+      });
+    } catch(e){ if (reuseSet === my) $('reuseMsg').textContent = 'Those slides could not be read: ' + e.message; }
+  }
+  // Another lesson's slides, made to stand on their own: their pictures join this lesson's (kept
+  // in memory until a slide uses them), and parts of that lesson's PDF become pictures.
+  async function portable(rec){
+    ensureLesson();
+    const imgs = rec.images || {}, slides = [];
+    const usesPdf = rec.bytes && (rec.slides || []).some(s => (s.boxes || []).some(b => b.page !== undefined));
+    const doc = usesPdf ? await openPdf(rec.bytes) : null;
+    try {
+      for (const s of rec.slides || []){
+        const boxes = [];
+        for (const b of s.boxes || []){
+          const extra = b.ans ? { ans:true } : {};
+          if (b.page !== undefined && doc && b.r){
+            const pg = await doc.getPage(b.page + 1), v = pg.getViewport({ scale:1 });
+            const wPt = b.r.w * v.width, hPt = b.r.h * v.height, sc = Math.min(4, 2200 / Math.max(wPt, hPt));
+            const cv = await renderPage(doc, b, sc);
+            const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+            cv.width = cv.height = 0;
+            const id = 'i' + Date.now().toString(36) + (seq++);
+            lesson.images[id] = { blob, w:wPt / PX, h:hPt / PX };   // same size on the slide as in its own lesson
+            boxes.push(Object.assign({ img:id }, extra));
+          } else if (b.img && imgs[b.img]){
+            const id = (imgs[b.img].kind === 'video' ? 'v' : 'i') + Date.now().toString(36) + (seq++);
+            lesson.images[id] = imgs[b.img];
+            boxes.push(Object.assign({ img:id }, b.crop ? { crop:Object.assign({}, b.crop) } : {}, extra));
+          } else if (b.txt || b.link) boxes.push(JSON.parse(JSON.stringify(b)));
+        }
+        if (!boxes.length) continue;
+        const copy = JSON.parse(JSON.stringify({ covers:s.covers || [], notes:s.notes || '', timer:s.timer || 0, bg:s.bg, pos:s.pos }));
+        if (!copy.pos || copy.pos.length !== boxes.length) delete copy.pos;
+        if (!copy.bg) delete copy.bg;
+        slides.push(Object.assign({ id:newId(), boxes }, copy));
+      }
+    } finally { if (doc) doc.destroy(); }
+    return slides;
+  }
+  $('reuseDlg').addEventListener('close', () => {
+    const set = reuseSet; reuseSet = null;
+    if ($('reuseDlg').returnValue === 'copy' && set && set.slides){
+      const pick = [...$('reuseGrid').querySelectorAll('input:checked')].map(x => set.slides[+x.dataset.i]);
+      if (pick.length){
+        let at = lesson.slides.findIndex(x => x.id === sel); at = at < 0 ? lesson.slides.length : at + 1;
+        lesson.slides.splice(at, 0, ...pick.map(sl => Object.assign(sl, { id:newId() })));
+        sel = pick[pick.length - 1].id; addTo = coverEdit = partEdit = arrangeEdit = null;
+        changed();
+        toast('Copied ' + pick.length + ' slide' + (pick.length === 1 ? '' : 's') + '.');
+        return;
+      }
+    }
+    if (lesson && !lesson.bytes && !lesson.slides.length){ close(); render(); }   // made just to hold the copies
+  });
 
   // The selected slide, large, to draw its covers on (at this screen's shape, as it is presented).
   const CW = 1200;
@@ -1089,7 +1513,7 @@
   // Into the slide waiting for another box, or else as a new slide after the selected one.
   function insertBox(b){
     const target = slideById(addTo);
-    if (target){ target.boxes.push(b); sel = target.id; addTo = null; }
+    if (target){ target.boxes.push(b); delete target.pos; sel = target.id; addTo = null; }
     else {
       const s = { id:newId(), boxes:[b], covers:[] };
       // A new slide goes after the selected one, so questions can be added in between.
@@ -1110,12 +1534,16 @@
   $('pgPrev').onclick = () => goPage(page - 1);
   $('pgNext').onclick = () => goPage(page + 1);
   $('cancelAdd').onclick = () => { addTo = null; render(); };
-  $('doneEdit').onclick = () => { coverEdit = partEdit = null; render(); };
+  $('doneEdit').onclick = () => { coverEdit = partEdit = arrangeEdit = null; render(); };
+  $('fitBtn').onclick = () => { const sl = slideById(arrangeEdit); if (sl){ delete sl.pos; sheetKey = ''; changed(); } };
   $('cropAll').onclick = () => { const pe = editingPart(); if (pe && pe.b.img){ delete pe.b.crop; changed(); } };
 
   // A typed slide (or, with + text on a slide, a typed part of it).
   function ensureLesson(){
-    if (!lesson) lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[] };
+    if (!lesson){
+      lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[], style:{ bg:'white', size:'m' } };
+      hist = { id:lesson.id, stack:[histNow()], i:0, at:0 };
+    }
     return lesson;
   }
   function addText(into){
@@ -1127,12 +1555,51 @@
     const t = $('sheetWrap').querySelector('.te-t'); if (t) t.focus();
   }
   $('addText').onclick = () => addText(null);
+  function addLink(into){
+    ensureLesson(); addTo = into || null; coverEdit = null;
+    insertBox({ link:{ u:'', t:'' } });
+    const sl = slideById(sel);
+    partEdit = { id:sl.id, bi:sl.boxes.length - 1 };
+    render();
+    const t = $('sheetWrap').querySelector('.te-u'); if (t) t.focus();
+  }
+  $('addLink').onclick = () => addLink(null);
+  $('addPic').onclick = () => $('picFile').click();
+  $('picFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addPictures(f); };
+  $('addVid').onclick = () => $('vidFile').click();
+  $('vidFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) addVideo(f); };
+  // A video file: kept with the lesson, shown as its first frame, played on the slide while presenting.
+  async function addVideo(file){
+    const url = URL.createObjectURL(file), v = document.createElement('video');
+    let info;
+    try {
+      v.muted = true; v.preload = 'auto'; v.src = url;
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('This browser cannot play that video. MP4 and WebM files work best.')); });
+      try { v.currentTime = Math.min(1, (isFinite(v.duration) ? v.duration : 0) / 10); await new Promise(r => { v.onseeked = r; setTimeout(r, 1500); }); } catch(e){}
+      const c = document.createElement('canvas'); c.width = v.videoWidth || 1280; c.height = v.videoHeight || 720;
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      info = { w:c.width, h:c.height, poster:await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)) };
+    } catch(e){ toast(e.message || 'That video could not be read.', 'err'); URL.revokeObjectURL(url); return; }
+    URL.revokeObjectURL(url);
+    if (file.size > 150e6) toast('That is a big video, so this lesson will take a lot of space, and so will its Export PDF.');
+    if (!lesson){ await flushSave(); ensureLesson(); }
+    const id = 'v' + Date.now().toString(36) + (seq++);
+    lesson.images[id] = { blob:file, w:info.w, h:info.h, kind:'video', poster:info.poster };
+    const into = slideById(addTo);
+    insertBox({ img:id });
+    toast(into ? 'Video added to slide ' + (lesson.slides.indexOf(into) + 1) + '.' : 'Video added as slide ' + (lesson.slides.findIndex(s => s.id === sel) + 1) + '.');
+  }
+  // The look of the whole lesson
+  $('bgSel').innerHTML = Object.entries(BGS).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('');
+  $('sizeSel').innerHTML = Object.entries(TEXT_SIZES).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('');
+  $('bgSel').onchange = e => { if (lesson){ lesson.style.bg = e.target.value; changed(); } };
+  $('sizeSel').onchange = e => { if (lesson){ lesson.style.size = e.target.value; changed(); } };
   $('dupBtn').onclick = async () => {
     if (!lesson) return;
     await flushSave();
     const src = lesson;
     await load({ id:null, title:src.title + ' (copy)', name:src.name, size:src.size, bytes:src.bytes ? src.bytes.slice(0) : null,
-      images:Object.assign({}, src.images), slides:JSON.parse(JSON.stringify(src.slides)) });
+      images:Object.assign({}, src.images), slides:JSON.parse(JSON.stringify(src.slides)), style:Object.assign({}, src.style) });
     save(); render();
     toast('Made a copy: "' + lesson.title + '". The original is still in the list.');
   };
@@ -1153,22 +1620,29 @@
     $('clearBtn').hidden = !has;
     $('exportBtn').disabled = !has || !lesson.slides.length;
     const ti = $('titleIn'); ti.hidden = !has; $('dupBtn').hidden = !has;
+    $('lookRow').hidden = !has;
+    if (has){ $('bgSel').value = lesson.style.bg; $('sizeSel').value = lesson.style.size; }
+    renderUndo();
     if (has && (document.activeElement !== ti || ti.dataset.id !== lesson.id)){ ti.value = lesson.title; ti.dataset.id = lesson.id; }
     renderLessons();
     $('presentBtn').disabled = $('pvBtn').disabled = $('handoutBtn').disabled = !has || !lesson.slides.length;
     $('pgPrev').disabled = !pdf || page <= 0;
     $('pgNext').disabled = !pdf || page >= sizes.length - 1;
     $('pgLabel').textContent = pdf ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
-    const adding = slideById(addTo), covering = slideById(coverEdit), pe = has && !covering ? editingPart() : null, msg = $('msg');
+    const adding = slideById(addTo), covering = slideById(coverEdit), arranging = slideById(arrangeEdit);
+    const pe = has && !covering && !arranging ? editingPart() : null, msg = $('msg');
     msg.classList.toggle('adding', !!adding);
-    $('doneEdit').hidden = !covering && !pe;
+    $('doneEdit').hidden = !covering && !pe && !arranging;
     $('cropAll').hidden = !(pe && pe.b.img && pe.b.crop);
-    $('empty').hidden = pdf || !!covering || !!pe;
-    if (covering || pe){
+    $('fitBtn').hidden = !(arranging && arranging.pos);
+    $('empty').hidden = pdf || !!covering || !!pe || !!arranging;
+    if (covering || pe || arranging){
       $('pgPrev').disabled = $('pgNext').disabled = true;
-      $('pgLabel').textContent = 'Slide ' + (lesson.slides.indexOf(covering || pe.sl) + 1);
+      $('pgLabel').textContent = 'Slide ' + (lesson.slides.indexOf(covering || arranging || pe.sl) + 1);
     }
-    msg.textContent = covering
+    msg.textContent = arranging
+      ? 'Drag a part to move it, or a corner to resize it. Pink lines show when it lines up. Covers belong to the slide, so check them after moving parts.'
+      : covering
       ? 'Drag to cover part of the slide. It stays covered when you present until you click it. Click a cover here to remove it.'
       : pe && pe.b.img ? 'Drag a box around the part of the screenshot to show on the slide.'
       : pe ? 'Type the slide. It is saved as you type.'
@@ -1178,8 +1652,17 @@
     $('cancelAdd').hidden = !adding;
     renderList(); renderSheet();
   }
+  $('undoBtn').onclick = () => undoRedo(-1);
+  $('redoBtn').onclick = () => undoRedo(1);
   document.addEventListener('keydown', e => {
-    if ($('show').hidden && e.key === 'Escape' && (addTo || coverEdit || partEdit) && !(e.target.closest && e.target.closest('input, select, textarea'))){ addTo = coverEdit = partEdit = null; render(); }
+    if (!$('show').hidden || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, select')) return;   // the box's own undo
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey){ undoRedo(-1); e.preventDefault(); }
+    else if ((k === 'z' && e.shiftKey) || k === 'y'){ undoRedo(1); e.preventDefault(); }
+  });
+  document.addEventListener('keydown', e => {
+    if ($('show').hidden && e.key === 'Escape' && (addTo || coverEdit || partEdit || arrangeEdit) && !(e.target.closest && e.target.closest('input, select, textarea'))){ addTo = coverEdit = partEdit = arrangeEdit = null; render(); }
   });
 
   // ---------- Export PDF: one page per slide, with the whole lesson attached as lesson-slides.json
@@ -1238,9 +1721,11 @@
       await flushSave();
       const images = {};
       for (const [id, im] of Object.entries(l.images))
-        images[id] = { type:im.blob.type || 'image/png', w:im.w, h:im.h, data:b64(await im.blob.arrayBuffer()) };
+        if (l.slides.some(sl => sl.boxes.some(b => b.img === id)))
+          images[id] = Object.assign({ type:im.blob.type || 'image/png', w:im.w, h:im.h, data:b64(await im.blob.arrayBuffer()) },
+            im.kind === 'video' ? { kind:'video', poster:b64(await im.poster.arrayBuffer()) } : {});
       const pack = { format:PACK_FORMAT, version:1, id:l.id, title:l.title, name:l.name, savedAt:new Date().toISOString(),
-        pdf:l.bytes ? b64(l.bytes) : null, images, slides:l.slides };
+        pdf:l.bytes ? b64(l.bytes) : null, images, slides:l.slides, style:l.style };
       const raw = new TextEncoder().encode(JSON.stringify(pack)), z = await squeeze(raw);
       // Pages: each slide as it is presented (without covers), 10 inches wide at this screen's shape.
       const W = 1600, H = Math.round(W / screenAspect()), PW = 720, PH = Math.round(720 * H / W * 100) / 100, pages = [];
@@ -1280,7 +1765,9 @@
     const bytes = typeof p.pdf === 'string' ? unb64(p.pdf).buffer : null, images = {};
     for (const [id, d] of Object.entries(p.images && typeof p.images === 'object' ? p.images : {})){
       if (!d || typeof d.data !== 'string') continue;
-      images[id] = { blob:new Blob([unb64(d.data)], { type:/^image\//.test(d.type) ? d.type : 'image/png' }), w:+d.w || 1, h:+d.h || 1 };
+      const video = d.kind === 'video' && typeof d.poster === 'string';
+      images[id] = { blob:new Blob([unb64(d.data)], { type:video ? (/^video\//.test(d.type) ? d.type : 'video/mp4') : /^image\//.test(d.type) ? d.type : 'image/png' }), w:+d.w || 1, h:+d.h || 1 };
+      if (video){ images[id].kind = 'video'; images[id].poster = new Blob([unb64(d.poster)], { type:'image/jpeg' }); }
     }
     await flushSave();
     const title = typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 120) : titleFrom(p.name);
@@ -1288,7 +1775,7 @@
     if (typeof p.id === 'string' && lessonsIdx.some(e => e.id === p.id)){
       if (confirm('The lesson "' + title + '" is already saved here.\n\nOK replaces the saved copy with the one in this PDF. Cancel keeps both.')) id = p.id;
     } else if (typeof p.id === 'string') id = p.id;
-    await load({ id, title, name:typeof p.name === 'string' ? p.name : null, size:bytes ? bytes.byteLength : 0, bytes, images, slides:p.slides });
+    await load({ id, title, name:typeof p.name === 'string' ? p.name : null, size:bytes ? bytes.byteLength : 0, bytes, images, slides:p.slides, style:p.style });
     save(); render(); $('scroller').scrollTop = 0;
     toast('Opened the lesson "' + lesson.title + '" with ' + lesson.slides.length + ' slide' + (lesson.slides.length === 1 ? '' : 's') + '.');
   }
@@ -1378,7 +1865,8 @@
     renderCovers();
     const sl = lesson.slides[cur];
     if (sl.timer > 0 && !autoTimed.has(sl.id)){ autoTimed.add(sl.id); startCountdown(sl.timer, true); }
-    drawInk(); updatePresenter();
+    drawInk(); renderMedia(); updatePresenter();
+    show.style.background = lookOf(sl).bg;
     show.classList.toggle('blank', blank);
     const my = cur;
     slideCanvas(cur).then(c => {
@@ -1404,7 +1892,7 @@
   }
   function stop(){
     if (show.hidden) return;
-    show.hidden = true; blank = false; autoTimed.clear(); ink.clear(); setTool(null); setSpot(false); setZoom(false); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
+    show.hidden = true; blank = false; autoTimed.clear(); $('media').querySelectorAll('video').forEach(v => v.pause()); $('media').innerHTML = ''; ink.clear(); setTool(null); setSpot(false); setZoom(false); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
     if (shown){ shown.remove(); shown = null; }
     presCache.clear();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1544,6 +2032,30 @@
     e.preventDefault();
   }
   document.addEventListener('keydown', presKey);
+
+  // ---------- videos play, and links open, on the slide itself
+  function renderMedia(){
+    const layer = $('media');
+    layer.querySelectorAll('video').forEach(v => v.pause());
+    layer.innerHTML = '';
+    if (show.hidden || !lesson || !lesson.slides[cur]) return;
+    const L = presLayout(), W = innerWidth, H = innerHeight;
+    for (const it of L.items){
+      let el = null;
+      if (isVideo(it.b)){
+        el = document.createElement('video');
+        el.src = picUrl(it.b.img); el.controls = true; el.playsInline = true; el.preload = 'metadata';
+      } else if (it.b.link && it.b.link.u){
+        el = document.createElement('a');
+        el.href = it.b.link.u; el.target = '_blank'; el.rel = 'noopener'; el.title = 'Open ' + it.b.link.u;
+      }
+      if (!el) continue;
+      Object.assign(el.style, { left:it.x / W * 100 + '%', top:it.y / H * 100 + '%', width:it.w / W * 100 + '%', height:it.h / H * 100 + '%' });
+      layer.appendChild(el);
+    }
+  }
+  $('media').addEventListener('click', e => e.stopPropagation());
+  $('media').addEventListener('pointerdown', e => { if (!tool) e.stopPropagation(); });
 
   // ---------- pen and highlighter: ink for this showing only, per slide, in screen fractions
   const ink = new Map(), PEN_COLOURS = ['#d62f2f', '#1f5fbf', '#16241f', '#1e8a4c'];
