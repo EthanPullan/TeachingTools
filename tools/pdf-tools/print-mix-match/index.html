@@ -146,11 +146,14 @@
   .slot:hover{background:rgba(224,152,46,.06);}
   .slot.sel{outline:2px solid var(--accent);outline-offset:-2px;border-color:transparent;background:rgba(224,152,46,.08);z-index:2;}
   .slot.over{background:var(--accent-soft);}
-  .slot img{position:absolute;left:50%;top:50%;box-shadow:0 0 0 1px rgba(20,40,33,.15);pointer-events:none;}
+  .slot .pgw{position:absolute;left:50%;top:50%;box-shadow:0 0 0 1px rgba(20,40,33,.15);pointer-events:none;}
+  .slot .pgw img{display:block;width:100%;height:100%;}
+  /* whited-out parts: plain white when printed; outlined here so you can see where they are */
+  .wo{position:absolute;background:#fff;box-shadow:inset 0 0 0 1px rgba(185,120,31,.75);}
   .slot .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;color:#9aa6ab;font-weight:600;}
   .slot .tag{position:absolute;left:3px;top:3px;font-family:var(--mono);font-size:9.5px;font-weight:700;background:var(--board);
     color:#fff;border-radius:20px;padding:0 5px;z-index:1;}
-  .slot .ctl{position:absolute;right:3px;top:3px;display:none;gap:3px;z-index:1;}
+  .slot .ctl{position:absolute;right:3px;top:3px;display:none;gap:3px;z-index:1;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 6px);}
   .slot:hover .ctl,.slot.sel .ctl{display:flex;}
   .slot .ctl span{width:22px;height:22px;border-radius:6px;background:rgba(22,36,31,.85);color:#fff;font-size:12px;
     display:flex;align-items:center;justify-content:center;cursor:pointer;}
@@ -160,6 +163,26 @@
   .addback:hover{border-color:var(--accent);color:var(--ink);background:var(--accent-soft);}
   .side-foot{display:flex;gap:6px;flex-wrap:wrap;}
   .addsheet{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;}
+
+  /* white-out editor */
+  .wo-dlg{border:none;border-radius:var(--radius);padding:0;box-shadow:0 20px 60px rgba(0,0,0,.35);max-width:96vw;max-height:96vh;
+    color:var(--ink);background:var(--panel);}
+  .wo-dlg::backdrop{background:rgba(22,36,31,.55);}
+  .wo-dlg .head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);}
+  .wo-dlg .head h2{margin:0;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;}
+  .wo-dlg .body{padding:12px 16px;background:var(--app-bg);display:flex;flex-direction:column;align-items:center;gap:8px;}
+  .wo-dlg .hint{margin:0;max-width:640px;text-align:center;}
+  .wo-stage{position:relative;background:#fff;box-shadow:0 1px 3px rgba(20,40,33,.35);touch-action:none;cursor:crosshair;user-select:none;}
+  .wo-stage:focus{outline:none;}
+  .wo-stage img{display:block;width:100%;height:100%;pointer-events:none;}
+  .wo-stage .wo{cursor:move;outline:none;box-shadow:inset 0 0 0 1.5px var(--accent-deep);}
+  .wo-stage .wo.on{box-shadow:inset 0 0 0 2px var(--accent),0 0 0 2px rgba(224,152,46,.35);}
+  .wo-stage .wo .rs{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border-radius:3px;background:var(--accent);
+    border:2px solid #fff;cursor:nwse-resize;display:none;}
+  .wo-stage .wo .x{position:absolute;right:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:var(--ink);color:#fff;
+    font-size:10px;line-height:18px;text-align:center;cursor:pointer;display:none;}
+  .wo-stage .wo.on .rs,.wo-stage .wo.on .x{display:block;}
+  .wo-dlg .foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);}
 
   @media (max-width:880px){
     .main{flex-direction:column;overflow-y:auto;}
@@ -242,6 +265,21 @@
 </div>
 <div class="toast-wrap" id="toasts"></div>
 
+<dialog class="wo-dlg" id="woDlg" aria-labelledby="woTitle">
+  <div class="head"><h2 id="woTitle">White out</h2><span class="spacer"></span><span class="hint" id="woWhere" style="margin:0;"></span></div>
+  <div class="body">
+    <p class="hint">Drag across the page to cover part of it with white. Drag a box to move it, or its orange corner to resize it. Arrow keys nudge the selected box; Delete removes it.</p>
+    <div class="wo-stage" id="woStage" tabindex="-1"><img id="woImg" alt=""></div>
+  </div>
+  <div class="foot">
+    <button class="btn small" id="woAdd" type="button">＋ Add a box</button>
+    <button class="btn small danger" id="woClear" type="button">Remove all</button>
+    <button class="btn small" id="woAll" type="button" hidden></button>
+    <span class="spacer"></span>
+    <button class="btn primary" id="woDone" type="button">Done</button>
+  </div>
+</dialog>
+
 <script>
 /* PDF Print Mix and Match. Build sheets of paper one at a time: each sheet is portrait or landscape,
    its front (and optional back) is split by a layout into slots (full page, halves, thirds, quarters,
@@ -249,6 +287,7 @@
    Backs are shown lined up behind their fronts, so whatever is behind a slot prints on the back of
    the same cut piece; when the sheet prints they are mirrored (and turned for some two-sided settings,
    as in the Print Assistant) so each piece reads upright when turned over like a book page.
+   Any placed page can have parts whited out (white boxes drawn over it in the slot, kept with that slot).
    pdf-lib (MIT) writes the file; pdf.js (Apache-2.0) draws thumbnails. Both are vendored in the LAST
    <script> blocks of this file and only touched inside functions. */
 (function(){
@@ -392,11 +431,13 @@
       if (it){
         const sz = state.sizes[it.p], turned = it.rot % 180 === 90, rw = turned ? sz.h : sz.w, rh = turned ? sz.w : sz.h;
         const f = Math.min((c.w - 2 * MARGIN) / rw, (c.h - 2 * MARGIN) / rh) * k;
-        const img = document.createElement('img'); img.alt = '';
-        Object.assign(img.style, { width:sz.w * f + 'px', height:sz.h * f + 'px', transform:'translate(-50%,-50%) rotate(' + it.rot + 'deg)' });
-        fillImg(img, it.p); el.appendChild(img);
-        el.insertAdjacentHTML('beforeend', '<span class="tag"></span><span class="ctl"><span data-act="rot" title="Turn 90° (R)">↻</span><span data-act="clear" title="Empty this slot (Delete)">✕</span></span>');
-        el.querySelector('.tag').textContent = 'p' + (it.p + 1);
+        const pgw = document.createElement('div'), img = document.createElement('img'); pgw.className = 'pgw'; img.alt = '';
+        Object.assign(pgw.style, { width:sz.w * f + 'px', height:sz.h * f + 'px', transform:'translate(-50%,-50%) rotate(' + it.rot + 'deg)' });
+        fillImg(img, it.p); pgw.appendChild(img);
+        for (const b of it.wo || []) pgw.appendChild(woEl(b));
+        el.appendChild(pgw);
+        el.insertAdjacentHTML('beforeend', '<span class="tag"></span><span class="ctl"><span data-act="wo" title="White out parts of this page (W)">▭</span><span data-act="rot" title="Turn 90° (R)">↻</span><span data-act="clear" title="Empty this slot (Delete)">✕</span></span>');
+        el.querySelector('.tag').textContent = 'p' + (it.p + 1) + (it.wo && it.wo.length ? ' ▭' : '');
         el.setAttribute('aria-label', 'Page ' + (it.p + 1) + ' in slot ' + (s + 1));
         el.draggable = true;
       } else {
@@ -458,7 +499,7 @@
     $('stFilled').textContent = filled + ' / ' + slots;
     $('printBtn').disabled = $('dlBtn').disabled = !has || !filled || state.busy;
     $('viewMsg').textContent = !has ? '' : state.view === 'preview' ? 'The exact file that will print.'
-      : 'Click a slot to select it, then click a page on the left. ↻ turns a page; drag pages between slots to move them.';
+      : 'Click a slot to select it, then click a page on the left. ↻ turns a page, ▭ whites out parts of it; drag pages between slots to move them.';
     showView();
   }
 
@@ -469,6 +510,7 @@
     if (slotEl && (!a || a.closest('.slot') === slotEl)){
       const sel = { sheet:+slotEl.dataset.sheet, side:slotEl.dataset.side, slot:+slotEl.dataset.slot };
       const t = sideOf(sel), it = t && slotAt(t.side, sel.slot);
+      if (a && it && a.dataset.act === 'wo'){ state.sel = sel; render(); openWo(sel); return; }
       if (a && it && a.dataset.act === 'rot') it.rot = (it.rot + 90) % 360;
       else if (a && a.dataset.act === 'clear') delete t.side.slots[sel.slot];
       state.sel = sel; render(); focusSel(); return;
@@ -498,7 +540,7 @@
       const side = sh[a.dataset.side], sel = state.sel;
       const src = (sel && sel.sheet === sh.id && sel.side === a.dataset.side && slotAt(side, sel.slot)) || side.slots.slice(0, nSlots(side)).find(Boolean);
       if (!src){ toast('Put a page in one slot first, then fill the rest with copies of it.'); return; }
-      for (let k = 0; k < nSlots(side); k++) side.slots[k] = { p:src.p, rot:src.rot };
+      for (let k = 0; k < nSlots(side); k++) side.slots[k] = { p:src.p, rot:src.rot, wo:copyWo(src.wo) };
     }
     render();
   });
@@ -519,6 +561,7 @@
     if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); state.sel = sel; }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && it){ e.preventDefault(); delete t.side.slots[sel.slot]; state.sel = sel; }
     else if ((e.key === 'r' || e.key === 'R') && it){ it.rot = (it.rot + 90) % 360; state.sel = sel; }
+    else if ((e.key === 'w' || e.key === 'W') && it){ e.preventDefault(); state.sel = sel; render(); openWo(sel); return; }
     else return;
     render(); focusSel();
   });
@@ -554,10 +597,137 @@
     else {
       const ft = sideOf(drag.from); if (!ft || !tt) return;
       const a = slotAt(ft.side, drag.from.slot), b = slotAt(tt.side, to.slot);
-      if (b) ft.side.slots[drag.from.slot] = { p:b.p, rot:bestTurn(b.p, cellOf(ft.sh, ft.side, drag.from.slot)) }; else delete ft.side.slots[drag.from.slot];
-      if (a) tt.side.slots[to.slot] = { p:a.p, rot:bestTurn(a.p, cellOf(tt.sh, tt.side, to.slot)) };
+      if (b) ft.side.slots[drag.from.slot] = { p:b.p, rot:bestTurn(b.p, cellOf(ft.sh, ft.side, drag.from.slot)), wo:b.wo }; else delete ft.side.slots[drag.from.slot];
+      if (a) tt.side.slots[to.slot] = { p:a.p, rot:bestTurn(a.p, cellOf(tt.sh, tt.side, to.slot)), wo:a.wo };
     }
     state.sel = to; drag = null; render();
+  });
+
+  /* ---------- white out: cover parts of a placed page with white boxes ----------
+     A slot's boxes (it.wo) are { x, y, w, h } as fractions of the page as it reads upright (before the
+     slot's turn), so turning the page or moving it to another slot keeps them on the same words. */
+  const copyWo = wo => wo && wo.length ? wo.map(b => ({ ...b })) : undefined;
+  function woEl(b){
+    const d = document.createElement('div'); d.className = 'wo';
+    Object.assign(d.style, { left:b.x * 100 + '%', top:b.y * 100 + '%', width:b.w * 100 + '%', height:b.h * 100 + '%' });
+    return d;
+  }
+  // Where box b lands once the upright page is turned clockwise by rot (0, 90, 180 or 270).
+  function woTurn(b, rot){
+    if (rot === 90) return { x:1 - b.y - b.h, y:b.x, w:b.h, h:b.w };
+    if (rot === 180) return { x:1 - b.x - b.w, y:1 - b.y - b.h, w:b.w, h:b.h };
+    if (rot === 270) return { x:b.y, y:1 - b.x - b.w, w:b.h, h:b.w };
+    return b;
+  }
+  // A sharper picture of the page for the editor than the slot thumbnails.
+  const bigs = new Map();
+  function getBig(i){
+    if (!bigs.has(i)) bigs.set(i, enqueue(async () => {
+      const page = await state.js.getPage(i + 1), v1 = page.getViewport({ scale:1 });
+      const vp = page.getViewport({ scale:Math.min(4, 1400 / Math.max(v1.width, v1.height)) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.ceil(vp.width)); canvas.height = Math.max(1, Math.ceil(vp.height));
+      await page.render({ canvasContext:canvas.getContext('2d'), viewport:vp, background:'#ffffff' }).promise;
+      page.cleanup();
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.88)); canvas.width = canvas.height = 0;
+      return URL.createObjectURL(blob);
+    }));
+    return bigs.get(i);
+  }
+
+  const wo = { sel:null, item:null, on:-1, drag:null };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function openWo(sel){
+    const t = sideOf(sel), it = t && slotAt(t.side, sel.slot); if (!it) return;
+    if (!it.wo) it.wo = [];
+    Object.assign(wo, { sel, item:it, on:-1, drag:null });
+    const sz = state.sizes[it.p], k = Math.min(Math.min(860, innerWidth * 0.9) / sz.w, (innerHeight * 0.96 - 190) / sz.h);
+    Object.assign($('woStage').style, { width:Math.round(sz.w * k) + 'px', height:Math.round(sz.h * k) + 'px' });
+    const img = $('woImg'); img.removeAttribute('src');
+    fillImg(img, it.p);   // the thumbnail straight away, then the sharp one
+    if (state.js) getBig(it.p).then(u => { if (wo.item === it) img.src = u; }, () => {});
+    const i = state.sheets.findIndex(s => s.id === sel.sheet);
+    $('woTitle').textContent = 'White out · page ' + (it.p + 1);
+    $('woWhere').textContent = 'Sheet ' + (i + 1) + ', ' + sel.side + ', slot ' + (sel.slot + 1);
+    drawWo(); $('woDlg').showModal(); $('woStage').focus();
+  }
+  function copiesOf(it){
+    const out = [];
+    for (const sh of state.sheets) for (const sd of [sh.front, sh.back]) if (sd)
+      for (let k = 0; k < nSlots(sd); k++){ const o = slotAt(sd, k); if (o && o !== it && o.p === it.p) out.push(o); }
+    return out;
+  }
+  function drawWo(){
+    const st = $('woStage'), it = wo.item;
+    st.querySelectorAll('.wo').forEach(x => x.remove());
+    it.wo.forEach((b, n) => {
+      const d = woEl(b); d.dataset.n = n; d.tabIndex = 0; d.setAttribute('role', 'button');
+      d.setAttribute('aria-label', 'White-out box ' + (n + 1) + '. Arrow keys move it, Shift+arrows resize it, Delete removes it.');
+      d.classList.toggle('on', n === wo.on);
+      d.innerHTML = '<span class="x" title="Remove this box">✕</span><span class="rs" title="Drag to resize"></span>';
+      st.appendChild(d);
+    });
+    $('woClear').disabled = !it.wo.length;
+    const n = copiesOf(it).length, all = $('woAll');
+    all.hidden = !n; all.textContent = 'Same boxes on ' + (n === 1 ? 'the other copy' : 'all ' + n + ' other copies') + ' of page ' + (it.p + 1);
+  }
+  function selectWo(n){ wo.on = n; drawWo(); const el = $('woStage').querySelector('.wo[data-n="' + n + '"]'); if (el) el.focus(); }
+  const woPoint = e => { const r = $('woStage').getBoundingClientRect(); return { x:clamp((e.clientX - r.left) / r.width, 0, 1), y:clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+  $('woStage').addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const it = wo.item, box = e.target.closest('.wo'), pt = woPoint(e);
+    e.preventDefault();
+    if (box && e.target.classList.contains('x')){ it.wo.splice(+box.dataset.n, 1); wo.on = -1; drawWo(); return; }
+    if (box){
+      const n = +box.dataset.n, b = it.wo[n];
+      wo.drag = e.target.classList.contains('rs') ? { n, mode:'size', ax:b.x, ay:b.y } : { n, mode:'move', dx:pt.x - b.x, dy:pt.y - b.y };
+      wo.on = n;
+    } else {
+      it.wo.push({ x:pt.x, y:pt.y, w:0, h:0 });
+      wo.on = it.wo.length - 1; wo.drag = { n:wo.on, mode:'size', ax:pt.x, ay:pt.y, isNew:true };
+    }
+    $('woStage').setPointerCapture(e.pointerId); drawWo();
+  });
+  $('woStage').addEventListener('pointermove', e => {
+    const d = wo.drag; if (!d) return;
+    const b = wo.item.wo[d.n], pt = woPoint(e);
+    if (d.mode === 'move'){ b.x = clamp(pt.x - d.dx, 0, 1 - b.w); b.y = clamp(pt.y - d.dy, 0, 1 - b.h); }
+    else { b.x = Math.min(d.ax, pt.x); b.y = Math.min(d.ay, pt.y); b.w = Math.abs(pt.x - d.ax); b.h = Math.abs(pt.y - d.ay); }
+    const el = $('woStage').querySelector('.wo[data-n="' + d.n + '"]');
+    if (el) Object.assign(el.style, { left:b.x * 100 + '%', top:b.y * 100 + '%', width:b.w * 100 + '%', height:b.h * 100 + '%' });
+  });
+  function endWoDrag(){
+    const d = wo.drag; if (!d) return; wo.drag = null;
+    const b = wo.item.wo[d.n];
+    if (d.isNew && (b.w < 0.008 || b.h < 0.008)){ wo.item.wo.splice(d.n, 1); wo.on = -1; drawWo(); return; }   // a click, not a drag
+    selectWo(d.n);
+  }
+  $('woStage').addEventListener('pointerup', endWoDrag);
+  $('woStage').addEventListener('pointercancel', endWoDrag);
+  $('woStage').addEventListener('focusin', e => { const box = e.target.closest('.wo'); if (box && +box.dataset.n !== wo.on){ wo.on = +box.dataset.n; $('woStage').querySelectorAll('.wo').forEach(x => x.classList.toggle('on', x === box)); } });
+  $('woStage').addEventListener('keydown', e => {
+    const b = wo.item.wo[wo.on]; if (!b) return;
+    if (e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); wo.item.wo.splice(wo.on, 1); wo.on = -1; drawWo(); $('woStage').focus(); return; }
+    const step = 0.005, dx = { ArrowLeft:-step, ArrowRight:step }[e.key] || 0, dy = { ArrowUp:-step, ArrowDown:step }[e.key] || 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    if (e.shiftKey){ b.w = clamp(b.w + dx, 0.01, 1 - b.x); b.h = clamp(b.h + dy, 0.01, 1 - b.y); }
+    else { b.x = clamp(b.x + dx, 0, 1 - b.w); b.y = clamp(b.y + dy, 0, 1 - b.h); }
+    selectWo(wo.on);
+  });
+  $('woAdd').onclick = () => { wo.item.wo.push({ x:0.2, y:0.45, w:0.6, h:0.1 }); selectWo(wo.item.wo.length - 1); };
+  $('woClear').onclick = () => { wo.item.wo.length = 0; wo.on = -1; drawWo(); };
+  $('woAll').onclick = () => {
+    const others = copiesOf(wo.item); for (const o of others) o.wo = copyWo(wo.item.wo);
+    toast(wo.item.wo.length ? 'Copied these boxes to ' + plural(others.length, 'other slot') + '.' : 'Removed the boxes from ' + plural(others.length, 'other slot') + '.');
+  };
+  $('woDone').onclick = () => $('woDlg').close();
+  $('woDlg').addEventListener('close', () => {
+    const it = wo.item; if (!it) return;
+    it.wo = it.wo.filter(b => b.w > 0.002 && b.h > 0.002);
+    if (!it.wo.length) delete it.wo;
+    const sel = wo.sel; Object.assign(wo, { item:null, sel:null, on:-1, drag:null });
+    state.sel = sel; render(); focusSel();
   });
 
   /* ---------- the PDF ---------- */
@@ -597,6 +767,11 @@
           // pdf-lib rotates counter-clockwise about the lower-left corner; these turns are clockwise.
           const o = rot === 90 ? [X, Y + dh] : rot === 180 ? [X + cw, Y + ch] : rot === 270 ? [X + dw, Y] : [X, Y];
           page.drawPage(pg.e, { x:o[0], y:o[1], width:cw, height:ch, rotate:degrees(-rot) });
+          // White-out boxes are kept as fractions of the upright page; turn them with it.
+          for (const b of it.wo || []){
+            const r = woTurn(b, (it.rot + (turned ? 180 : 0)) % 360);
+            page.drawRectangle({ x:X + r.x * dw, y:Y + dh - (r.y + r.h) * dh, width:r.w * dw, height:r.h * dh, color:rgb(1, 1, 1) });
+          }
         }
         if (state.cut){
           const L = LAY[side.layout], style = { thickness:0.6, color:rgb(0.5, 0.5, 0.5), dashArray:[5, 4] };
@@ -726,8 +901,8 @@
   function reset(){
     if (!confirm('Remove all PDFs and sheets and start over?')) return;
     if (state.js) state.js.destroy();
-    for (const p of thumbs.values()) p.then(u => URL.revokeObjectURL(u), () => {});
-    thumbs.clear(); srcHeads.length = 0;
+    for (const p of [...thumbs.values(), ...bigs.values()]) p.then(u => URL.revokeObjectURL(u), () => {});
+    thumbs.clear(); bigs.clear(); srcHeads.length = 0;
     Object.assign(state, { lib:null, js:null, count:0, sizes:[], files:[], sheets:[], sel:null, outFor:'' });
     previewFor = ''; buildSrc();
     $('dropText').textContent = 'Drop a PDF here, or click to choose. Add more PDFs any time to mix their pages.';
