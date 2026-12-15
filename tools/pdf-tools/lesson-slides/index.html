@@ -105,6 +105,26 @@
     background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:0 0 0 6px;}
   .slide .bchip .xbtn{font-size:13px;padding:1px 5px;}
   .slide .tools{display:flex;flex-direction:column;gap:2px;flex:none;}
+  .slide .bchip .lab{padding-right:2px;}
+  .slide .bchip.ans{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-deep);}
+  .slide .bchip .abtn{font-family:var(--sans);font-size:10.5px;font-weight:700;color:var(--muted);}
+  .slide .bchip.ans .abtn{color:var(--accent-deep);}
+  .slide .more{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:6px;cursor:default;}
+  .slide .more[hidden]{display:none;}
+  .mlab{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:block;}
+  .slide .notes{width:100%;resize:vertical;min-height:44px;font-size:12.5px;}
+  .slide .tline{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);}
+  .slide .tmin{width:64px;font-family:var(--mono);padding:4px 6px;}
+  .slide .flags[hidden]{display:none;}
+  .slide .flags{font-size:11px;color:var(--muted);font-family:var(--mono);}
+  .slide-actions{display:flex;gap:6px;margin-bottom:8px;}
+  /* text slides and cropping, in the stage */
+  .textedit{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:8px;background:#fff;padding:16px;
+    border-radius:12px;box-shadow:var(--shadow);}
+  .textedit .field{width:100%;}
+  .textedit .te-t{font-size:17px;font-weight:700;}
+  .textedit textarea{resize:vertical;min-height:150px;line-height:1.5;}
+  .textedit img{width:100%;border:1px solid var(--line);border-radius:8px;aspect-ratio:var(--aspect,16/9);object-fit:contain;background:#fff;}
 
   /* the page you draw on */
   .stage-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 16px;
@@ -152,6 +172,8 @@
   .show .covers{position:absolute;inset:0;pointer-events:none;}
   .show .cover{position:absolute;background:#e7ebe9;border:2px solid #c3ccc8;border-radius:6px;pointer-events:auto;cursor:pointer;}
   .show .cover:hover{border-color:var(--accent);}
+  .show .cover.ans{background:var(--accent-soft);border-color:var(--accent);display:flex;align-items:center;justify-content:center;
+    color:var(--accent-deep);font-weight:700;font-size:clamp(13px,1.5vw,24px);text-align:center;overflow:hidden;}
   .show .cover.draft{background:rgba(224,152,46,.18);border:2px dashed var(--accent);pointer-events:none;}
   .show.blank .covers{visibility:hidden;}
   .show .ctl{position:absolute;right:14px;bottom:12px;display:flex;align-items:center;gap:6px;
@@ -238,6 +260,7 @@
         <div class="lessonrow">
           <select class="field" id="lessonSel" aria-label="Saved lessons"></select>
           <button class="btn small" id="newBtn" title="Start another lesson; this one stays saved">+ New</button>
+          <button class="btn small" id="dupBtn" title="Make a copy of this lesson, to change for another class or next year" hidden>⧉ Copy</button>
         </div>
         <input class="field titlein" id="titleIn" placeholder="Lesson name" aria-label="Lesson name" maxlength="120" hidden>
         <label class="drop" id="drop">
@@ -249,13 +272,14 @@
       </div>
       <div class="section">
         <h2 class="section-title" id="slidesTitle">2 · Slides</h2>
+        <div class="slide-actions"><button class="btn small" id="addText" title="A slide you type: a title, instructions or an exit ticket">+ Text slide</button></div>
         <ul class="slides" id="slides"></ul>
         <p class="hint" id="slidesNote">Drag a box around a question on the page, or paste a screenshot (Ctrl+V). Each one is a new slide.</p>
-        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
+        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Mark a part as an <b>answer</b> (the A on its chip) and it stays hidden until you click it or press A. <b>⋯</b> holds notes for presenter view and a timer that starts by itself. Click a screenshot slide to crop it, or a text slide to edit it. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
-        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. R: pick a random name from your Class Lists (on the home page); nobody is picked twice until everyone has been. Esc: stop.<br>Click a cover to show what is under it. Drag on a slide to cover another part for now (until you stop presenting). Covers you set up with the slides are back every time you present.</p>
+        <p class="hint" style="margin:0">→, Space, Page Down or a click: next. ← or Page Up: back. B: blank the screen. T: a timer or class countdown. A: show the answers. R: pick a random name from your Class Lists (on the home page); nobody is picked twice until everyone has been. Esc: stop.<br>Click a cover to show what is under it. Drag on a slide to cover another part for now (until you stop presenting). Covers you set up with the slides are back every time you present.</p>
       </div>
       <button class="btn small danger" id="clearBtn" hidden>Remove this lesson</button>
     </aside>
@@ -267,7 +291,8 @@
         <span class="msg" id="msg"></span>
         <div class="spacer"></div>
         <button class="btn small" id="cancelAdd" hidden>Cancel</button>
-        <button class="btn small primary" id="doneCovers" hidden>Done</button>
+        <button class="btn small" id="cropAll" hidden>Whole picture</button>
+        <button class="btn small primary" id="doneEdit" hidden>Done</button>
       </div>
       <div class="scroller" id="scroller">
         <div class="empty" id="empty"><div>Choose a PDF lesson, then drag a box around each question to turn it into a slide. Or paste a screenshot (Ctrl+V) to make it a slide.</div></div>
@@ -374,13 +399,63 @@
   // lesson = { id, title, name, size, bytes (ArrayBuffer, or null for pictures only), images:{ id:{ blob, w, h (pixels) } },
   //   slides:[{ id, boxes:[{ page (from 0), r:{x,y,w,h} as page fractions } or { img:id } for a whole picture] }] }
   let lesson = null, js = null, sizes = [], gen = 0;
-  let page = 0, sel = null, addTo = null, coverEdit = null, seq = 0;
+  let page = 0, sel = null, addTo = null, coverEdit = null, partEdit = null, seq = 0;   // partEdit = { id, bi }: crop a picture or type a text part
+  const moreOpen = new Set();
   const newId = () => 's' + Date.now().toString(36) + (seq++);
   const slideById = id => lesson && lesson.slides.find(s => s.id === id);
   // A screenshot pixel counts as 3/4 of a point (96 px to the inch), so a picture sits beside a page box at a sensible size.
   const PX = 0.75;
-  const boxDims = b => b.img ? { w:lesson.images[b.img].w * PX, h:lesson.images[b.img].h * PX }
+  const boxDims = b => b.img ? { w:lesson.images[b.img].w * PX * (b.crop ? b.crop.w : 1), h:lesson.images[b.img].h * PX * (b.crop ? b.crop.h : 1) }
+    : b.txt ? textLayout(b.txt)
     : { w:b.r.w * sizes[b.page].w, h:b.r.h * sizes[b.page].h };   // in points
+
+  // ---------- typed text (a title and lines of text; "- " starts a bullet), laid out 1000 points wide
+  const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+  const textCache = new Map();
+  let measurer = null;
+  function textLayout(t){
+    const key = t.t + '\u0000' + t.b;
+    if (textCache.has(key)) return textCache.get(key);
+    measurer = measurer || document.createElement('canvas').getContext('2d');
+    const W = 1000, pad = 36, max = W - pad * 2, lines = [];
+    const wrap = (text, font, size, lh, indent, bullet, align) => {
+      measurer.font = font;
+      const words = text.split(/\s+/).filter(Boolean); let line = '', first = true;
+      const push = () => { lines.push({ text:line, font, x:pad + indent, y:y + size, bullet:first && bullet, align }); y += lh; first = false; line = ''; };
+      for (const w of words){
+        const test = line ? line + ' ' + w : w;
+        if (line && measurer.measureText(test).width > max - indent) push();
+        line = line ? line + ' ' + w : w;
+      }
+      if (line || first) push();
+    };
+    let y = pad;
+    const title = t.t.trim(), body = t.b.replace(/\s+$/, '');
+    if (title) wrap(title, '700 64px ' + FONT, 64, 78, 0, false, body ? 'left' : 'center');
+    if (title && body) y += 22;
+    if (body) for (const para of body.split('\n')){
+      if (!para.trim()){ y += 22; continue; }
+      const m = /^\s*[-•*]\s+(.*)$/.exec(para);
+      wrap(m ? m[1] : para, '400 40px ' + FONT, 40, 54, m ? 44 : 0, !!m, 'left');
+    }
+    const out = { w:W, h:Math.max(140, y + pad - 12), lines, centred:!!title && !body };
+    if (textCache.size > 200) textCache.clear();
+    textCache.set(key, out);
+    return out;
+  }
+  function textBox(b, scale){
+    const L = textLayout(b.txt), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(L.w * scale)); c.height = Math.max(1, Math.round(L.h * scale));
+    const ctx = c.getContext('2d');
+    ctx.scale(scale, scale); ctx.fillStyle = '#16241f'; ctx.textBaseline = 'alphabetic';
+    if (!b.txt.t.trim() && !b.txt.b.trim()){ ctx.fillStyle = '#9aa6a1'; ctx.font = 'italic 400 40px ' + FONT; ctx.textAlign = 'center'; ctx.fillText('(type the text)', L.w / 2, L.h / 2 + 14); return c; }
+    for (const ln of L.lines){
+      ctx.font = ln.font;
+      if (ln.align === 'center'){ ctx.textAlign = 'center'; ctx.fillText(ln.text, L.w / 2, ln.y); }
+      else { ctx.textAlign = 'left'; ctx.fillText(ln.text, ln.x, ln.y); if (ln.bullet) ctx.fillText('•', ln.x - 30, ln.y); }
+    }
+    return c;
+  }
 
   // ---------- storage (IndexedDB, one record)
   const DB_NAME = 'teachingtools-lesson-slides';
@@ -434,7 +509,7 @@
   }
   function close(){   // nothing open: the next PDF or screenshot starts a new lesson
     if (js) js.destroy();
-    lesson = null; js = null; sizes = []; gen++; sel = addTo = coverEdit = null; clearCaches();
+    lesson = null; js = null; sizes = []; gen++; sel = addTo = coverEdit = partEdit = null; clearCaches();
     dbRun('readwrite', s => s.put(null, 'current')).catch(() => {});
   }
   async function openLesson(id){
@@ -489,15 +564,24 @@
     lesson.images = rec.images || {};
     const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
     const rect = r => r && typeof r === 'object' ? { x:num(r.x), y:num(r.y), w:num(r.w), h:num(r.h) } : null;
-    const box = b => !b || typeof b !== 'object' ? null
-      : typeof b.img === 'string' ? (lesson.images[b.img] ? { img:b.img } : null)
-      : Number.isInteger(b.page) && b.page >= 0 && b.page < sizes.length && rect(b.r) ? { page:b.page, r:rect(b.r) } : null;
+    const box = b => {
+      if (!b || typeof b !== 'object') return null;
+      let o = null;
+      if (typeof b.img === 'string'){
+        if (lesson.images[b.img]){ o = { img:b.img }; const c = rect(b.crop); if (c && c.w > 0 && c.h > 0) o.crop = c; }
+      } else if (b.txt && typeof b.txt === 'object') o = { txt:{ t:String(b.txt.t || '').slice(0, 300), b:String(b.txt.b || '').slice(0, 5000) } };
+      else if (Number.isInteger(b.page) && b.page >= 0 && b.page < sizes.length && rect(b.r)) o = { page:b.page, r:rect(b.r) };
+      if (o && b.ans) o.ans = true;
+      return o;
+    };
     lesson.slides = (Array.isArray(rec.slides) ? rec.slides : []).filter(s => s && typeof s === 'object').map(s => ({
       id:typeof s.id === 'string' ? s.id : newId(),
       boxes:(Array.isArray(s.boxes) ? s.boxes : []).map(box).filter(Boolean),
-      covers:(Array.isArray(s.covers) ? s.covers : []).map(rect).filter(r => r && r.w > 0 && r.h > 0)
+      covers:(Array.isArray(s.covers) ? s.covers : []).map(rect).filter(r => r && r.w > 0 && r.h > 0),
+      notes:typeof s.notes === 'string' ? s.notes.slice(0, 10000) : '',
+      timer:Math.min(180, Math.max(0, +s.timer || 0))
     })).filter(s => s.boxes.length);
-    page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = coverEdit = null;
+    page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = coverEdit = partEdit = null;
     clearCaches();
   }
   // A PDF starts a new lesson, unless the open lesson has no PDF yet (only screenshots): then it joins it.
@@ -572,6 +656,11 @@
       ctx.drawImage(crop, Math.round(it.x * dpr), Math.round(it.y * dpr), Math.round(it.w * dpr), Math.round(it.h * dpr));
       crop.width = crop.height = 0;
     }
+    if (withCovers) for (const it of L.items) if (it.b.ans){
+      ctx.fillStyle = 'rgba(224,152,46,.28)'; ctx.fillRect(it.x * dpr, it.y * dpr, it.w * dpr, it.h * dpr);
+      ctx.strokeStyle = '#e0982e'; ctx.lineWidth = 2 * dpr; ctx.setLineDash([6 * dpr, 4 * dpr]);
+      ctx.strokeRect(it.x * dpr, it.y * dpr, it.w * dpr, it.h * dpr); ctx.setLineDash([]);
+    }
     if (withCovers) for (const r of slide.covers || []){
       const c = coverRect(r, L);
       ctx.fillStyle = 'rgba(195,204,200,.9)'; ctx.fillRect(c.x * dpr, c.y * dpr, c.w * dpr, c.h * dpr);
@@ -582,6 +671,7 @@
   // Only the boxed part of the page: pdf.js draws with the box's corner moved to (0,0).
   function renderBox(b, scale){
     if (b.img) return pictureBox(b, scale);
+    if (b.txt) return Promise.resolve(textBox(b, scale));
     const my = gen, doc = js;
     return enqueue(async () => {
       if (my !== gen) throw new Error('stale');
@@ -602,12 +692,12 @@
     return bitmaps.get(id);
   }
   async function pictureBox(b, scale){
-    const im = lesson.images[b.img], bm = await bitmap(b.img);
-    const sc = Math.min(scale * PX, 8000 / im.w, 8000 / im.h);
+    const im = lesson.images[b.img], bm = await bitmap(b.img), k = b.crop || { x:0, y:0, w:1, h:1 };
+    const sw = im.w * k.w, sh = im.h * k.h, sc = Math.min(scale * PX, 8000 / sw, 8000 / sh);
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(im.w * sc)); c.height = Math.max(1, Math.round(im.h * sc));
+    c.width = Math.max(1, Math.round(sw * sc)); c.height = Math.max(1, Math.round(sh * sc));
     const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(bm, 0, 0, c.width, c.height);
+    ctx.drawImage(bm, k.x * bm.width, k.y * bm.height, k.w * bm.width, k.h * bm.height, 0, 0, c.width, c.height);
     return c;
   }
   const slideKey = s => JSON.stringify(s.boxes);
@@ -620,6 +710,8 @@
     for (const m of [pageImgs, thumbs]){ for (const p of m.values()) p.then(URL.revokeObjectURL, () => {}); m.clear(); }
     for (const p of bitmaps.values()) p.then(bm => bm.close(), () => {});
     bitmaps.clear();
+    for (const u of picUrls.values()) URL.revokeObjectURL(u);
+    picUrls.clear();
     sheetKey = ''; listKey = '';
   }
   const toUrl = (canvas, q) => new Promise(r => canvas.toBlob(b => { canvas.width = canvas.height = 0; r(URL.createObjectURL(b)); }, 'image/jpeg', q));
@@ -652,26 +744,42 @@
   let listKey = '';
   function renderList(){
     const ul = $('slides'), slides = lesson ? lesson.slides : [];
-    const key = gen + '|' + slides.map(s => s.id + ':' + lookKey(s)).join(',');
+    const key = gen + '|' + slides.map(s => s.id + ':' + lookKey(s) + (moreOpen.has(s.id) ? '+' : '')).join(',');
     if (key !== listKey){
       listKey = key; ul.innerHTML = '';
       ul.style.setProperty('--aspect', String(screenAspect()));
       slides.forEach((s, i) => {
         const li = document.createElement('li');
         li.className = 'slide'; li.dataset.id = s.id;
-        const chips = s.boxes.length > 1 ? '<div class="row">' + s.boxes.map((b, bi) =>
-          '<span class="bchip">' + (b.img ? 'pic' : 'p' + (b.page + 1)) + '<button class="xbtn bdel" data-b="' + bi + '" aria-label="Remove this box">×</button></span>').join('') + '</div>' : '';
+        const many = s.boxes.length > 1;
+        const chips = '<div class="row">' + s.boxes.map((b, bi) =>
+          '<span class="bchip' + (b.ans ? ' ans' : '') + '"><span class="lab">' + (b.img ? 'pic' : b.txt ? 'text' : 'p' + (b.page + 1)) + '</span>' +
+          (b.img ? '<button class="xbtn bedit" data-b="' + bi + '" title="Crop this screenshot" aria-label="Crop">✂</button>' : '') +
+          (b.txt ? '<button class="xbtn bedit" data-b="' + bi + '" title="Edit the text" aria-label="Edit the text">✎</button>' : '') +
+          '<button class="xbtn abtn" data-b="' + bi + '" title="' + (b.ans ? 'An answer: hidden until you click it or press A. Click to make it an ordinary part.' : 'Make this part an answer, hidden until you click it or press A') + '" aria-pressed="' + !!b.ans + '">A</button>' +
+          (many ? '<button class="xbtn bdel" data-b="' + bi + '" aria-label="Remove this part">×</button>' : '') + '</span>').join('') + '</div>';
+
         li.innerHTML =
           '<span class="num" draggable="true" title="Drag to reorder">' + (i + 1) + '</span>' +
           '<div class="body"><img class="pic" alt="Slide ' + (i + 1) + '">' +
           '<div class="row"><button class="btn small addb" title="Draw another box for this slide">+ box</button>' +
-            '<button class="btn small covb" title="Hide parts of this slide until you click them while presenting">▭ Covers' + (s.covers.length ? ' · ' + s.covers.length : '') + '</button></div>' + chips + '</div>' +
+            '<button class="btn small covb" title="Hide parts of this slide until you click them while presenting">▭ Covers' + (s.covers.length ? ' · ' + s.covers.length : '') + '</button>' +
+            '<button class="btn small moreb" title="Notes, a timer, and a text part" aria-expanded="' + moreOpen.has(s.id) + '">⋯</button></div>' + chips +
+            '<div class="flags"></div>' +
+            '<div class="more"' + (moreOpen.has(s.id) ? '' : ' hidden') + '>' +
+              '<div class="row"><button class="btn small addt" title="Add a typed part to this slide">+ text</button></div>' +
+              '<label class="mlab">Notes <span style="text-transform:none;letter-spacing:0;font-weight:500">(only you see them, in presenter view)</span><textarea class="field notes" rows="2"></textarea></label>' +
+              '<label class="tline">Timer <input type="number" class="field tmin" min="0" max="180" step="0.5" placeholder="0"> min, starts by itself when this slide is shown</label>' +
+            '</div></div>' +
           '<div class="tools">' +
             '<button class="xbtn up" aria-label="Move up"' + (i ? '' : ' disabled') + '>▲</button>' +
             '<button class="xbtn down" aria-label="Move down"' + (i < slides.length - 1 ? '' : ' disabled') + '>▼</button>' +
             '<button class="xbtn del" aria-label="Delete this slide">×</button>' +
           '</div>';
         const img = li.querySelector('img');
+        li.querySelector('.notes').value = s.notes || '';
+        li.querySelector('.tmin').value = s.timer || '';
+        showFlags(li, s);
         thumb(s).then(u => { img.src = u; }, () => {});
         ul.appendChild(li);
       });
@@ -681,6 +789,7 @@
       li.classList.toggle('adding', li.dataset.id === addTo);
       li.querySelector('.addb').classList.toggle('on', li.dataset.id === addTo);
       li.querySelector('.covb').classList.toggle('on', li.dataset.id === coverEdit);
+      li.querySelectorAll('.bedit').forEach(b => b.classList.toggle('on', !!partEdit && partEdit.id === li.dataset.id && partEdit.bi === +b.dataset.b));
     }
     $('slidesTitle').textContent = '2 · Slides' + (slides.length ? ' · ' + slides.length : '');
     $('slidesNote').hidden = !lesson || slides.length > 0;
@@ -688,32 +797,55 @@
   }
   $('slides').addEventListener('click', e => {
     const li = e.target.closest('.slide'); if (!li) return;
+    if (e.target.closest('.more') && !e.target.closest('button')) return;   // typing notes or a timer
     const s = slideById(li.dataset.id), i = lesson.slides.indexOf(s);
+    if (e.target.closest('.moreb')){ if (moreOpen.has(s.id)) moreOpen.delete(s.id); else moreOpen.add(s.id); return render(); }
+    if (e.target.closest('.addt')){ addText(s.id); return; }
+    const ab = e.target.closest('.abtn');
+    if (ab){ const b = s.boxes[+ab.dataset.b]; if (b.ans) delete b.ans; else b.ans = true; return changed(); }
+    const be = e.target.closest('.bedit');
+    if (be){ sel = s.id; partEdit = { id:s.id, bi:+be.dataset.b }; addTo = coverEdit = null; return render(); }
     if (e.target.closest('.del')){
       lesson.slides.splice(i, 1);
       if (sel === s.id) sel = (lesson.slides[i] || lesson.slides[i - 1] || {}).id || null;
       if (addTo === s.id) addTo = null;
       if (coverEdit === s.id) coverEdit = null;
+      if (partEdit && partEdit.id === s.id) partEdit = null;
       return changed();
     }
     if (e.target.closest('.up')) return move(i, i - 1);
     if (e.target.closest('.down')) return move(i, i + 1);
     const bd = e.target.closest('.bdel');
-    if (bd){ s.boxes.splice(+bd.dataset.b, 1); return changed(); }
+    if (bd){ s.boxes.splice(+bd.dataset.b, 1); partEdit = null; return changed(); }
     sel = s.id;
-    if (e.target.closest('.addb')){ addTo = addTo === s.id ? null : s.id; coverEdit = null; }
-    else if (e.target.closest('.covb')){ coverEdit = coverEdit === s.id ? null : s.id; addTo = null; }
+    if (e.target.closest('.addb')){ addTo = addTo === s.id ? null : s.id; coverEdit = partEdit = null; }
+    else if (e.target.closest('.covb')){ coverEdit = coverEdit === s.id ? null : s.id; addTo = partEdit = null; }
     else if (coverEdit) coverEdit = s.id;   // covering: another slide's covers
     else {
-      const pb = s.boxes.find(b => !b.img);
-      if (pb && pb.page !== page){ page = pb.page; $('scroller').scrollTop = 0; }
+      // A slide from the PDF shows its page; a screenshot or text slide opens it to crop or type.
+      const pb = s.boxes.findIndex(b => b.page !== undefined);
+      partEdit = null;
+      if (pb >= 0){ if (s.boxes[pb].page !== page){ page = s.boxes[pb].page; $('scroller').scrollTop = 0; } }
+      else partEdit = { id:s.id, bi:0 };
     }
     render();
   });
   $('slides').addEventListener('dblclick', e => {
     const li = e.target.closest('.slide');
-    if (li && !e.target.closest('button')) present(lesson.slides.findIndex(s => s.id === li.dataset.id));
+    if (li && !e.target.closest('button, .more')) present(lesson.slides.findIndex(s => s.id === li.dataset.id));
   });
+  $('slides').addEventListener('input', e => {
+    const li = e.target.closest('.slide'), s = li && slideById(li.dataset.id); if (!s) return;
+    if (e.target.classList.contains('notes')) s.notes = e.target.value.slice(0, 10000);
+    else if (e.target.classList.contains('tmin')) s.timer = Math.min(180, Math.max(0, +e.target.value || 0));
+    else return;
+    save(); showFlags(li, s);
+  });
+  // The little "notes · ⏱ 2 min" line under a slide, updated in place so typing keeps its focus.
+  function showFlags(li, s){
+    const t = [s.notes && s.notes.trim() ? 'notes' : '', s.timer ? '⏱ ' + s.timer + ' min' : ''].filter(Boolean).join(' · ');
+    const el = li.querySelector('.flags'); el.textContent = t; el.hidden = !t;
+  }
   function move(from, to){
     if (to < 0 || to >= lesson.slides.length || from === to) return;
     const [s] = lesson.slides.splice(from, 1);
@@ -759,6 +891,9 @@
   function renderSheet(){
     const wrap = $('sheetWrap');
     if (lesson && slideById(coverEdit)) return renderCoverEditor(wrap, slideById(coverEdit));
+    const pe = editingPart();
+    if (pe && pe.b.txt) return renderTextEditor(wrap, pe);
+    if (pe && pe.b.img) return renderCropper(wrap, pe);
     if (!lesson || !lesson.bytes){ wrap.innerHTML = ''; sheetKey = ''; return; }
     const key = gen + '|' + page;
     if (key !== sheetKey){
@@ -779,6 +914,55 @@
     }));
     const d = wrap.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
   }
+  function editingPart(){
+    const sl = partEdit && slideById(partEdit.id), b = sl && sl.boxes[partEdit.bi];
+    if (!b || !(b.txt || b.img)){ partEdit = null; return null; }
+    return { sl, b, bi:partEdit.bi };
+  }
+  // Typing a text part: the form, and the slide as it will look.
+  let previewTimer = 0, previewUrl = null;
+  function renderTextEditor(wrap, pe){
+    const key = 'txt|' + pe.sl.id + '|' + pe.bi;
+    if (key === sheetKey) return;
+    sheetKey = key;
+    wrap.innerHTML = '<div class="textedit"><label class="mlab">Title</label><input class="field te-t" maxlength="300" placeholder="Title, such as: Exit ticket">' +
+      '<label class="mlab">Text</label><textarea class="field te-b" placeholder="Instructions or a question. A line starting with - is a bullet."></textarea>' +
+      '<label class="mlab">How it looks</label><img alt="Preview of the slide"></div>';
+    const f = wrap.firstChild, ti = f.querySelector('.te-t'), tb = f.querySelector('.te-b');
+    f.style.setProperty('--aspect', String(screenAspect()));
+    ti.value = pe.b.txt.t; tb.value = pe.b.txt.b;
+    const preview = () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        const W = 960, H = Math.round(W / screenAspect());
+        drawSlide(pe.sl, W, H, 1, 0.03, true).then(c => toUrl(c, 0.9)).then(u => {
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          previewUrl = u; if (sheetKey === key) f.querySelector('img').src = u;
+        }, () => {});
+      }, 150);
+    };
+    const typed = () => { pe.b.txt = { t:ti.value.slice(0, 300), b:tb.value.slice(0, 5000) }; save(); renderList(); preview(); };
+    ti.oninput = tb.oninput = typed;
+    preview();
+  }
+  // Cropping a screenshot: the whole picture, with the part that is shown boxed.
+  const picUrls = new Map();
+  const picUrl = id => { if (!picUrls.has(id)) picUrls.set(id, URL.createObjectURL(lesson.images[id].blob)); return picUrls.get(id); };
+  function renderCropper(wrap, pe){
+    const im = lesson.images[pe.b.img], key = 'crop|' + pe.sl.id + '|' + pe.bi;
+    if (key !== sheetKey){
+      sheetKey = key;
+      wrap.innerHTML = '<div class="sheet"><img alt=""><div class="bxs"></div><div class="bx draft" hidden></div></div>';
+      const c = wrap.firstChild;
+      c.style.aspectRatio = im.w + ' / ' + im.h;
+      c.querySelector('img').src = picUrl(pe.b.img);
+      boxDrawing(c, r => { pe.b.crop = r; changed(); }, '.none');
+    }
+    const layer = wrap.querySelector('.bxs'); layer.innerHTML = '';
+    if (pe.b.crop){ const el = document.createElement('div'); el.className = 'bx sel'; place(el, pe.b.crop); layer.appendChild(el); }
+    const d = wrap.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
+  }
+
   // The selected slide, large, to draw its covers on (at this screen's shape, as it is presented).
   const CW = 1200;
   let coverUrl = null;
@@ -830,7 +1014,7 @@
     c.addEventListener('pointerup', () => finish(true));
     c.addEventListener('pointercancel', () => finish(false));
   }
-  function addBox(r){ insertBox({ page, r }); }
+  function addBox(r){ partEdit = null; insertBox({ page, r }); }
   // Into the slide waiting for another box, or else as a new slide after the selected one.
   function insertBox(b){
     const target = slideById(addTo);
@@ -855,7 +1039,32 @@
   $('pgPrev').onclick = () => goPage(page - 1);
   $('pgNext').onclick = () => goPage(page + 1);
   $('cancelAdd').onclick = () => { addTo = null; render(); };
-  $('doneCovers').onclick = () => { coverEdit = null; render(); };
+  $('doneEdit').onclick = () => { coverEdit = partEdit = null; render(); };
+  $('cropAll').onclick = () => { const pe = editingPart(); if (pe && pe.b.img){ delete pe.b.crop; changed(); } };
+
+  // A typed slide (or, with + text on a slide, a typed part of it).
+  function ensureLesson(){
+    if (!lesson) lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[] };
+    return lesson;
+  }
+  function addText(into){
+    ensureLesson(); addTo = into || null; coverEdit = null;
+    insertBox({ txt:{ t:'', b:'' } });
+    const sl = slideById(sel);
+    partEdit = { id:sl.id, bi:sl.boxes.length - 1 };
+    render();
+    const t = $('sheetWrap').querySelector('.te-t'); if (t) t.focus();
+  }
+  $('addText').onclick = () => addText(null);
+  $('dupBtn').onclick = async () => {
+    if (!lesson) return;
+    await flushSave();
+    const src = lesson;
+    await load({ id:null, title:src.title + ' (copy)', name:src.name, size:src.size, bytes:src.bytes ? src.bytes.slice(0) : null,
+      images:Object.assign({}, src.images), slides:JSON.parse(JSON.stringify(src.slides)) });
+    save(); render();
+    toast('Made a copy: "' + lesson.title + '". The original is still in the list.');
+  };
 
   function changed(){
     if (lesson && !lesson.bytes && !lesson.slides.length){ forget(lesson.id); close(); }
@@ -872,23 +1081,26 @@
     if (pdf) $('dropText').querySelector('.fname').textContent = lesson.name;
     $('clearBtn').hidden = !has;
     $('exportBtn').disabled = !has || !lesson.slides.length;
-    const ti = $('titleIn'); ti.hidden = !has;
+    const ti = $('titleIn'); ti.hidden = !has; $('dupBtn').hidden = !has;
     if (has && (document.activeElement !== ti || ti.dataset.id !== lesson.id)){ ti.value = lesson.title; ti.dataset.id = lesson.id; }
     renderLessons();
     $('presentBtn').disabled = !has || !lesson.slides.length;
     $('pgPrev').disabled = !pdf || page <= 0;
     $('pgNext').disabled = !pdf || page >= sizes.length - 1;
     $('pgLabel').textContent = pdf ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
-    const adding = slideById(addTo), covering = slideById(coverEdit), msg = $('msg');
+    const adding = slideById(addTo), covering = slideById(coverEdit), pe = has && !covering ? editingPart() : null, msg = $('msg');
     msg.classList.toggle('adding', !!adding);
-    $('doneCovers').hidden = !covering;
-    $('empty').hidden = pdf || !!covering;
-    if (covering){
+    $('doneEdit').hidden = !covering && !pe;
+    $('cropAll').hidden = !(pe && pe.b.img && pe.b.crop);
+    $('empty').hidden = pdf || !!covering || !!pe;
+    if (covering || pe){
       $('pgPrev').disabled = $('pgNext').disabled = true;
-      $('pgLabel').textContent = 'Slide ' + (lesson.slides.indexOf(covering) + 1);
+      $('pgLabel').textContent = 'Slide ' + (lesson.slides.indexOf(covering || pe.sl) + 1);
     }
     msg.textContent = covering
       ? 'Drag to cover part of the slide. It stays covered when you present until you click it. Click a cover here to remove it.'
+      : pe && pe.b.img ? 'Drag a box around the part of the screenshot to show on the slide.'
+      : pe ? 'Type the slide. It is saved as you type.'
       : !has ? '' : adding
       ? (pdf ? 'Drag a box on any page, or paste a screenshot, to add it to slide ' : 'Paste a screenshot to add it to slide ') + (lesson.slides.indexOf(adding) + 1) + '.'
       : pdf ? 'Drag a box around a question to make a new slide.' : '';
@@ -896,7 +1108,7 @@
     renderList(); renderSheet();
   }
   document.addEventListener('keydown', e => {
-    if ($('show').hidden && e.key === 'Escape' && (addTo || coverEdit) && !(e.target.closest && e.target.closest('input, select'))){ addTo = coverEdit = null; render(); }
+    if ($('show').hidden && e.key === 'Escape' && (addTo || coverEdit || partEdit) && !(e.target.closest && e.target.closest('input, select, textarea'))){ addTo = coverEdit = partEdit = null; render(); }
   });
 
   // ---------- Export PDF: one page per slide, with the whole lesson attached as lesson-slides.json
@@ -1016,7 +1228,7 @@
     for (const blob of blobs){
       let bm;
       try { bm = await createImageBitmap(blob); } catch(e){ toast('That picture could not be read.', 'err'); continue; }
-      if (!lesson){ await flushSave(); lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[] }; }
+      if (!lesson){ await flushSave(); ensureLesson(); }
       const id = 'i' + Date.now().toString(36) + (seq++);
       lesson.images[id] = { blob, w:bm.width, h:bm.height };
       bitmaps.set(id, Promise.resolve(bm));
@@ -1046,6 +1258,7 @@
   // ---------- presenting
   const show = $('show');
   let cur = 0, blank = false, shown = null, idleTimer = 0;
+  const autoTimed = new Set();   // slides whose own timer has started in this showing
   const presCache = new Map();
   function slideCanvas(i){
     const s = lesson.slides[i], dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
@@ -1060,6 +1273,8 @@
     const n = lesson.slides.length;
     $('shCount').textContent = (cur + 1) + ' / ' + n;
     renderCovers();
+    const sl = lesson.slides[cur];
+    if (sl.timer > 0 && !autoTimed.has(sl.id)){ autoTimed.add(sl.id); startCountdown(sl.timer, true); }
     show.classList.toggle('blank', blank);
     const my = cur;
     slideCanvas(cur).then(c => {
@@ -1085,7 +1300,7 @@
   }
   function stop(){
     if (show.hidden) return;
-    show.hidden = true; blank = false; $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
+    show.hidden = true; blank = false; autoTimed.clear(); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
     if (shown){ shown.remove(); shown = null; }
     presCache.clear();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1112,8 +1327,23 @@
   const covers = new Map();
   let coverStart = null, coverDraft = null, coverDragged = false;
   // Each slide starts with its saved covers; clicking one or drawing more changes only this showing.
-  const curCovers = () => { const sl = lesson.slides[cur]; if (!covers.has(sl.id)) covers.set(sl.id, (sl.covers || []).map(r => Object.assign({}, r))); return covers.get(sl.id); };
+  // Answer parts get a cover of their own, labelled, which A (or a click) takes away.
   const presLayout = () => slideLayout(lesson.slides[cur], innerWidth, innerHeight, 0.03);
+  const curCovers = () => {
+    const sl = lesson.slides[cur];
+    if (!covers.has(sl.id)){
+      const L = presLayout();
+      covers.set(sl.id, (sl.covers || []).map(r => Object.assign({}, r))
+        .concat(L.items.filter(it => it.b.ans).map(it => Object.assign(toCover(it, L), { ans:true }))));
+    }
+    return covers.get(sl.id);
+  };
+  function revealAnswers(){
+    const cs = curCovers(), n = cs.length;
+    for (let i = cs.length - 1; i >= 0; i--) if (cs[i].ans) cs.splice(i, 1);
+    if (cs.length === n) toast('This slide has no hidden answer.');
+    renderCovers();
+  }
   const placeCover = (el, r) => Object.assign(el.style, { left:r.x * 100 + '%', top:r.y * 100 + '%', width:r.w * 100 + '%', height:r.h * 100 + '%' });
   function renderCovers(){
     const layer = $('covers'), draft = layer.querySelector('.draft');
@@ -1122,7 +1352,8 @@
       const L = presLayout();
       curCovers().forEach((r, i) => {
         const c = coverRect(r, L), el = document.createElement('div');
-        el.className = 'cover'; el.dataset.i = i; el.title = 'Click to show what is under it';
+        el.className = 'cover' + (r.ans ? ' ans' : ''); el.dataset.i = i; el.title = 'Click to show what is under it';
+        if (r.ans) el.textContent = 'Answer · click to show';
         placeCover(el, { x:c.x / innerWidth, y:c.y / innerHeight, w:c.w / innerWidth, h:c.h / innerHeight }); layer.insertBefore(el, draft);
       });
     }
@@ -1170,6 +1401,7 @@
     if (e.target.closest && e.target.closest('input, select')){ if (k === 'Escape'){ toggleTimerPanel(false); toggleNamePanel(false); } return; }
     if (k === 't' || k === 'T'){ toggleTimerPanel(); e.preventDefault(); return; }
     if (k === 'r' || k === 'R'){ pickName(); e.preventDefault(); return; }
+    if (k === 'a' || k === 'A'){ revealAnswers(); e.preventDefault(); return; }
     if (k === 'Escape' && !$('nameCard').hidden){ hideName(); e.preventDefault(); return; }
     if (k === 'Escape' && !$('namePanel').hidden){ toggleNamePanel(false); e.preventDefault(); return; }
     if (k === 'Escape' && !$('timerPanel').hidden){ toggleTimerPanel(false); e.preventDefault(); return; }
@@ -1265,10 +1497,11 @@
       });
     } catch(e){}
   }
-  function startCountdown(min){
+  function startCountdown(min, own){   // own: a slide's timer, which leaves the usual minutes alone
     min = Math.min(180, Math.max(0.25, +min || 5)); ensureAudio();
     Object.assign(timer, { kind:'down', total:min * 60000, left:min * 60000, endAt:Date.now() + min * 60000, running:true, done:false });
-    prefs.timerMin = min; savePrefs(); toggleTimerPanel(false);
+    if (!own){ prefs.timerMin = min; savePrefs(); }
+    toggleTimerPanel(false);
   }
   function startStopwatch(){
     Object.assign(timer, { kind:'up', acc:0, startAt:Date.now(), running:true, done:false });
