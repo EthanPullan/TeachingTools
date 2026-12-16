@@ -68,6 +68,12 @@
   .drop.has-file{text-align:left;border-style:solid;background:#fff;color:var(--ink);}
   .drop .fname{font-weight:600;word-break:break-all;}
   .drop .meta{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:2px;}
+  .pdfs{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:3px;}
+  .pdfs li{display:flex;align-items:center;gap:6px;font-size:12.5px;}
+  .pdfs .go{flex:1;min-width:0;text-align:left;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);
+    color:var(--ink);font:inherit;font-size:12.5px;padding:4px 8px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .pdfs .go.on{border-color:var(--accent);background:var(--accent-soft);}
+  .pdfs .go small{font-family:var(--mono);font-size:11px;color:var(--muted);margin-left:4px;}
 
   .lessonrow{display:flex;gap:6px;align-items:center;margin-bottom:8px;}
   .lessonrow select{flex:1;min-width:0;}
@@ -367,9 +373,10 @@
           <label>Text size<select class="field" id="sizeSel"></select></label>
         </div>
         <label class="drop" id="drop">
-          <input type="file" id="file" accept="application/pdf,.pdf">
+          <input type="file" id="file" accept="application/pdf,.pdf" multiple>
           <span id="dropText">Drop a PDF lesson here, or click to choose one.</span>
         </label>
+        <ul class="pdfs" id="pdfList" hidden></ul>
         <div class="error" id="err" hidden></div>
         <p class="hint">Everything stays on this computer, and the browser keeps every lesson until you remove it. <b>Export PDF</b> saves the slides with the whole lesson inside; open that PDF here, on any computer, to get the lesson back.</p>
       </div>
@@ -536,6 +543,13 @@
     <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="print">🖨 Print…</button></div>
   </form>
 </dialog>
+<dialog class="dlg" id="addPdfDlg">
+  <form method="dialog">
+    <h2 class="section-title">Add a PDF</h2>
+    <p class="hint" id="addPdfMsg" style="font-size:13.5px;color:var(--ink)"></p>
+    <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn" value="new">Start a new lesson</button><button class="btn primary" value="add">Add to this lesson</button></div>
+  </form>
+</dialog>
 <dialog class="dlg wide" id="reuseDlg">
   <form method="dialog">
     <h2 class="section-title">Copy slides from another lesson</h2>
@@ -580,13 +594,19 @@
   }
 
   // ---------- state
-  // lesson = { id, title, name, size, bytes (ArrayBuffer, or null for pictures only), images:{ id:{ blob, w, h (pixels) } },
+  // lesson = { id, title, name, size, bytes (ArrayBuffer, or null for pictures only), more:[{ name, size, bytes }] (PDFs added
+  //   after the first), images:{ id:{ blob, w, h (pixels) } },
   //   slides:[{ id, boxes:[{ page (from 0), r:{x,y,w,h} as page fractions } or { img:id } for a whole picture] }] }
-  let lesson = null, js = null, sizes = [], gen = 0;
+  // A page number counts through every PDF in turn (the first PDF's pages, then the next one's), so adding a PDF
+  // never moves a box. pageAt[page] = { d (which PDF), i (its own page, from 0) }; docs[d] is that PDF opened.
+  let lesson = null, docs = [], pageAt = [], sizes = [], gen = 0;
   let page = 0, sel = null, addTo = null, coverEdit = null, partEdit = null, arrangeEdit = null, seq = 0;   // partEdit = { id, bi }: crop a picture or type a text part
   const moreOpen = new Set();
   const newId = () => 's' + Date.now().toString(36) + (seq++);
   const slideById = id => lesson && lesson.slides.find(s => s.id === id);
+  const pdfsOf = l => l && l.bytes ? [{ name:l.name, size:l.size, bytes:l.bytes }].concat(l.more || []) : [];
+  // A part's page on its chip: p3, or 2·p3 (the second PDF's page 3) once the lesson has more than one PDF.
+  const pageTag = g => { const at = pageAt[g]; return !at ? 'p' + (g + 1) : (docs.length > 1 ? (at.d + 1) + '·' : '') + 'p' + (at.i + 1); };
   // A screenshot pixel counts as 3/4 of a point (96 px to the inch), so a picture sits beside a page box at a sensible size.
   const PX = 0.75;
   const boxDims = (b, k) => b.img ? { w:lesson.images[b.img].w * PX * (b.crop ? b.crop.w : 1), h:lesson.images[b.img].h * PX * (b.crop ? b.crop.h : 1) }
@@ -720,7 +740,7 @@
     // Only the pictures a slide uses are saved (the rest stay in memory, so Undo can bring a slide back).
     const used = {};
     l.slides.forEach(s => s.boxes.forEach(b => { if (b.img && l.images[b.img]) used[b.img] = l.images[b.img]; }));
-    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, images:used, slides:l.slides, style:l.style };
+    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, more:l.more, images:used, slides:l.slides, style:l.style };
     lessonsIdx = [{ id:l.id, title:l.title, count:l.slides.length, updated:Date.now() }, ...lessonsIdx.filter(e => e.id !== l.id)];
     renderLessons();
     return dbRun('readwrite', s => { s.put(rec, 'L:' + l.id); s.put(lessonsIdx, 'lessons'); s.put(l.id, 'current'); }).catch(warnSave);
@@ -731,8 +751,8 @@
     return dbRun('readwrite', s => { s.delete('L:' + id); s.put(lessonsIdx, 'lessons'); }).catch(() => {});
   }
   function close(){   // nothing open: the next PDF or screenshot starts a new lesson
-    if (js) js.destroy();
-    lesson = null; js = null; sizes = []; gen++; sel = addTo = coverEdit = partEdit = arrangeEdit = null; clearCaches();
+    docs.forEach(d => d.destroy());
+    lesson = null; docs = []; pageAt = []; sizes = []; gen++; sel = addTo = coverEdit = partEdit = arrangeEdit = null; clearCaches();
     hist = { id:null, stack:[], i:0, at:0 }; renderUndo();
     dbRun('readwrite', s => s.put(null, 'current')).catch(() => {});
   }
@@ -769,6 +789,21 @@
         : 'This file could not be read as a PDF.');
     }
   }
+  // Every PDF of a lesson, opened, with its pages counted through in turn (see pageAt). opened: PDFs already open, by position.
+  async function readPdfs(list, opened){
+    const out = { docs:[], at:[], sizes:[] };
+    try {
+      for (let d = 0; d < list.length; d++){
+        const doc = (opened && opened[d]) || await openPdf(list[d].bytes);
+        out.docs.push(doc);
+        for (let i = 1; i <= doc.numPages; i++){
+          const v = (await doc.getPage(i)).getViewport({ scale:1 });
+          out.sizes.push({ w:v.width, h:v.height }); out.at.push({ d, i:i - 1 });
+        }
+      }
+    } catch(e){ out.docs.forEach(x => x.destroy()); throw e; }
+    return out;
+  }
   // ---------- undo and redo: snapshots of the slides (and the title and look), per open lesson
   let hist = { id:null, stack:[], i:0, at:0 };
   const histNow = () => JSON.stringify({ t:lesson.title, s:lesson.slides, st:lesson.style || null });
@@ -802,21 +837,14 @@
   }
 
   async function load(rec, opened){
-    let doc = null;
-    const sz = [];
-    if (rec.bytes){
-      doc = opened || await openPdf(rec.bytes);
-      for (let i = 1; i <= doc.numPages; i++){
-        const v = (await doc.getPage(i)).getViewport({ scale:1 });
-        sz.push({ w:v.width, h:v.height });
-      }
-    }
-    if (js) js.destroy();
-    js = doc; sizes = sz; gen++;
+    rec.bytes = rec.bytes || null;
+    rec.more = rec.bytes && Array.isArray(rec.more) ? rec.more.filter(m => m && m.bytes).map(m => ({ name:String(m.name || 'PDF'), size:+m.size || m.bytes.byteLength, bytes:m.bytes })) : [];
+    const got = await readPdfs(pdfsOf(rec), opened);
+    docs.forEach(d => d.destroy());
+    docs = got.docs; pageAt = got.at; sizes = got.sizes; gen++;
     lesson = rec;
     lesson.id = rec.id || lessonId();
     lesson.title = rec.title || titleFrom(rec.name);
-    lesson.bytes = rec.bytes || null;
     lesson.images = rec.images || {};
     const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
     const rect = r => r && typeof r === 'object' ? { x:num(r.x), y:num(r.y), w:num(r.w), h:num(r.h) } : null;
@@ -848,26 +876,89 @@
     hist = { id:lesson.id, stack:[histNow()], i:0, at:0 }; renderUndo();
   }
   // A PDF starts a new lesson, unless the open lesson has no PDF yet (only screenshots): then it joins it.
+  // When the open lesson has a PDF, openFiles asks first whether to add to it (join) or start a new lesson.
   // A PDF made by Export PDF brings back the whole lesson inside it.
-  async function openFile(f){
-    $('err').hidden = true;
-    if (!f) return;
+  async function openFile(f, join, jump){
     if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf'){ showErr(f.name + ' is not a PDF.'); return; }
     try {
       const bytes = await f.arrayBuffer(), doc = await openPdf(bytes);
       const packed = await findPacked(doc);
       if (packed){ doc.destroy(); return await importLesson(packed); }
+      if (join && lesson && lesson.bytes) return await addPdf(f, bytes, doc, jump);
       await flushSave();
       const keep = lesson && !lesson.bytes;
       await load({ id:keep ? lesson.id : null, title:keep && lesson.title !== titleFrom(null) ? lesson.title : null,
-        name:f.name, size:f.size, bytes, slides:keep ? lesson.slides : [], images:keep ? lesson.images : {} }, doc);
+        name:f.name, size:f.size, bytes, slides:keep ? lesson.slides : [], images:keep ? lesson.images : {} }, [doc]);
       save(); render(); $('scroller').scrollTop = 0;
-    } catch(e){ showErr(e.message); }
+    } catch(e){ showErr(f.name + ': ' + e.message); }
+  }
+  // Several PDFs at once go into one lesson, in the order they were chosen.
+  let pendingPdfs = null;
+  function openFiles(files){
+    $('err').hidden = true;
+    files = files.filter(Boolean);
+    if (!files.length) return;
+    if (lesson && lesson.bytes){
+      pendingPdfs = files;
+      const what = files.length === 1 ? '"' + files[0].name + '"' : files.length + ' PDFs';
+      $('addPdfMsg').textContent = 'Add the pages of ' + what + ' to "' + lesson.title + '", so you can make slides from them alongside the PDF' + (pdfsOf(lesson).length === 1 ? '' : 's') + ' already in it? Or start a new lesson with ' + (files.length === 1 ? 'it' : 'them') + '?';
+      $('addPdfDlg').showModal();
+      return;
+    }
+    openSequence(files, true);
+  }
+  async function openSequence(files, join){
+    for (let k = 0; k < files.length; k++) await openFile(files[k], join || k > 0, k === 0);   // show the first of them
+  }
+  $('addPdfDlg').addEventListener('close', () => {
+    const files = pendingPdfs, v = $('addPdfDlg').returnValue; pendingPdfs = null;
+    if (files && (v === 'add' || v === 'new')) openSequence(files, v === 'add');
+  });
+  // Another PDF joins the open lesson: its pages come after the ones already there (jump: show its first page).
+  async function addPdf(f, bytes, doc, jump){
+    const d = docs.length, first = sizes.length;
+    for (let i = 1; i <= doc.numPages; i++){
+      const v = (await doc.getPage(i)).getViewport({ scale:1 });
+      sizes.push({ w:v.width, h:v.height }); pageAt.push({ d, i:i - 1 });
+    }
+    docs.push(doc);
+    lesson.more = lesson.more || [];
+    lesson.more.push({ name:f.name, size:f.size, bytes });
+    if (jump){ page = first; coverEdit = partEdit = arrangeEdit = null; $('scroller').scrollTop = 0; }
+    save(); render();
+    toast('Added ' + f.name + ' (' + doc.numPages + ' page' + (doc.numPages === 1 ? '' : 's') + ') to this lesson.');
+  }
+  // Take a PDF back out of the lesson. Only one that no slide uses, so no slide loses a part.
+  function removePdf(d){
+    if (!lesson || !docs[d]) return;
+    const pages = pageAt.reduce((a, p, g) => (p.d === d && a.push(g), a), []), from = pages[0], n = pages.length;
+    const users = lesson.slides.filter(s => s.boxes.some(b => b.page !== undefined && b.page >= from && b.page < from + n));
+    const list = pdfsOf(lesson), name = list[d].name;
+    if (users.length){
+      toast(users.length + ' slide' + (users.length === 1 ? ' uses' : 's use') + ' ' + name + ' (slide ' + users.map(s => lesson.slides.indexOf(s) + 1).join(', ') + '). Delete those first, then remove it.', 'err');
+      return;
+    }
+    lesson.slides.forEach(s => s.boxes.forEach(b => { if (b.page !== undefined && b.page >= from + n) b.page -= n; }));
+    list.splice(d, 1);
+    lesson.bytes = list[0] ? list[0].bytes : null; lesson.name = list[0] ? list[0].name : null; lesson.size = list[0] ? list[0].size : 0;
+    lesson.more = list.slice(1);
+    docs[d].destroy(); docs.splice(d, 1); sizes.splice(from, n); pageAt.splice(from, n);
+    pageAt.forEach(p => { if (p.d > d) p.d--; });
+    page = Math.max(0, Math.min(page >= from + n ? page - n : page >= from ? from : page, sizes.length - 1));
+    gen++; clearCaches();
+    hist = { id:lesson.id, stack:[histNow()], i:0, at:0 };   // older steps point at the old page numbers
+    changed();
+    if (lesson) toast('Removed ' + name + ' from this lesson.');
   }
   function showErr(t){ $('err').textContent = t; $('err').hidden = false; }
 
   $('openBtn').onclick = () => $('file').click();
-  $('file').onchange = e => { openFile(e.target.files[0]); e.target.value = ''; };
+  $('file').onchange = e => { openFiles([...e.target.files]); e.target.value = ''; };
+  $('pdfList').addEventListener('click', e => {
+    const go = e.target.closest('.go'), rm = e.target.closest('.rm');
+    if (go){ const d = +go.dataset.d, g = pageAt.findIndex(p => p.d === d); if (g >= 0) goPage(g); }
+    else if (rm) removePdf(+rm.dataset.d);
+  });
   const isFileDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   document.addEventListener('dragover', e => { if (isFileDrag(e)){ e.preventDefault(); $('drop').classList.add('over'); } });
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
@@ -875,7 +966,7 @@
     if (!isFileDrag(e)) return;
     e.preventDefault(); $('drop').classList.remove('over');
     const files = [...e.dataTransfer.files], pics = files.filter(f => /^image\//.test(f.type)), vids = files.filter(f => /^video\//.test(f.type));
-    if (pics.length) addPictures(pics); else if (vids.length) addVideo(vids[0]); else openFile(files[0]);
+    if (pics.length) addPictures(pics); else if (vids.length) addVideo(vids[0]); else openFiles(files);
   });
   $('clearBtn').onclick = async () => {
     if (!lesson || !confirm('Remove the lesson "' + lesson.title + '" and its slides from this browser?')) return;
@@ -962,8 +1053,8 @@
     if (b.img) return pictureBox(b, scale);
     if (b.txt) return Promise.resolve(textBox(b, scale, look));
     if (b.link) return Promise.resolve(linkBox(b, scale, look));
-    const my = gen;
-    return renderPage(js, b, scale, () => my !== gen);
+    const my = gen, at = pageAt[b.page];
+    return renderPage(docs[at.d], { page:at.i, r:b.r }, scale, () => my !== gen);
   }
   function renderPage(doc, b, scale, stale){
     return enqueue(async () => {
@@ -1015,10 +1106,10 @@
   const toUrl = (canvas, q) => new Promise(r => canvas.toBlob(b => { canvas.width = canvas.height = 0; r(URL.createObjectURL(b)); }, 'image/jpeg', q));
   function pageImg(i){
     if (!pageImgs.has(i)){
-      const my = gen, doc = js;
+      const my = gen, at = pageAt[i], doc = docs[at.d];
       pageImgs.set(i, enqueue(async () => {
         if (my !== gen) throw new Error('stale');
-        const pg = await doc.getPage(i + 1), v1 = pg.getViewport({ scale:1 });
+        const pg = await doc.getPage(at.i + 1), v1 = pg.getViewport({ scale:1 });
         const vp = pg.getViewport({ scale:Math.min(1800 / v1.width, 3200 / v1.height) });
         const c = document.createElement('canvas');
         c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
@@ -1042,7 +1133,7 @@
   let listKey = '';
   function renderList(){
     const ul = $('slides'), slides = lesson ? lesson.slides : [];
-    const key = gen + '|' + slides.map(s => s.id + ':' + lookKey(s) + (moreOpen.has(s.id) ? '+' : '')).join(',');
+    const key = gen + '|' + docs.length + '|' + slides.map(s => s.id + ':' + lookKey(s) + (moreOpen.has(s.id) ? '+' : '')).join(',');
     if (key !== listKey){
       listKey = key; ul.innerHTML = '';
       ul.style.setProperty('--aspect', String(screenAspect()));
@@ -1051,7 +1142,7 @@
         li.className = 'slide'; li.dataset.id = s.id;
         const many = s.boxes.length > 1;
         const chips = '<div class="row">' + s.boxes.map((b, bi) =>
-          '<span class="bchip' + (b.ans ? ' ans' : '') + '" draggable="true" data-b="' + bi + '" title="Drag onto another slide to move this part there"><span class="lab">' + (b.img ? (isVideo(b) ? 'video' : 'pic') : b.txt ? 'text' : b.link ? 'link' : 'p' + (b.page + 1)) + '</span>' +
+          '<span class="bchip' + (b.ans ? ' ans' : '') + '" draggable="true" data-b="' + bi + '" title="Drag onto another slide to move this part there"><span class="lab">' + (b.img ? (isVideo(b) ? 'video' : 'pic') : b.txt ? 'text' : b.link ? 'link' : pageTag(b.page)) + '</span>' +
           (b.img && !isVideo(b) ? '<button class="xbtn bedit" data-b="' + bi + '" title="Crop this picture" aria-label="Crop">✂</button>' : '') +
           (b.link ? '<button class="xbtn bedit" data-b="' + bi + '" title="Edit the link" aria-label="Edit the link">✎</button>' : '') +
           (b.txt ? '<button class="xbtn bedit" data-b="' + bi + '" title="Edit the text" aria-label="Edit the text">✎</button>' : '') +
@@ -1475,16 +1566,16 @@
     ensureLesson();
     const imgs = rec.images || {}, slides = [];
     const usesPdf = rec.bytes && (rec.slides || []).some(s => (s.boxes || []).some(b => b.page !== undefined));
-    const doc = usesPdf ? await openPdf(rec.bytes) : null;
+    const src = usesPdf ? await readPdfs(pdfsOf(rec)) : null;
     try {
       for (const s of rec.slides || []){
         const boxes = [];
         for (const b of s.boxes || []){
           const extra = b.ans ? { ans:true } : {};
-          if (b.page !== undefined && doc && b.r){
-            const pg = await doc.getPage(b.page + 1), v = pg.getViewport({ scale:1 });
-            const wPt = b.r.w * v.width, hPt = b.r.h * v.height, sc = Math.min(4, 2200 / Math.max(wPt, hPt));
-            const cv = await renderPage(doc, b, sc);
+          if (b.page !== undefined && src && src.at[b.page] && b.r){
+            const at = src.at[b.page], v = src.sizes[b.page];
+            const wPt = b.r.w * v.w, hPt = b.r.h * v.h, sc = Math.min(4, 2200 / Math.max(wPt, hPt));
+            const cv = await renderPage(src.docs[at.d], { page:at.i, r:b.r }, sc);
             const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
             cv.width = cv.height = 0;
             const id = 'i' + Date.now().toString(36) + (seq++);
@@ -1502,7 +1593,7 @@
         if (!copy.bg) delete copy.bg;
         slides.push(Object.assign({ id:newId(), boxes }, copy));
       }
-    } finally { if (doc) doc.destroy(); }
+    } finally { if (src) src.docs.forEach(d => d.destroy()); }
     return slides;
   }
   $('reuseDlg').addEventListener('close', () => {
@@ -1662,7 +1753,7 @@
     await flushSave();
     const src = lesson;
     await load({ id:null, title:src.title + ' (copy)', name:src.name, size:src.size, bytes:src.bytes ? src.bytes.slice(0) : null,
-      images:Object.assign({}, src.images), slides:JSON.parse(JSON.stringify(src.slides)), style:Object.assign({}, src.style) });
+      more:(src.more || []).map(m => Object.assign({}, m, { bytes:m.bytes.slice(0) })), images:Object.assign({}, src.images), slides:JSON.parse(JSON.stringify(src.slides)), style:Object.assign({}, src.style) });
     save(); render();
     toast('Made a copy: "' + lesson.title + '". The original is still in the list.');
   };
@@ -1676,10 +1767,24 @@
     const has = !!lesson, pdf = has && !!lesson.bytes;
     $('empty').hidden = pdf;
     $('drop').classList.toggle('has-file', pdf);
+    const list = pdfsOf(lesson);
     $('dropText').innerHTML = pdf
-      ? '<div class="fname"></div><div class="meta">' + sizes.length + ' page' + (sizes.length === 1 ? '' : 's') + ' · click or drop another PDF to start a new lesson</div>'
-      : 'Drop a PDF lesson here, or click to choose one.';
-    if (pdf) $('dropText').querySelector('.fname').textContent = lesson.name;
+      ? '<div class="fname"></div><div class="meta">' + sizes.length + ' page' + (sizes.length === 1 ? '' : 's') + ' · click or drop another PDF to add it or start a new lesson</div>'
+      : 'Drop a PDF lesson here, or click to choose one. Choose several to make slides from all of them.';
+    if (pdf) $('dropText').querySelector('.fname').textContent = list.length === 1 ? lesson.name : list.length + ' PDFs';
+    const pl = $('pdfList');
+    pl.hidden = list.length < 2;
+    pl.innerHTML = '';
+    if (list.length > 1) list.forEach((p, d) => {   // names go in as text, never as HTML
+      const n = pageAt.filter(x => x.d === d).length, li = document.createElement('li');
+      li.innerHTML = '<button class="go' + (pageAt[page] && pageAt[page].d === d ? ' on' : '') + '" data-d="' + d + '"></button>' +
+        '<button class="btn small rm" data-d="' + d + '" title="Take this PDF out of the lesson">✕</button>';
+      const go = li.firstChild, sm = document.createElement('small');
+      go.textContent = p.name; go.title = 'Go to the first page of ' + p.name;
+      sm.textContent = n + ' page' + (n === 1 ? '' : 's'); go.appendChild(sm);
+      li.lastChild.setAttribute('aria-label', 'Remove ' + p.name);
+      pl.appendChild(li);
+    });
     $('clearBtn').hidden = !has;
     $('exportBtn').disabled = !has || !lesson.slides.length;
     const ti = $('titleIn'); ti.hidden = !has; $('dupBtn').hidden = !has;
@@ -1691,7 +1796,9 @@
     $('presentBtn').disabled = $('pvBtn').disabled = $('handoutBtn').disabled = !has || !lesson.slides.length;
     $('pgPrev').disabled = !pdf || page <= 0;
     $('pgNext').disabled = !pdf || page >= sizes.length - 1;
-    $('pgLabel').textContent = pdf ? 'Page ' + (page + 1) + ' / ' + sizes.length : '–';
+    const at = pdf && pageAt[page], ofDoc = at ? pageAt.filter(x => x.d === at.d).length : 0;
+    $('pgLabel').textContent = !pdf ? '–' : list.length < 2 ? 'Page ' + (page + 1) + ' / ' + sizes.length
+      : list[at.d].name.replace(/\.pdf$/i, '') + ' · page ' + (at.i + 1) + ' / ' + ofDoc;
     const adding = slideById(addTo), covering = slideById(coverEdit), arranging = slideById(arrangeEdit);
     const pe = has && !covering && !arranging ? editingPart() : null, msg = $('msg');
     msg.classList.toggle('adding', !!adding);
@@ -1787,8 +1894,10 @@
         if (l.slides.some(sl => sl.boxes.some(b => b.img === id)))
           images[id] = Object.assign({ type:im.blob.type || 'image/png', w:im.w, h:im.h, data:b64(await im.blob.arrayBuffer()) },
             im.kind === 'video' ? { kind:'video', poster:b64(await im.poster.arrayBuffer()) } : {});
-      const pack = { format:PACK_FORMAT, version:1, id:l.id, title:l.title, name:l.name, savedAt:new Date().toISOString(),
-        pdf:l.bytes ? b64(l.bytes) : null, images, slides:l.slides, style:l.style };
+      // Version 2 only when there is more than one PDF, so a one-PDF lesson still opens in an older copy of the tool.
+      const more = l.bytes ? (l.more || []).map(m => ({ name:m.name, pdf:b64(m.bytes) })) : [];
+      const pack = Object.assign({ format:PACK_FORMAT, version:more.length ? 2 : 1, id:l.id, title:l.title, name:l.name, savedAt:new Date().toISOString(),
+        pdf:l.bytes ? b64(l.bytes) : null, images, slides:l.slides, style:l.style }, more.length ? { more } : {});
       const raw = new TextEncoder().encode(JSON.stringify(pack)), z = await squeeze(raw);
       // Pages: each slide as it is presented (without covers), 10 inches wide at this screen's shape.
       const W = 1600, H = Math.round(W / screenAspect()), PW = 720, PH = Math.round(720 * H / W * 100) / 100, pages = [];
@@ -1824,8 +1933,11 @@
     return null;
   }
   async function importLesson(p){
-    if (p.version > 1) throw new Error('This PDF was made by a newer Lesson Slides. Reload the page and try again.');
+    if (p.version > 2) throw new Error('This PDF was made by a newer Lesson Slides. Reload the page and try again.');
     const bytes = typeof p.pdf === 'string' ? unb64(p.pdf).buffer : null, images = {};
+    const more = (Array.isArray(p.more) ? p.more : []).filter(m => m && typeof m.pdf === 'string').map(m => {
+      const b = unb64(m.pdf).buffer; return { name:typeof m.name === 'string' ? m.name : 'PDF', size:b.byteLength, bytes:b };
+    });
     for (const [id, d] of Object.entries(p.images && typeof p.images === 'object' ? p.images : {})){
       if (!d || typeof d.data !== 'string') continue;
       const video = d.kind === 'video' && typeof d.poster === 'string';
@@ -1838,7 +1950,7 @@
     if (typeof p.id === 'string' && lessonsIdx.some(e => e.id === p.id)){
       if (confirm('The lesson "' + title + '" is already saved here.\n\nOK replaces the saved copy with the one in this PDF. Cancel keeps both.')) id = p.id;
     } else if (typeof p.id === 'string') id = p.id;
-    await load({ id, title, name:typeof p.name === 'string' ? p.name : null, size:bytes ? bytes.byteLength : 0, bytes, images, slides:p.slides, style:p.style });
+    await load({ id, title, name:typeof p.name === 'string' ? p.name : null, size:bytes ? bytes.byteLength : 0, bytes, more, images, slides:p.slides, style:p.style });
     save(); render(); $('scroller').scrollTop = 0;
     toast('Opened the lesson "' + lesson.title + '" with ' + lesson.slides.length + ' slide' + (lesson.slides.length === 1 ? '' : 's') + '.');
   }
