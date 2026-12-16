@@ -149,6 +149,22 @@
   .sechead.has-sel{box-shadow:0 0 0 2px var(--accent);}
   .sechead.drop-into{outline:2px dashed var(--accent);outline-offset:2px;}
   .slide.insec{margin-left:10px;}
+  /* the slide sorter: every slide large, by section, to drag into place */
+  .dlg.sortdlg{width:min(1100px,96vw);}
+  .sorter{max-height:70vh;overflow:auto;margin-top:8px;padding:2px 4px;display:flex;flex-direction:column;gap:14px;}
+  .sortsec{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--panel-2);}
+  .sortsec.focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+  .sortsec.drop-end{outline:2px dashed var(--accent);outline-offset:2px;}
+  .sortsec h3{margin:0 0 8px;font-size:13.5px;display:flex;gap:8px;align-items:baseline;}
+  .sortsec h3 small{font-family:var(--mono);font-weight:500;font-size:11px;color:var(--muted);}
+  .sortgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;min-height:40px;}
+  .sortcard{position:relative;border:1px solid var(--line);border-radius:9px;background:#fff;padding:5px;cursor:grab;font:inherit;text-align:left;}
+  .sortcard img{display:block;width:100%;aspect-ratio:var(--aspect,16/9);object-fit:contain;background:var(--panel-2);border-radius:5px;pointer-events:none;}
+  .sortcard span{position:absolute;left:9px;top:9px;font-family:var(--mono);font-size:11px;font-weight:700;background:rgba(255,255,255,.9);
+    border:1px solid var(--line);border-radius:5px;padding:0 5px;}
+  .sortcard.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
+  .sortcard.dragging{opacity:.4;}
+  .sortcard.drop-before{box-shadow:-4px 0 0 var(--accent);} .sortcard.drop-after{box-shadow:4px 0 0 var(--accent);}
   .slide-actions{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;}
   .slide-actions input[type=file]{display:none;}
   .lookrow{display:flex;gap:8px;margin-bottom:8px;}
@@ -413,11 +429,12 @@
           <button class="btn small" id="reuseBtn" title="Copy slides from another lesson into this one">+ From another lesson</button>
           <button class="btn small" id="addSec" title="Start a named section at the selected slide. Sections fold away to keep the list short." disabled>+ Section</button>
           <button class="btn small" id="foldAll" title="Fold or open every section" hidden>Fold all</button>
+          <button class="btn small" id="sortBtn" title="See every slide large, by section, and drag them into place (or double-click a section's bar)" hidden>⊞ Sorter</button>
           <input type="file" id="picFile" accept="image/*" multiple><input type="file" id="vidFile" accept="video/*">
         </div>
         <ul class="slides" id="slides"></ul>
         <p class="hint" id="slidesNote">Drag a box around a question on the page, or paste a screenshot (Ctrl+V). Each one is a new slide.</p>
-        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Mark a part as an <b>answer</b> (the A on its chip) and it stays hidden until you click it or press A. <b>⋯</b> holds notes for presenter view and a timer that starts by itself. Click a screenshot slide to crop it, or a text slide to edit it. Drag a slide by its number, or use ▲ ▼, to reorder. <b>+ Section</b> starts a named group of slides at the selected one; click its bar to fold it away while you work on the rest, and drop a slide on the bar to put it in that section. Presenting runs through every slide, folded or not. Double-click a slide to present from it.</p>
+        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Mark a part as an <b>answer</b> (the A on its chip) and it stays hidden until you click it or press A. <b>⋯</b> holds notes for presenter view and a timer that starts by itself. Click a screenshot slide to crop it, or a text slide to edit it. Drag a slide by its number, or use ▲ ▼, to reorder. <b>+ Section</b> starts a named group of slides at the selected one; click its bar to fold it away while you work on the rest, and drop a slide on the bar to put it in that section. Double-click a bar (or use <b>⊞ Sorter</b>) to see the slides large and drag them into place. Presenting runs through every slide, folded or not. Double-click a slide to present from it.</p>
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
@@ -573,6 +590,14 @@
     <h2 class="section-title">Add a PDF</h2>
     <p class="hint" id="addPdfMsg" style="font-size:13.5px;color:var(--ink)"></p>
     <div class="row"><button class="btn" value="cancel">Cancel</button><button class="btn" value="new">Start a new lesson</button><button class="btn primary" value="add">Add to this lesson</button></div>
+  </form>
+</dialog>
+<dialog class="dlg sortdlg" id="sortDlg">
+  <form method="dialog">
+    <h2 class="section-title">Arrange slides</h2>
+    <p class="hint" style="margin:0">Drag a slide to a new place, in its own section or another one. Drop it on a section's empty space to put it at the end. Or click a slide and use ← → to move it. Undo works here too.</p>
+    <div class="sorter" id="sorter"></div>
+    <div class="row"><button class="btn primary" value="done">Done</button></div>
   </form>
 </dialog>
 <dialog class="dlg wide" id="reuseDlg">
@@ -1193,6 +1218,14 @@
     if (g !== undefined) e.g = g;
     l.splice(to, 0, e); regroup(l);
   }
+  // One place up or down. Within a section the slide swaps places; at a section's edge it crosses into the next section.
+  function stepSlide(i, d){
+    const g = groups(), j = i + d;
+    if (j < 0 || j >= g.length) return false;
+    if (sameSec(g[j], g[i])) moveTo(i, j);
+    else { moveTo(i, i, g[j]); if (g[j]) setClosed(g[j].id, false); }
+    return true;
+  }
   // A new section starts at the selected slide and takes it and the slides after it, up to the next section.
   function addSection(){
     if (!lesson || !lesson.slides.length) return;
@@ -1225,8 +1258,96 @@
       return changed();
     }
     if (e.target.closest('.secname')) return;
+    if (e.detail >= 2){   // a double-click: undo the first click's fold and open the sorter at this section
+      if (lastFold && lastFold.id === run.sec.id) setClosed(run.sec.id, lastFold.was);
+      lastFold = null; save(); render(); return openSorter(run.sec.id);
+    }
+    lastFold = { id:run.sec.id, was:isClosed(run.sec) };
     setClosed(run.sec.id, !isClosed(run.sec)); save(); render();
   }
+  let lastFold = null;
+
+  // ---------- the slide sorter: every slide large, grouped by section, to drag into place
+  let sortFocus = null, sortDrag = null;
+  function openSorter(secIdToShow){
+    if (!lesson || !lesson.slides.length) return;
+    sortFocus = secIdToShow || null;
+    renderSorter();
+    $('sortDlg').showModal();
+    const at = sortFocus && $('sorter').querySelector('.sortsec.focus');
+    if (at) at.scrollIntoView({ block:'start' });
+    const card = $('sorter').querySelector('.sortcard.sel') || (at || $('sorter')).querySelector('.sortcard');
+    if (card) card.focus({ preventScroll:!!at });
+  }
+  function renderSorter(focusId){
+    const box = $('sorter'), top = box.scrollTop, slides = lesson.slides;
+    box.innerHTML = ''; box.style.setProperty('--aspect', String(screenAspect()));
+    for (const r of runs()){
+      const sec = document.createElement('section'), n = r.to - r.from;
+      sec.className = 'sortsec' + (r.sec && r.sec.id === sortFocus ? ' focus' : ''); sec.dataset.g = r.sec ? r.sec.id : '';
+      sec.innerHTML = '<h3><span></span><small>' + n + ' slide' + (n === 1 ? '' : 's') + '</small></h3><div class="sortgrid"></div>';
+      sec.querySelector('h3 span').textContent = r.sec ? (r.sec.name.trim() || 'Untitled section') : 'Not in a section';
+      const grid = sec.querySelector('.sortgrid');
+      for (let j = r.from; j < r.to; j++){
+        const s = slides[j], c = document.createElement('button');
+        c.type = 'button'; c.className = 'sortcard' + (s.id === sel ? ' sel' : ''); c.draggable = true; c.dataset.id = s.id;
+        c.setAttribute('aria-label', 'Slide ' + (j + 1));
+        c.innerHTML = '<img alt=""><span>' + (j + 1) + '</span>';
+        thumb(s).then(u => { c.querySelector('img').src = u; }, () => {});
+        grid.appendChild(c);
+      }
+      box.appendChild(sec);
+    }
+    box.scrollTop = top;
+    if (focusId){ const c = box.querySelector('.sortcard[data-id="' + focusId + '"]'); if (c){ c.focus({ preventScroll:true }); c.scrollIntoView({ block:'nearest' }); } }
+  }
+  $('sortBtn').onclick = () => openSorter(null);
+  const sortMarks = () => $('sorter').querySelectorAll('.drop-before,.drop-after,.drop-end').forEach(el => el.classList.remove('drop-before', 'drop-after', 'drop-end'));
+  $('sorter').addEventListener('click', e => {
+    const c = e.target.closest('.sortcard'); if (!c) return;
+    sel = c.dataset.id; render();
+    $('sorter').querySelectorAll('.sortcard').forEach(x => x.classList.toggle('sel', x === c));
+  });
+  $('sorter').addEventListener('keydown', e => {
+    const c = e.target.closest('.sortcard'); if (!c || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const i = lesson.slides.findIndex(s => s.id === c.dataset.id);
+    sel = c.dataset.id;
+    if (stepSlide(i, e.key === 'ArrowLeft' ? -1 : 1)){ changed(); renderSorter(sel); }
+  });
+  $('sorter').addEventListener('dragstart', e => {
+    const c = e.target.closest('.sortcard'); if (!c) return;
+    sortDrag = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', sortDrag);
+    c.classList.add('dragging');
+  });
+  $('sorter').addEventListener('dragover', e => {
+    if (!sortDrag) return;
+    const c = e.target.closest('.sortcard'), sec = e.target.closest('.sortsec');
+    if (!c && !sec) return;
+    e.preventDefault(); sortMarks();
+    if (c){ const r = c.getBoundingClientRect(); c.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after'); }
+    else sec.classList.add('drop-end');
+  });
+  $('sorter').addEventListener('drop', e => {
+    if (!sortDrag) return;
+    e.preventDefault(); e.stopPropagation();
+    const c = e.target.closest('.sortcard'), sec = e.target.closest('.sortsec'), g = groups();
+    const from = lesson.slides.findIndex(s => s.id === sortDrag);
+    let to = -1, into;
+    if (c){
+      const at = lesson.slides.findIndex(s => s.id === c.dataset.id);
+      to = at + (c.classList.contains('drop-after') ? 1 : 0); into = g[at];
+    } else if (sec){
+      const r = runs().find(x => (x.sec ? x.sec.id : '') === sec.dataset.g);
+      if (r){ to = r.to; into = r.sec; }
+    }
+    const id = sortDrag; sortDrag = null; sortMarks();
+    if (from >= 0 && to >= 0){
+      if (from < to) to--;
+      moveTo(from, to, into); sel = id; changed(); renderSorter(id);
+    }
+  });
+  $('sorter').addEventListener('dragend', () => { sortDrag = null; sortMarks(); $('sorter').querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
 
   // ---------- the slide list
   let listKey = '', listSel = null;
@@ -1246,7 +1367,7 @@
         if (s.sec){
           const r = rs.findIndex(x => x.from === i), run = rs[r], n = run.to - run.from, shut = isClosed(s.sec);
           const h = document.createElement('li');
-          h.className = 'sechead' + (shut ? ' closed' : ''); h.dataset.g = s.sec.id;
+          h.className = 'sechead' + (shut ? ' closed' : ''); h.dataset.g = s.sec.id; h.title = 'Click to fold or open. Double-click to arrange the slides in a larger window.';
           h.innerHTML = '<button class="fold" aria-expanded="' + !shut + '" aria-label="' + (shut ? 'Open' : 'Fold') + ' this section" title="' + (shut ? 'Open' : 'Fold') + ' this section">▾</button>' +
             '<input class="secname" maxlength="80" placeholder="Untitled section" aria-label="Section name" title="Click to rename">' +
             '<button class="xbtn secup" aria-label="Move this section up" title="Move the section up"' + (r > 0 && rs[r - 1].sec ? '' : ' disabled') + '>▲</button>' +
@@ -1306,6 +1427,7 @@
     for (const h of ul.querySelectorAll('.sechead')) h.classList.toggle('has-sel', !!sg && sg.id === h.dataset.g && h.classList.contains('closed'));
     $('addSec').disabled = !slides.length;
     $('foldAll').hidden = !anySec;
+    $('sortBtn').hidden = slides.length < 2;
     $('foldAll').textContent = rs.some(r => r.sec && !isClosed(r.sec)) ? 'Fold all' : 'Open all';
     for (const li of ul.querySelectorAll('.slide')){
       li.classList.toggle('sel', li.dataset.id === sel);
@@ -1340,14 +1462,7 @@
       if (partEdit && partEdit.id === s.id) partEdit = null;
       return changed();
     }
-    if (e.target.closest('.up, .down')){
-      // Within a section the slide swaps places; at a section's edge it crosses into the next section.
-      const g = groups(), j = i + (e.target.closest('.up') ? -1 : 1);
-      if (j < 0 || j >= g.length) return;
-      if (sameSec(g[j], g[i])) moveTo(i, j);
-      else { moveTo(i, i, g[j]); if (g[j]) setClosed(g[j].id, false); }
-      return changed();
-    }
+    if (e.target.closest('.up, .down')){ if (stepSlide(i, e.target.closest('.up') ? -1 : 1)) changed(); return; }
     const bd = e.target.closest('.bdel');
     if (bd){ const i = +bd.dataset.b; s.boxes.splice(i, 1); if (s.pos) s.pos.splice(i, 1); partEdit = null; return changed(); }
     sel = s.id;
