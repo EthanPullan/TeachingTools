@@ -20,6 +20,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push('PAGEERROR ' + e.message));
   page.on('request', r => { if (!/^(file|data|blob):/.test(r.url())) external.push(r.url()); });
+  const PDFLibNode = async buf => page.evaluate(async b64 => (await PDFLib.PDFDocument.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)))).getPageCount(), buf.toString('base64'));
   const copyInfo = () => page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => { const m = {}; for (const a of g.result) for (const c of a.copies) m[c.code] = c; r(m); }; }; }));
   const shot = async name => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png') }); };
 
@@ -684,6 +685,32 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const guessed2 = await page.$$eval('.ctable input[data-code]', is => is.map(i => i.value));
   check('first class kept, second guessed from its own class', JSON.stringify(guessed2) === JSON.stringify(['Ada Lovelace', 'Ben Carter', 'Nguyen Van An', 'Zoe Adams', 'Liam Chen', 'Mia Brown']), guessed2);
   check('name suggestions cover both classes', await page.$$eval('#nameSuggest option', os => ['Zoe Adams', 'Omar Diaz'].every(n => os.some(o => o.value === n))));
+  // ---- Bundle: one PDF per student across ticked assessments, with the answer key after each.
+  await page.click('#views button[data-v=results]'); await page.waitForTimeout(400);
+  const bunNames = await page.$$eval('#bunList label', ls => ls.map(l => l.textContent.trim()));
+  check('bundle lists the assessments with scans', bunNames.some(t => t.startsWith('Unit 3 Test')) && bunNames.some(t => t.startsWith('Old Quiz')), bunNames);
+  for (const lab of await page.$$('#bunList label')){ const cb = await lab.$('input'); if (!(await cb.isChecked())) await cb.check(); }
+  await page.check('#bunKey');
+  const bunFiles = []; const onDl = d => bunFiles.push(d); page.on('download', onDl);
+  await page.click('#bunBtn');
+  await page.waitForFunction(() => document.getElementById('toasts').textContent.includes('one per student'), null, { timeout: 60000 });
+  await page.waitForTimeout(500); page.off('download', onDl);
+  const bunPages = {};
+  for (const d of bunFiles){ const doc = await PDFLibNode(fs.readFileSync(await d.path())); bunPages[d.suggestedFilename()] = doc; }
+  if (process.env.KEEP){ const ada = bunFiles.find(d => d.suggestedFilename().endsWith('Ada Lovelace.pdf')); if (ada) fs.copyFileSync(await ada.path(), '/tmp/attest/bundle-ada.pdf'); }
+  check('bundle: one PDF per named student, from both assessments', bunFiles.length === 8 && bunPages['Unit 3 Test, Old Quiz - Liam Chen.pdf'] === 2, bunPages);
+  check('bundle: work, then the key, then the next assessment', bunPages['Unit 3 Test, Old Quiz - Ada Lovelace.pdf'] === 3 + 3 + 2 && bunPages['Unit 3 Test, Old Quiz - Ben Carter.pdf'] === 2 + 3 + 2, bunPages);
+  check('bundle: says when there is no key to add', (await page.textContent('#toasts')).includes('No answer key or blank test to add for Old Quiz'), await page.textContent('#toasts'));
+  for (const lab of await page.$$('#bunList label')) await (await lab.$('input')).uncheck();
+  check('bundle needs a ticked assessment', await page.isDisabled('#bunBtn'));
+  await page.check('#bunList label:has-text("Unit 3 Test") input'); await page.uncheck('#bunKey');
+  const bun2 = []; const onDl2 = d => bun2.push(d); page.on('download', onDl2);
+  await page.click('#bunBtn');
+  await page.waitForFunction(() => document.getElementById('toasts').textContent.includes('Saved 5 PDFs, one per student'), null, { timeout: 60000 });
+  await page.waitForTimeout(500); page.off('download', onDl2);
+  const ada2 = bun2.find(d => d.suggestedFilename() === 'Unit 3 Test - Ada Lovelace.pdf');
+  check('bundle of one, without the key', ada2 && await PDFLibNode(fs.readFileSync(await ada2.path())) === 3, bun2.map(d => d.suggestedFilename()));
+  await shot('bundle');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Mark bubbles: place them, print them, "fill them in" on a fake scan, read them back.
