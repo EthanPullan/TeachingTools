@@ -437,8 +437,8 @@
           </div>
           <h3 class="section-title stack">Neighbours</h3>
           <div class="slider-row">
-            <div class="lab"><span>Neighbour distance</span><b id="ndVal">130</b></div>
-            <input type="range" id="neighborDist" min="60" max="260" value="130">
+            <div class="lab"><span>Neighbour gap</span><b id="ndVal">12</b></div>
+            <input type="range" id="neighborGap" min="0" max="150" value="12" title="Desks whose edges are this close or closer count as neighbours. 0 = only desks that touch.">
           </div>
           <label class="check"><input type="checkbox" id="showLinks"> Show neighbour links</label>
           <label class="check"><input type="checkbox" id="snap" checked> Snap to grid</label>
@@ -524,7 +524,9 @@
 
    Engine ("group engine pointed at a grid"):
      • Desks have positions on the room. Two desks are NEIGHBOURS when the
-       distance between their centres <= neighbourDistance.
+       gap between their edges <= neighborGap, so touching desks are always
+       neighbours, whatever their shape. (Measuring centre to centre made a
+       desk in the next row count before a desk across a small side gap.)
      • A seating is an assignment of students -> desks.
      • Score = apartViolations*1e6  (hard: keep-apart pair ended up neighbours)
              + togetherMisses*1e3   (keep-together pair not neighbours)
@@ -539,7 +541,7 @@
    ===================================================================== */
 
 const DEFAULTS = {
-  deskW:92, deskH:62, snap:true, neighborDist:130,
+  deskW:92, deskH:62, snap:true, neighborGap:12,
   rotationStrength:0.7, roomW:900, roomH:600, grid:23
 };
 const AUTOSAVE_KEY = 'teachingtools:seating-chart-autosave';
@@ -957,16 +959,18 @@ function deskCenter(d){ const s=sizeOf('desk',d); return { cx:d.x + s.w/2, cy:d.
 function snapVal(v){ const g=state.settings.grid; return state.settings.snap ? Math.round(v/g)*g : Math.round(v); }
 
 // indices refer to visibleDesks()
+// Shortest distance between two desks' rectangles (0 when they touch or overlap).
+function deskGap(a,b){
+  const sa=sizeOf('desk',a), sb=sizeOf('desk',b);
+  const gx=Math.max(0, a.x-(b.x+sb.w), b.x-(a.x+sa.w));
+  const gy=Math.max(0, a.y-(b.y+sb.h), b.y-(a.y+sa.h));
+  return Math.hypot(gx,gy);
+}
 function neighborPairsList(){
-  const d=visibleDesks(), dist=state.settings.neighborDist, out=[];
-  for(let i=0;i<d.length;i++){
-    const ci=deskCenter(d[i]);
-    for(let j=i+1;j<d.length;j++){
-      const cj=deskCenter(d[j]);
-      const dx=ci.cx-cj.cx, dy=ci.cy-cj.cy;
-      if(Math.hypot(dx,dy) <= dist) out.push([i,j]);
-    }
-  }
+  const d=visibleDesks(), gap=state.settings.neighborGap, out=[];
+  for(let i=0;i<d.length;i++)
+    for(let j=i+1;j<d.length;j++)
+      if(deskGap(d[i],d[j]) <= gap) out.push([i,j]);
   return out;
 }
 
@@ -1441,7 +1445,7 @@ function importNames(text){
 
 function layoutSettings(){
   const s=state.settings;
-  return {deskW:s.deskW,deskH:s.deskH,grid:s.grid,snap:s.snap,neighborDist:s.neighborDist,roomW:s.roomW,roomH:s.roomH};
+  return {deskW:s.deskW,deskH:s.deskH,grid:s.grid,snap:s.snap,neighborGap:s.neighborGap,roomW:s.roomW,roomH:s.roomH};
 }
 function mapDesks(arr){ return Array.isArray(arr)?arr.map(x=>{ const d={id:x.id||uid(),x:+x.x||0,y:+x.y||0,v:!!x.v}; if(x.test) d.test=true; return d; }):[]; }
 function mapFeatures(arr){ return Array.isArray(arr)?arr.map(f=>{
@@ -1459,7 +1463,7 @@ function importLayout(text){
   if(d.settings) Object.assign(state.settings, {
     deskW:d.settings.deskW??state.settings.deskW, deskH:d.settings.deskH??state.settings.deskH,
     grid:d.settings.grid??state.settings.grid, snap:d.settings.snap??state.settings.snap,
-    neighborDist:d.settings.neighborDist??state.settings.neighborDist,
+    neighborGap:d.settings.neighborGap??state.settings.neighborGap,
     roomW:d.settings.roomW??state.settings.roomW, roomH:d.settings.roomH??state.settings.roomH
   });
   state.desks=mapDesks(d.desks);
@@ -1480,6 +1484,7 @@ function exportSnapshot(){
 }
 function applySnapshot(d){
   state.settings=Object.assign({...DEFAULTS}, d.settings||{});
+  delete state.settings.neighborDist;   // old centre-to-centre setting; the edge gap replaced it
   state.desks=mapDesks(d.desks);
   state.features=mapFeatures(d.features);
   const mapClass=c=>({ name:c.name||'', students:Array.isArray(c.students)?c.students:[],
@@ -1525,7 +1530,7 @@ function importSnapshot(text){
 
 /* ---------------- Wiring ---------------- */
 function syncControls(){
-  $('neighborDist').value=state.settings.neighborDist; $('ndVal').textContent=state.settings.neighborDist;
+  $('neighborGap').value=state.settings.neighborGap; $('ndVal').textContent=state.settings.neighborGap;
   $('rotationStrength').value=Math.round(state.settings.rotationStrength*100); $('rsVal').textContent=Math.round(state.settings.rotationStrength*100)+'%';
   $('snap').checked=state.settings.snap;
   $('roomWIn').value=state.settings.roomW; $('roomHIn').value=state.settings.roomH;
@@ -1617,7 +1622,7 @@ $('clearDesksBtn').addEventListener('click',()=>{
   if(sel && sel.kind==='desk') sel=null;
   renderRoom(); renderStatus(); renderStudents();
 });
-$('neighborDist').addEventListener('input',e=>{ state.settings.neighborDist=+e.target.value; $('ndVal').textContent=e.target.value; scheduleLinks(); scheduleAutosave(); });
+$('neighborGap').addEventListener('input',e=>{ state.settings.neighborGap=+e.target.value; $('ndVal').textContent=e.target.value; scheduleLinks(); scheduleAutosave(); });
 $('showLinks').addEventListener('change',e=>{ showLinks=e.target.checked; drawLinks(); });
 $('snap').addEventListener('change',e=>{ state.settings.snap=e.target.checked; scheduleAutosave(); });
 
