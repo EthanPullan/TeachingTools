@@ -159,9 +159,21 @@
   .share .row2{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;}
   .share .btn{padding:8px 13px;font-size:14px;}
   .seedline{display:flex;align-items:center;gap:10px;justify-content:space-between;}
-  .seedline span{font-weight:700;font-size:17px;}
-  .bigcode{font-weight:700;font-size:19px;line-height:1.35;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);user-select:all;}
-  textarea.code.short{font-family:inherit;font-size:22px;font-weight:700;word-break:normal;min-height:0;text-align:center;}
+
+  /* code characters as coloured boxes; the small label under each says what kind it is */
+  .chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .chips:empty{display:none;}
+  .chip{display:inline-flex;flex-direction:column;align-items:center;min-width:36px;padding:3px 6px 2px;border-radius:8px;border:2px solid;
+    font-family:var(--mono);font-weight:800;font-size:24px;line-height:1.15;white-space:pre;}
+  .chip small{font-family:system-ui,sans-serif;font-size:9px;font-weight:700;letter-spacing:.06em;line-height:1.2;}
+  .chip.up{color:#1f6f43;border-color:#2f8f5b;background:#e6f4ec;}
+  .chip.lo{color:#a14a06;border-color:#e08a2c;background:#fdf1e2;}
+  .chip.num{color:#1c49b8;border-color:#4a7fe0;background:#e9f0fd;}
+  .chip.sym{color:#7428b5;border-color:#a35fdc;background:#f4eafd;}
+  .chips.big{justify-content:center;margin:4px 0 10px;} .chips.big .chip{min-width:52px;font-size:38px;}
+  .chips.small{margin-top:8px;} .chips.small .chip{min-width:28px;font-size:18px;}
+  .chip.diff{box-shadow:0 0 0 3px #fff,0 0 0 6px #d62b2b;}
+  #pasteCode,#joinCode{font-size:18px;}
   .share .lost{font-size:12.5px;margin-top:10px;} .share .lost a{color:var(--muted);}
   .modal .err{color:var(--danger);font-weight:600;min-height:1.3em;margin:6px 0 0;}
   @media (max-width:960px){
@@ -215,17 +227,18 @@
       <div class="card share hidden" id="shareCard">
         <div id="seedRow">
           <div class="label">Game code</div>
-          <div class="seedline"><span id="seedCode"></span><button class="btn" id="copySeed" title="Copy the game code"><span class="ic">⧉</span>Copy</button></div>
+          <div class="seedline"><span id="seedCode" class="chips"></span><button class="btn" id="copySeed" title="Copy the game code"><span class="ic">⧉</span>Copy</button></div>
         </div>
         <div id="myCodeWrap" class="hidden">
           <div class="label" style="margin-top:14px">Your turn code</div>
           <p>Send this to your friend.</p>
-          <div class="bigcode" id="shareCode"></div>
+          <div class="chips" id="shareCode"></div>
           <div class="row2"><button class="btn" id="copyBtn"><span class="ic">⧉</span>Copy code</button></div>
         </div>
         <div class="label" style="margin-top:14px">Friend’s code</div>
-        <p>Type or paste the code your friend sends. Capitals, spaces and a small typo are fine.</p>
-        <textarea class="code" id="pasteCode" rows="2" placeholder="walrus 4817"></textarea>
+        <p>Type or paste the code your friend sends. Capitals matter. The coloured boxes show what you typed.</p>
+        <textarea class="code" id="pasteCode" rows="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="like k7$"></textarea>
+        <div class="chips small" id="pasteChips"></div>
         <div class="row2"><button class="btn primary" id="loadBtn"><span class="ic">⤓</span>Load their move</button></div>
         <p class="lost"><a href="#" id="fullLink">Lost or skipped a code? Show the full game code.</a></p>
       </div>
@@ -274,9 +287,10 @@
     </div>
     </div>
     <div id="remoteRow" class="hidden">
-      <p>One computer starts the game and gets a short game code to send the other. Then you take turns by sending short turn codes back and forth, by chat, email or just reading them out. No internet connection is needed for the game itself.</p>
+      <p>One computer starts the game and gets a 5-character game code to send the other. Then you take turns by sending short turn codes back and forth, by chat, email or reading them out. No internet connection is needed for the game itself.</p>
       <div class="label">Joining a friend’s game?</div>
-      <textarea class="code" id="joinCode" rows="2" placeholder="Type the game code your friend sent, like: sleepy moose 2093"></textarea>
+      <textarea class="code" id="joinCode" rows="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the 5-character game code your friend sent"></textarea>
+      <div class="chips small" id="joinChips"></div>
       <div class="err" id="joinErr"></div>
       <div class="row"><button class="btn" id="joinBtn">Join with this code</button></div>
       <div class="label" style="margin-top:12px">Or start a new game and send your friend the code.</div>
@@ -322,9 +336,23 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="codeTitle">
     <h2 id="codeTitle">Send this code to your friend</h2>
     <p id="codeNote">Paste it in a chat or email. When they send their code back, paste it in the <b>Friend’s code</b> box.</p>
+    <div class="chips big hidden" id="modalChips"></div>
     <textarea class="code" id="modalCode" readonly></textarea>
     <div class="err" id="copyNote" style="color:var(--ok)"></div>
     <div class="row"><button class="btn" id="codeClose">Close</button><button class="btn primary" id="modalCopy"><span class="ic">⧉</span>Copy code</button></div>
+  </div>
+</div>
+
+<!-- Fixed code -->
+<div class="modal-bg" id="fixModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fixTitle">
+    <h2 id="fixTitle">Did you mean this code?</h2>
+    <p>You typed:</p>
+    <div class="chips" id="fixTyped"></div>
+    <p style="margin-top:12px">That doesn’t work, but this one does. The changed character has a red ring:</p>
+    <div class="chips big" id="fixNew"></div>
+    <p>Look at the code your friend sent. Is it this one?</p>
+    <div class="row"><button class="btn" id="fixNo">No</button><button class="btn primary" id="fixYes">Yes, that’s it</button></div>
   </div>
 </div>
 
@@ -341,7 +369,7 @@
       <li>The two wild tiles can be any letter and are worth 0.</li>
       <li><b>Friend, same computer:</b> a screen hides the tiles between turns so you can pass the computer over.</li>
       <li><b>Class screen:</b> 2 to 4 players or teams share one screen, and everyone’s tiles stay visible the whole time.</li>
-      <li><b>Friend, two computers:</b> one person starts a game and sends the game code shown, like <i>sleepy moose 2093</i>. The other picks <i>New game → Friend, two computers</i>, types it in and presses Join. After each turn you get a short turn code, like <i>4817</i> or <i>walrus 4817</i>, to send your friend. Capitals, spaces and a small typo don’t matter. If a code gets lost, use the full game code instead.</li>
+      <li><b>Friend, two computers:</b> one person starts a game and sends the 5-character game code shown. The other picks <i>New game → Friend, two computers</i>, types it in and presses Join. After each turn you get a short turn code, usually 2 or 3 characters, to send your friend. Capitals matter: the coloured boxes show capitals in green, small letters in orange, numbers in blue and symbols in purple. Every 5th turn the code is a little longer, because it also checks that both games still match. If a code gets lost, use the full game code instead.</li>
       <li>The game ends when the bag is empty and someone uses their last tile, or after 6 turns in a row with no points (3 full rounds with 3 or 4 players). Leftover tiles count against you.</li>
     </ul>
     <div class="row"><button class="btn primary" id="rulesClose">Got it</button></div>
@@ -624,50 +652,40 @@ function takeLetters(p,letters){
   p.rack=rack; return true;
 }
 
-/* ── short turn codes ──
-   Game code: "<adjective> <noun> <4 digits>". The two words pick one of 65,536 games
-   and the number is a check value, so a mistyped digit is caught (and usually fixed).
-   Turn code: "<noun> <verb>s <4 digits>", with more words only when a move needs them
-   (<adjective> <noun> <verb>s [<noun>s [and <noun>s]]). It carries only the latest move:
-   both computers rebuild the same game from the seed, so they know every rack and the turn.
-   · A play is its number in the list of every legal move for that rack, best score first,
-     which both computers make the same way (wild-tile letters come free with it).
-   · Pass is 0, a swap is 1–127 (which tiles of the alphabetised rack).
-   · Racks with two wild tiles have ~100,000 moves and take seconds to list on a slow
-     computer, so those plays (and anything missing from the list) are stored directly:
-     which rack tiles, in what order, from which square and which way, plus wild letters.
-   The number = move × 32,768 + check. The check is a hash of the game so far and the move
-   itself, so it catches typos, codes from another turn, and two computers that disagree.
-   It is spread over the words and digits, scrambled with a key from the game so far.
-   Every word on a list differs from every other word on that list by at least 3 letters,
-   so a single typo still has one closest match. */
-const ADJ="alert alpine amazed ancient arctic atomic average awake bald blinking blooming blunt blurry bored bouncy brave breezy bright brisk budding busy buttery careful checkered cheerful chewy chuckling clever cloudy clumsy coastal colossal comfy compact confused cosmic cracked crawling crimson crispy crunchy curious curly daring dazzling deep delicate dreamy drenched dry electric elegant empty enormous excited extra fabulous faithful famous fancy fantastic fearless feathery fiery flat floating flowery fluffy flying foamy foolish fragile fresh friendly frosty frozen full fuzzy galloping generous gentle giant gigantic gleaming glittery glorious glowing golden gooey gorgeous grassy grateful green grinning grumpy happy heavy helpful heroic hidden honest hopeful hopping huge humming hungry invisible jealous joyful juicy jumbo knitted laughing lazy lemony little lonely long lucky lunar magic magnetic majestic marching marshy marvelous massive melted messy metal mighty mini miniature modern muddy musical mystic narrow neon nervous nimble noisy normal odd orange painted paper pastel patched patient peachy peculiar perky plaid plastic playful plump pointy polished polite prancing prickly proud purple puzzled quiet quirky radiant rapid regular relaxed restless rhythmic ripe robotic rolling rowdy royal rubber rugged satin savory scruffy secret shabby shallow shiny short silly silver singing skipping sleeping sleepless sleepy slender sliding sluggish smooth sneaky snoring snowy soaked soggy sour sparkling sparkly speckled splashy splendid spotted springy sprouting spunky square squishy stale sticky stormy stretchy striped strong stuffed sugary surprised swampy sweet syrupy tangled terrific thankful thirsty thorny ticklish timid tireless toasty tough tropical tumbling tuneful twinkly twisted velvet waddling warm weak weird whiskery whistling wiggly windy wobbly woven yawning yellow".split(" ");
-const NOUN="acorn airplane almond alpaca ant apple armchair artist attic avocado baboon backpack badger banana barn barrel basement basket battery beaver bee beetle bicycle biscuit boulder bridge button cabbage cactus calendar camel carpet cashew castle celery cheetah chef cherry chicken chimney chipmunk cinnamon clover clown coconut compass computer cookie coupon cowboy crab cracker crystal cucumber cup cupcake curtain cymbal daisy dancer desert diamond dime doctor dollar dolphin domino donkey donut doorbell dragon drum drummer duck dumpling eagle eggplant emerald emu envelope eraser falcon farmer fence ferret flute forest frisbee frog galaxy garden garlic gecko gerbil giraffe goalie goat goose gorilla grape guitar gumdrop hammock hamster hedgehog helmet hornet iguana inventor island jaguar jester jungle kiwi koala ladybug lantern lasagna leopard lettuce lion lizard llama lobster lollipop magnet mailbox mango marble meadow meatball medal melon meteor mirror mitten mountain muffin mule mushroom newt ninja notebook nugget nutmeg ocean octopus omelet ostrich otter owl palace pancake panda parrot pearl pebble pelican pencil penguin pepper pickle pig pigeon pilot pinecone pirate pizza planet pony popsicle possum postcard potato pretzel puddle pumpkin pyramid python quarter queen rabbit raccoon radish rainbow ravioli reindeer robin rocket sailor salsa sandbox sausage scooter scroll seesaw shark shell shovel shrimp skunk slipper sloth slug snake sofa spatula spider spoon squirrel stamp stapler statue sticker suitcase sundae swan teacher teapot tiger toffee torch tornado tractor treasure trophy trumpet tuba tunnel turkey turnip turtle umbrella unicorn vanilla violin volcano waffle wallet walrus wasp watch weasel whale whistle widget windmill window wombat worm wrench yacht yak yogurt zebra zucchini".split(" ");
-const VERB="admire adopt amaze annoy applaud arrange assemble attach babysit baffle balance bandage barbecue beckon befriend befuddle blend borrow bounce bowl braid break brush buff build bulldoze butter carve catch chase check chop chuckle churn clean clone collect color comb combine compost control count craft create crimp crochet crunch cuddle dazzle decorate defend defrost delete delight deliver design dip discover disguise display donate doodle download draw dunk elevate email embrace enlarge examine exhale expand explore feed ferment flatten fling float follow forget freeze froth fry funnel gargle garnish gather glue grasp greet grill guard harness hear hide hold holler hug hustle ignore imitate incubate inflate inspect inspire invent invite irrigate join juggle jump kick knead knot label laminate lasso levitate lift magnify measure memorize merge mimic motivate nibble nickname notice nourish nudge nurture observe order organize outdance outfox outjump outplay outrun outsmart outwit paint pamper patrol pedal pester pet picnic pinch plow pluck poke polish praise present propel protect prune pull rattle reboot recharge record recycle referee remember remove rename repair repeat replace rescue retrieve return review rinse roast rummage salute sample savor scatter scrape scribble scrub sculpt serenade sharpen shelter shield shovel shrink signal simmer sketch slice smell snap sniff snorkel snuffle soothe sort spoil spray sprinkle squash squeeze stack startle steam stencil stir stroll study summon surprise survey swaddle sweep sweeten teleport thank throw tickle topple toss touch trade tumble tutor twirl type umpire uncover unfold unlock unplug unravel untangle unveil unwrap upgrade upload vacuum visit wash weave weigh welcome whisk whittle wrangle yodel zoom".split(" ");
-/* Canadian spellings are shown; the American ones are accepted too */
-const CA={color:"colour",savor:"savour",savory:"savoury",marvelous:"marvellous",omelet:"omelette",donut:"doughnut",checkered:"chequered"};
-const say=w=>CA[w]||w;
-const SLOT_NAME=["first","second","third","fourth","fifth"];
-const turnSlots=n=>n===0?[]:n===1?[NOUN]:n===2?[NOUN,VERB]:[ADJ,NOUN,VERB,NOUN,NOUN].slice(0,n);
-/* how a word is written in its place: verbs and the nouns after the verb get their -s */
-const shown=(list,i,pos)=>list===VERB||(list===NOUN&&pos>=3)?sForm(say(list[i])):say(list[i]);
-const CHECK=32768n, DIG=10000n;
-function sForm(w){ return /(s|sh|ch|x|z|o)$/.test(w)?w+"es" : /[^aeiou]y$/.test(w)?w.slice(0,-1)+"ies" : w+"s"; }
+/* ── short codes, made of the 94 keyboard characters (! to ~, no spaces) ──
+   Game code: 5 characters. They hold which of 65,536 games it is plus a check value,
+   so a mistyped game code is caught.
+   Turn code: usually 2–3 characters. It carries only the latest move: both computers
+   rebuild the same game from the seed, so they know every rack and whose turn it is.
+   · A play is its number in the list of every legal move for that rack, which both
+     computers make the same way: moves whose words are all common words first, then by
+     score, so a student's likely move gets a small number.
+   · Then pass, then swaps (which tiles of the alphabetised rack), then plays stored directly
+     (racks with both wild tiles have ~100,000 moves, too many to list quickly).
+   The number = move × 2^8 + an 8-bit check; every 5th turn uses a 16-bit check instead
+   (a longer "check-up" code). The check is a hash of the game so far and the move itself,
+   so it catches typos, codes from another turn, and two computers that disagree. The
+   characters are scrambled with a key from the game so far. Look-alike typos (l/1/I, O/0,
+   a capital that should be small, two characters swapped) are fixed when only one fix fits. */
+const CH0=33, NCH=94n;
 function h32(s){
   let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193); }
   h^=h>>>16; h=Math.imul(h,0x85ebca6b); h^=h>>>13; h=Math.imul(h,0xc2b2ae35); h^=h>>>16; return h>>>0;
 }
-function osa(a,b){
-  const m=a.length,n=b.length,d=[]; for(let i=0;i<=m;i++) d.push([i]); for(let j=0;j<=n;j++) d[0][j]=j;
-  for(let i=1;i<=m;i++) for(let j=1;j<=n;j++){
-    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
-    if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1);
-  }
-  return d[m][n];
+/* a number as n characters (lowest first), each shifted by the key's mask for its place */
+function toChars(x,n,key){
+  let s=""; for(let i=0;i<n;i++){ const m=key?BigInt(h32(key+"#c"+i)%94):0n; s+=String.fromCharCode(CH0+Number((x%NCH+m)%NCH)); x/=NCH; } return s;
 }
-const pad4=n=>String(n).padStart(4,"0");
-function seedCode(seed){ return say(ADJ[seed&255])+" "+say(NOUN[seed>>8])+" "+pad4(h32("seed"+seed)%10000); }
-/* the key for turn t: the game and every move before it */
+function fromChars(s,key){
+  let x=0n; for(let i=s.length-1;i>=0;i--){ const m=key?BigInt(h32(key+"#c"+i)%94):0n; x=x*NCH+(BigInt(s.charCodeAt(i)-CH0)-m+NCH)%NCH; } return x;
+}
+const SEED_CHECK=100000n;
+function seedCode(seed){ return toChars(BigInt(seed)*SEED_CHECK+BigInt(h32("seed"+seed)%100000),5,""); }
+function readSeed(s){
+  if(s.length!==5) return null;
+  const x=fromChars(s,""), seed=Number(x/SEED_CHECK);
+  return seed<65536&&BigInt(h32("seed"+seed)%100000)===x%SEED_CHECK ? seed : null;
+}
 function turnKey(seedStr,history,t){ return seedStr+"|"+history.slice(0,t).join("."); }
 function rackKey(p){ return p.rack.map(t=>t.ch).sort().join(""); }   // "?" sorts first
 /* every different order of tiles a play can use, grouped by how many wild tiles it uses */
@@ -712,24 +730,12 @@ function payloadMove(p,rack){
   }
   return null;
 }
-function masks(key){ return {w:[0,1,2,3,4].map(i=>BigInt(h32(key+"#w"+i)&255)), d:BigInt(h32(key+"#d")%10000)}; }
 /* every 5th turn gets a long check, so a mistyped code that slipped through earlier is caught */
 const fullCheck=t=>t%5===4;
 const checkBits=t=>fullCheck(t)?16n:8n;
 function packTurn(key,payload,check,t){
-  let x=(payload<<checkBits(t))+check, n=0; while(x>=256n**BigInt(n)*DIG) n++;
-  const mk=masks(key), slots=turnSlots(n);
-  const digits=(x%DIG+mk.d)%DIG; x/=DIG; const words=[];
-  for(let i=0;i<n;i++){ const ix=Number((x%256n+mk.w[i])%256n); x/=256n; words.push(shown(slots[i],ix,i)); }
-  if(n===5) words.splice(4,0,"and");
-  return words.concat(pad4(digits)).join(" ");
-}
-function unpackTurn(key,idx,digits,t){
-  const mk=masks(key); let x=0n;
-  for(let i=idx.length-1;i>=0;i--) x=x*256n+(BigInt(idx[i])-mk.w[i]+256n)%256n;
-  x=x*DIG+(BigInt(digits)-mk.d+DIG)%DIG;
-  const b=checkBits(t);
-  return {payload:x>>b, check:x&((1n<<b)-1n)};
+  const x=(payload<<checkBits(t))+check; let n=1; while(x>=NCH**BigInt(n)) n++;
+  return toChars(x,n,key);
 }
 const moveCheck=(key,payload,mv,t)=>BigInt(h32(key+"#"+payload+"#"+mv))&((1n<<checkBits(t))-1n);
 /* every legal play for the player to move, in the order a student is most likely to play
@@ -757,40 +763,37 @@ function encodeTurn(key,code,t){
   else { const i=ml.idx.get(code); payload = i!=null ? BigInt(i) : L+movePayload(code,rack); }
   return packTurn(key,payload,moveCheck(key,payload,code,t),t);
 }
-function decodeTurn(key,idx,digits,t){
-  const {payload,check}=unpackTurn(key,idx,digits,t), rack=sortedRack(S.players[S.turn]);
+function decodeTurn(key,code,t){
+  const x=fromChars(code,key), b=checkBits(t), payload=x>>b, check=x&((1n<<b)-1n), rack=sortedRack(S.players[S.turn]);
   const ml=moveList(key), L=BigInt(ml.list.length);
   const mv = payload<L ? ml.list[Number(payload)] : payloadMove(payload-L,rack);
   return mv!=null&&moveCheck(key,payload,mv,t)===check ? mv : null;
 }
-/* tidy up what was typed: words (without filler like "the") and the digits */
+/* clean up what was typed or pasted: no spaces, straight quotes, plain dashes */
 function tidyCode(text){
-  const t=(text||"").toLowerCase().replace(/[\u2018\u2019\u201c\u201d'"]/g,"");
-  const tokens=t.match(/[a-z]+|[0-9]+/g)||[];
-  return { words:tokens.filter(w=>/^[a-z]/.test(w)&&!["the","a","an","and"].includes(w)),
-           digits:tokens.filter(w=>/^[0-9]/.test(w)).join("") };
+  return (text||"").replace(/[‘’‚′]/g,"'").replace(/[“”„″]/g,'"')
+    .replace(/[‐-―−]/g,"-").replace(/…/g,"...").replace(/\s+/g,"");
 }
-/* closest word on a list, allowing the plural/-s form and one typo */
-function matchWord(typed,list,withS){
-  let best=99, hits=[];
-  list.forEach((w,i)=>{
-    let d=99;
-    for(const f of CA[w]?[w,CA[w]]:[w]){ d=Math.min(d,osa(typed,f)); if(withS!==false) d=Math.min(d,osa(typed,sForm(f))); }
-    if(d<best){ best=d; hits=[i]; } else if(d===best) hits.push(i);
-  });
-  return best<=2&&hits.length===1 ? {i:hits[0],d:best} : null;
-}
-/* one-digit fixes to try: a changed digit, two digits swapped, one missing or one extra */
-function digitFixes(s){
+/* characters people mix up; any letter can also have the wrong case */
+const LOOKALIKE=["l1I|!i","O0oQD","S5s$","Z2z","B8","G6","'`","-_~",":;",".,","([{",")]}","/\\","9gq"];
+function codeFixes(s){
   const out=new Set();
-  if(s.length===4){
-    for(let i=0;i<4;i++) for(let c=0;c<10;c++) out.add(s.slice(0,i)+c+s.slice(i+1));
-    for(let i=0;i<3;i++) out.add(s.slice(0,i)+s[i+1]+s[i]+s.slice(i+2));
-  } else if(s.length===3){ for(let i=0;i<=3;i++) for(let c=0;c<10;c++) out.add(s.slice(0,i)+c+s.slice(i)); }
-  else if(s.length===5){ for(let i=0;i<5;i++) out.add(s.slice(0,i)+s.slice(i+1)); }
-  out.delete(s); return [...out];
+  for(let i=0;i<s.length;i++){
+    const c=s[i], alt=new Set();
+    for(const g of LOOKALIKE) if(g.includes(c)) for(const a of g) alt.add(a);
+    if(c.toLowerCase()!==c.toUpperCase()) alt.add(c===c.toLowerCase()?c.toUpperCase():c.toLowerCase());
+    alt.delete(c); for(const a of alt) out.add(s.slice(0,i)+a+s.slice(i+1));
+    if(i<s.length-1&&s[i]!==s[i+1]) out.add(s.slice(0,i)+s[i+1]+s[i]+s.slice(i+2));
+  }
+  return [...out];
 }
-
+/* try the code as typed, then every look-alike fix; fix it only if exactly one works */
+function tryCode(s,test){
+  const r=test(s); if(r!=null) return {r};
+  const hits=[]; for(const f of codeFixes(s)){ const v=test(f); if(v!=null) hits.push({r:v,f}); }
+  if(hits.length===1) return {r:hits[0].r,fixed:hits[0].f};
+  return {err:hits.length?'many':'none',hits};
+}
 function sortedRack(p){ return p.rack.map(t=>t.ch).sort(); }
 /* rebuild a two-computer game from its seed and moves (both computers do exactly this) */
 function rebuild(seed,hist,seat){
@@ -826,101 +829,81 @@ function restoreRemote(){
   }catch(e){ S=null; return false; }
 }
 /* try the number as typed, then every one-digit fix; fix it only if exactly one works */
-function tryDigits(digits,test){
-  if(!/^[0-9]{3,5}$/.test(digits)) return {err:'nonum'};
-  if(digits.length===4){ const r=test(+digits); if(r!=null) return {r}; }
-  const hits=[];
-  for(const d of digitFixes(digits)){ const r=test(+d); if(r!=null) hits.push({r,d}); }
-  if(hits.length===1) return {r:hits[0].r,fixed:hits[0].d};
-  return {err:hits.length?'many':'none',hits};
+const esc=c=>c.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+/* a code as coloured boxes, so capitals, small letters, numbers and symbols are easy to tell apart */
+function codeChips(code,other){
+  return [...code].map((c,i)=>{
+    const k=/[0-9]/.test(c)?['num','123']:/[A-Z]/.test(c)?['up','ABC']:/[a-z]/.test(c)?['lo','abc']:['sym','#?!'];
+    return `<span class="chip ${k[0]}${other!=null&&other[i]!==c?' diff':''}">${esc(c)}<small>${k[1]}</small></span>`;
+  }).join('');
 }
-function wordsOf(words,slots){
-  const idx=[], fixes=[];
-  for(let i=0;i<words.length;i++){
-    const m=matchWord(words[i],slots[i],slots[i]!==ADJ);
-    if(!m) return {bad:i};
-    const w=slots[i][m.i]; idx.push(m.i);
-    if(![w,sForm(w),say(w),sForm(say(w))].includes(words[i])) fixes.push(`“${words[i]}” to “${shown(slots[i],m.i,i)}”`);
-  }
-  return {idx,fixes};
-}
-const NUM_HELP='The code should end with a 4-digit number.';
-function fixNote(fixes,digits,fixed){
-  const f=fixes.slice(); if(fixed) f.push(`the number ${digits} to ${fixed}`);
-  return f.length?` (I fixed ${f.join(' and ')}.)`:'';
+const fixNote=(typed,fixed)=>fixed?' with the fixed code':'';
+/* a fixed code is only used once the player says it matches what their friend sent:
+   with a short check, a wrong "fix" could otherwise load the wrong move */
+const PENDING={pending:true};
+let fixCb=null;
+function askFix(typed,fixed,yes){
+  $('fixTyped').innerHTML=codeChips(typed,fixed); $('fixNew').innerHTML=codeChips(fixed,typed);
+  $('fixModal').dataset.fixed=fixed; fixCb=yes; openModal('fixModal'); return PENDING;
 }
 /* the code box: a game code, a turn code, or the long full code; several lines are loaded in order */
 function loadAnyCode(text){
-  const lines=(text||'').split(/\n+/).filter(l=>/[a-z0-9]/i.test(l));
+  const lines=(text||'').split(/\n+/).filter(l=>l.trim());
   if(lines.length>1){ for(const l of lines){ const err=loadAnyCode(l); if(err) return err; } return null; }
-  if(/wt1-/i.test(text||'')) return loadCode(text);
-  const {words,digits}=tidyCode(text);
-  if(!words.length&&!digits) return 'Type or paste the code first.';
-  if(words.length===2){
-    const sd=parseSeed(words,digits), inGame=S&&S.mode==='remote'&&!S.over;
-    if(inGame){
-      const err=loadTurn(words,digits);
-      if(!err||sd.err) return err;
-      if(sd.seed===S.seed) return S.seat===0?'That’s the code for the game you started. Send it to your friend.':'You’re already in this game. Paste your friend’s turn code instead.';
-      if(!confirm('That looks like the code for a new game. Leave this game and join the new one?')) return 'OK, you’re still in this game.';
-    }
-    return sd.err||joinSeed(sd);
+  if(/^\s*WT1-[0-9a-z]+-/i.test(text||'')) return loadCode(text);
+  const s=tidyCode(text);
+  if(!s) return 'Type or paste the code first.';
+  if(/[^!-~]/.test(s)) return 'That code has a character that isn’t on the keyboard. Check it again.';
+  const inGame=S&&S.mode==='remote'&&!S.over;
+  const sd=s.length===5?tryCode(s,readSeed):{err:'none'};
+  if(inGame){
+    const err=loadTurn(s);
+    if(!err||err===PENDING||sd.r==null) return err;
+    if(sd.r===S.seed) return S.seat===0?'That’s the code for the game you started. Send it to your friend.':'You’re already in this game. Paste your friend’s turn code instead.';
+    if(!confirm('That looks like the code for a new game. Leave this game and join the new one?')) return 'OK, you’re still in this game.';
   }
-  if(words.length<=5) return loadTurn(words,digits);
-  return `That doesn’t look like a Word Tiles code. A game code is two words and a number, like “sleepy moose 2093”. A turn code is a number, sometimes with a word or two, like “4817” or “walrus 4817”.`;
+  if(sd.r!=null) return sd.fixed ? askFix(s,sd.fixed,()=>joinSeed(sd.r,s,sd.fixed)) : joinSeed(sd.r,s);
+  if(S&&S.mode==='remote') return loadTurn(s);
+  return s.length===5 ? 'That game code doesn’t work. Check each character, especially capitals and look-alikes like l, 1 and I.'
+                      : 'To join a game, type the 5-character game code your friend sent.';
 }
-function parseSeed(words,digits){
-  const w=wordsOf(words,[ADJ,NOUN]);
-  if(w.bad!=null) return {err:`The ${SLOT_NAME[w.bad]} word, “${words[w.bad]}”, isn’t one I know. Check that word.`};
-  const seed=w.idx[1]*256+w.idx[0];
-  const r=tryDigits(digits,d=>h32('seed'+seed)%10000===d?seed:null);
-  if(r.err==='nonum') return {err:NUM_HELP};
-  if(r.err) return {err:'The words and the number don’t match. Check the game code again.'};
-  return {seed,fixes:w.fixes,digits,fixed:r.fixed};
-}
-function joinSeed(sd){
-  startState(sd.seed,'remote'); S.seat=1;
+function joinSeed(seed,typed,fixed){
+  startState(seed,'remote'); S.seat=1;
   afterAction();
-  flash('You joined the game'+fixNote(sd.fixes,sd.digits,sd.fixed)+'. '+(S.turn===S.seat?'You go first!':'Your friend goes first, so wait for their turn code.'),true);
+  flash('You joined the game'+fixNote(typed,fixed)+'. '+(S.turn===S.seat?'You go first!':'Your friend goes first, so wait for their turn code.'),true);
   return null;
 }
-function loadTurn(words,digits){
-  if(!S||S.mode!=='remote') return 'Join the game first. Your friend’s first code is two words and a number, like “sleepy moose 2093”.';
-  const w=wordsOf(words,turnSlots(words.length));
-  if(w.bad!=null) return `The ${SLOT_NAME[w.bad]} word, “${words[w.bad]}”, isn’t one I know. Check that word.`;
-  if(!/^[0-9]{3,5}$/.test(digits)) return NUM_HELP;
+function loadTurn(s){
   const t=S.history.length, key=turnKey(S.seedStr,S.history,t);
   let r={err:'none'}, mv=null;
   if(!S.over&&S.turn!==S.seat){
-    r=tryDigits(digits,d=>decodeTurn(key,w.idx,d,t));
+    r=tryCode(s,c=>decodeTurn(key,c,t));
     mv=r.r;
     if(r.err==='many'){ // more than one fix fits: keep only the legal moves
       const legal=m=>{ const keep=S; rebuild(S.seed,S.history,S.seat); const e=applyAction(m); S=keep; return !e; };
       const ok=r.hits.filter(h=>legal(h.r));
-      if(ok.length===1){ mv=ok[0].r; r.fixed=ok[0].d; }
+      if(ok.length===1){ mv=ok[0].r; r.fixed=ok[0].f; }
     }
   }
   if(mv==null){
-    // an old code? (compared exactly, so a new code is never mistaken for one)
-    const me=words.length+':'+w.idx.join(',')+':'+digits;
-    for(let back=1;back<=Math.min(t,4);back++){
-      const c=tidyCode(codeFor(t-back)), ci=wordsOf(c.words,turnSlots(c.words.length));
-      if(c.words.length+':'+ci.idx.join(',')+':'+c.digits===me)
-        return back===1&&moverOf(t-1)===S.seat ? 'That’s the code from your own move. Send it to your friend.'
-             : back===1 ? 'That move is already on your board.' : 'That code is from an earlier turn. Ask your friend for their newest code.';
-    }
+    for(let back=1;back<=Math.min(t,4);back++) if(codeFor(t-back)===s)
+      return back===1&&moverOf(t-1)===S.seat ? 'That’s the code from your own move. Send it to your friend.'
+           : back===1 ? 'That move is already on your board.' : 'That code is from an earlier turn. Ask your friend for their newest code.';
     if(S.over) return 'This game is over.';
     if(S.turn===S.seat) return 'It’s your turn, so there’s no new code from your friend yet.';
     return fullCheck(t)
-      ? 'That check-up code doesn’t match your game. Check each word and the number. If it still doesn’t work, an earlier code was probably mistyped, so ask your friend for the full game code (the link under this box).'
-      : 'That code doesn’t match this game. Check each word and the number. If it still doesn’t work, ask your friend for the full game code (the link under this box).';
+      ? 'That check-up code doesn’t match your game. Check each character. If it still doesn’t work, an earlier code was probably mistyped, so ask your friend for the full game code (the link under this box).'
+      : 'That code doesn’t match this game. Check each character, especially capitals and look-alikes like l, 1 and I. If it still doesn’t work, ask your friend for the full game code (the link under this box).';
   }
+  return r.fixed ? askFix(s,r.fixed,()=>applyTurn(mv,s,r.fixed)) : applyTurn(mv,s);
+}
+function applyTurn(mv,s,fixed){
   const keep={seed:S.seed,hist:S.history.slice(),seat:S.seat};
   const err=applyAction(mv);
   if(err){ rebuild(keep.seed,keep.hist,keep.seat); return 'That code doesn’t work: '+err; }
   afterAction();
   if(!S.over){ const e=S.log[0];
-    flash('Your friend '+(e.pts?`played ${e.text} for ${e.pts}`:e.text)+fixNote(w.fixes,digits,r.fixed)+'. Your turn!',true); }
+    flash('Your friend '+(e.pts?`played ${e.text} for ${e.pts}`:e.text)+fixNote(s,fixed)+'. Your turn!',true); }
   return null;
 }
 
@@ -1160,10 +1143,10 @@ function renderSide(){
   $('shareCard').classList.toggle('hidden',S.mode!=='remote');
   if(S.mode==='remote'){
     $('seedRow').classList.toggle('hidden',S.seed>=65536);
-    if(S.seed<65536) $('seedCode').textContent=seedCode(S.seed);
+    if(S.seed<65536){ const sc=seedCode(S.seed); $('seedCode').dataset.code=sc; $('seedCode').innerHTML=codeChips(sc); }
     const mine=myLastCode();
     $('myCodeWrap').classList.toggle('hidden',!mine);
-    $('shareCode').textContent=mine||'';
+    $('shareCode').dataset.code=mine||''; $('shareCode').innerHTML=mine?codeChips(mine):'';
   }
   const on=myTurn();
   $('playBtn').disabled=!on||swapMode||!S.pending.length;
@@ -1257,7 +1240,9 @@ function showCover(){
 }
 $('coverBtn').onclick=()=>{ S.cover=false; closeModal('coverModal'); renderAll(); };
 function showCodeModal(note,text){
-  const full=!text; $('modalCode').value=text||gameCode(); $('modalCode').classList.toggle('short',!full);
+  const full=!text; $('modalCode').value=text||gameCode();
+  $('modalCode').classList.toggle('hidden',!full); $('modalChips').classList.toggle('hidden',full);
+  $('modalChips').innerHTML=full?'':codeChips(text);
   $('codeTitle').textContent=full?'Full game code':'Send this code to your friend';
   $('copyNote').textContent='';
   $('codeNote').innerHTML=note?'':'Paste it in a chat or email. When they send their code back, paste it in the <b>Friend’s code</b> box.';
@@ -1269,14 +1254,19 @@ function copyText(text,done){
   if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(()=>done(true),fallback); else fallback();
 }
 $('modalCopy').onclick=()=>copyText($('modalCode').value,ok=>{ $('copyNote').textContent=ok?'Copied! Now paste it to your friend.':'Couldn’t copy. Select the code and copy it yourself.'; });
-$('copySeed').onclick=()=>copyText($('seedCode').textContent,ok=>flash(ok?'Game code copied.':'Couldn’t copy. Select the code and copy it yourself.',ok));
+$('copySeed').onclick=()=>copyText($('seedCode').dataset.code,ok=>flash(ok?'Game code copied.':'Couldn’t copy. Select the code and copy it yourself.',ok));
 $('fullLink').onclick=e=>{ e.preventDefault(); showCodeModal('This long code holds the whole game, so it fixes a lost or skipped code. Your friend pastes it into their Friend’s code box.'); };
+for(const [box,out] of [['pasteCode','pasteChips'],['joinCode','joinChips']])
+  $(box).addEventListener('input',()=>{ const c=tidyCode($(box).value); $(out).innerHTML=/^WT1-/i.test(c)||c.length>40?'':codeChips(c); });
 $('pasteCode').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('loadBtn').click(); } });
 $('joinCode').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('joinBtn').click(); } });
-$('copyBtn').onclick=()=>copyText($('shareCode').textContent,ok=>flash(ok?'Code copied.':'Couldn’t copy. Select the code and copy it yourself.',ok));
+$('copyBtn').onclick=()=>copyText($('shareCode').dataset.code,ok=>flash(ok?'Code copied.':'Couldn’t copy. Select the code and copy it yourself.',ok));
 $('codeClose').onclick=()=>closeModal('codeModal');
-$('loadBtn').onclick=()=>{ const err=loadAnyCode($('pasteCode').value); if(err) flash(err); else $('pasteCode').value=''; };
-$('joinBtn').onclick=()=>{ const err=loadAnyCode($('joinCode').value); $('joinErr').textContent=err||''; if(!err){ $('joinCode').value=''; closeModal('newModal'); } };
+function clearCodeBoxes(){ for(const id of ['pasteCode','joinCode']) $(id).value=''; $('pasteChips').innerHTML=''; $('joinChips').innerHTML=''; closeModal('newModal'); }
+$('loadBtn').onclick=()=>{ const err=loadAnyCode($('pasteCode').value); if(err===PENDING) return; if(err) flash(err); else clearCodeBoxes(); };
+$('fixYes').onclick=()=>{ closeModal('fixModal'); const cb=fixCb; fixCb=null; const err=cb&&cb(); if(err){ flash(err); $('joinErr').textContent=err; } else clearCodeBoxes(); };
+$('fixNo').onclick=()=>{ closeModal('fixModal'); fixCb=null; flash('OK. Check the code against the one your friend sent, then try again.'); };
+$('joinBtn').onclick=()=>{ const err=loadAnyCode($('joinCode').value); if(err===PENDING) return; $('joinErr').textContent=err||''; if(!err) clearCodeBoxes(); };
 
 function seg(id,set){ $(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; $(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); set(b.dataset.v); }); }
 function syncNewModal(){
@@ -1322,9 +1312,9 @@ document.addEventListener('fullscreenchange',()=>{ document.querySelector('.fs-l
 if(restoreRemote()){ mode='remote'; $('modeSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v==='remote'));
   afterAction(); flash('Welcome back! Your game with your friend is right where you left it.',true); }
 else newGame();
-window.__wordTiles={get state(){return S;},isCommon,fullCheck,genMoves,isWord,validate,evalMove,gameCode,loadCode,loadAnyCode,
-  seedCode,encodeTurn,decodeTurn,packTurn,unpackTurn,moveList,movePayload,payloadMove,turnKey,sortedRack,myLastCode,tidyCode,matchWord,sForm,osa,
-  lists:{ADJ,NOUN,VERB},applyAction,doAct,rebuild,encodePlay,pickMove};
+window.__wordTiles={PENDING,get state(){return S;},isCommon,fullCheck,genMoves,isWord,validate,evalMove,gameCode,loadCode,loadAnyCode,
+  seedCode,readSeed,encodeTurn,decodeTurn,packTurn,moveList,movePayload,payloadMove,turnKey,sortedRack,myLastCode,tidyCode,codeFixes,
+  applyAction,doAct,rebuild,encodePlay,pickMove};
 })();
 </script>
 </body>
