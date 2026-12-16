@@ -78,6 +78,9 @@
   .row .field-label{margin:0;}
   .check{display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;user-select:none;margin-top:10px;}
   .check input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--board);flex:none;}
+  .bun-list{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:2px 10px 8px;}
+  .bun-list .check{margin-top:8px;}
+  .bun-list .when{color:var(--muted);font-family:var(--mono);font-size:11px;}
 
   .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
   .seg button{flex:1;border:none;border-right:1px solid var(--line);background:#fff;padding:7px 8px;cursor:pointer;
@@ -562,6 +565,14 @@
         <div class="row" style="margin-top:4px"><button class="btn wide" id="hbAll"><span class="ic">⬇</span>One PDF for the class, in order</button></div>
         <div class="row"><button class="btn wide" id="hbEach"><span class="ic">⬇</span>One PDF per student</button></div>
         <p class="hint" id="hbNote">Each student's own scanned pages, the right way up, with ✓ or ✗ (or the points, such as 3/4) beside every marked question and their score by the name.</p>
+      </section>
+      <section class="section">
+        <h2 class="section-title">Bundle student work</h2>
+        <p class="hint" style="margin-top:0">One PDF per student holding their marked work from every assessment you tick, oldest first.</p>
+        <div class="bun-list" id="bunList"></div>
+        <label class="check"><input type="checkbox" id="bunKey"><span>Include the answer key after each assessment, for students to check their work</span></label>
+        <div class="row"><button class="btn wide" id="bunBtn"><span class="ic">⬇</span>Bundle: one PDF per student</button></div>
+        <p class="hint" id="bunNote"></p>
       </section>
       <section class="section">
         <h2 class="section-title">The year</h2>
@@ -1580,7 +1591,7 @@
     $('printPanel').hidden = view !== 'print'; $('scanPanel').hidden = !scans; $('markPanel').hidden = !marking; $('resPanel').hidden = !results;
     $('printBar').hidden = view !== 'print'; $('markBar').hidden = !marking; $('resBar').hidden = !results;
     $('sheetWrap').hidden = !(view === 'print' || boxing); $('scanView').hidden = !scans; $('markView').hidden = !marking || boxing; $('resView').hidden = !results;
-    if (results){ $('empty').hidden = true; fillYearClass(); $('hideNames2').checked = hideNames; renderGradeOpts(); renderResults(); }
+    if (results){ $('empty').hidden = true; fillYearClass(); $('hideNames2').checked = hideNames; renderGradeOpts(); renderResults(); renderBundle(); }
     if (scans){ $('empty').hidden = true; renderScanPanel(); renderScanView(); }
     if (marking){
       $('empty').hidden = !boxing || has;
@@ -2348,17 +2359,21 @@
      Each scanned page is drawn upright on a new page (embedded, turned by its own /Rotate plus the turn the scan
      needed), then a ✓ or ✗ goes at the top-right corner of each marked question's first box, placed on the scan
      with the same alignment the Mark tab crops with: Q = Cq + k·R(skew)·(P − Cp). The score goes under the
-     first name box (or in the top-right corner of page 1 when there is none). */
-  async function handBackPdf(copies){
+     first name box (or in the top-right corner of page 1 when there is none).
+     With an assessment and a PDF to add to (a bundle), it adds that assessment's pages to it and returns nothing.
+     The pages are loaded first; the marks are then drawn in one go with that assessment standing in for A
+     (withAsm), so nothing done on screen meanwhile can land on the wrong assessment. */
+  function withAsm(a, fn){ const keep = A; A = a; try { return fn(); } finally { A = keep; } }   // synchronous only
+  const bundleFonts = new WeakMap();
+  async function handBackPdf(copies, a, into){
     const { PDFDocument, StandardFonts, degrees, rgb } = PDFLib;
-    const out = await PDFDocument.create(), bold = await out.embedFont(StandardFonts.HelveticaBold), docs = new Map();
+    a = a || A;
+    const out = into || await PDFDocument.create(), docs = new Map();
+    if (!bundleFonts.has(out)) bundleFonts.set(out, await out.embedFont(StandardFonts.HelveticaBold));
+    const bold = bundleFonts.get(out);
     const RED = rgb(0.80, 0.12, 0.10), GREEN = rgb(0.10, 0.50, 0.22), AMBER = rgb(0.72, 0.42, 0.02);
-    const R = resultsOf(A), rowOf = new Map(R.rows.map(r => [r.code, r]));
+    const sheets = [];
     for (const c of copies){
-      const v = verById(c.version), row = rowOf.get(c.code), boxes = qBoxesOf(v);
-      const firstBox = new Map();
-      for (const b of boxes) if (!firstBox.has(b.item)) firstBox.set(b.item, b);
-      const scorePage = (nameBoxesOf(v)[0] || { page:0 }).page;
       const pages = c.pages.map((sp, k) => sp && { sp, k }).filter(Boolean).concat(c.extras.map(sp => ({ sp, k:-1 })));
       for (const { sp, k } of pages){
         if (!docs.has(sp.key)) docs.set(sp.key, await PDFDocument.load(await fileGet(sp.key), { ignoreEncryption:true }));
@@ -2368,6 +2383,16 @@
         const e = await out.embedPage(p, { left:cb.x, bottom:cb.y, right:cb.x + cb.width, top:cb.y + cb.height });
         const o = rot === 90 ? [0, H] : rot === 180 ? [W, H] : rot === 270 ? [W, 0] : [0, 0];
         sheet.drawPage(e, { x:o[0], y:o[1], width:cb.width, height:cb.height, rotate:degrees(-rot) });
+        sheets.push({ c, sp, k, sheet, W, H });
+      }
+    }
+    withAsm(a, () => {
+    const R = resultsOf(A), rowOf = new Map(R.rows.map(r => [r.code, r]));
+    for (const { c, sp, k, sheet, W, H } of sheets){
+        const v = verById(c.version), row = rowOf.get(c.code), boxes = qBoxesOf(v);
+        const firstBox = new Map();
+        for (const b of boxes) if (!firstBox.has(b.item)) firstBox.set(b.item, b);
+        const scorePage = (nameBoxesOf(v)[0] || { page:0 }).page;
         if (k < 0 || !row) continue;
         const al = alignment(sp, v, k, W, H), cs = Math.cos(al.skew), sn = Math.sin(al.skew);
         const at = (px, py) => { const dx = px - al.Cp[0], dy = py - al.Cp[1];   // clean page pt → this page, PDF coordinates
@@ -2411,8 +2436,9 @@
           sheet.drawRectangle({ x, y, width:tw + 2 * pad, height:size + 2 * pad, color:rgb(1, 1, 1), borderColor:RED, borderWidth:1.4 * al.k, opacity:0.92 });
           sheet.drawText(text, { x:x + pad, y:y + pad + size * 0.22, size, font:bold, color:RED });
         }
-      }
     }
+    });
+    if (into) return;
     out.setProducer('Teaching Tools · Assessment Tracker'); out.setCreator('Teaching Tools · Assessment Tracker');
     out.setTitle(fileStem() + ' · marked');
     return out.save();
@@ -2444,6 +2470,87 @@
     } catch(e){ console.error(e); toast('The PDFs could not be made: ' + (e && e.message || e), 'err'); }
     finally { building = false; render(); }
   };
+
+  /* ---------- Bundling a student's work across assessments ----------
+     One PDF per student: for each ticked assessment, oldest first, their scanned copies marked as on a hand-back.
+     With "Include the answer key", each is followed by the scanned answer key copy of the student's version, or
+     the blank test when no key was scanned (never a stand-in made from a student's pages, in import mode).
+     Students are matched by name, as in the year view; a copy with no name is left out and counted. */
+  const bunSel = new Set();
+  let bunFirst = true;
+  const bunnable = () => all.filter(a => !untouched(a) && (a.scanPages || []).length)
+    .sort((x, y) => (x.date || '').localeCompare(y.date || '') || (x.created || 0) - (y.created || 0));
+  function renderBundle(){
+    const list = bunnable(), box = $('bunList');
+    if (bunFirst && list.includes(A)){ bunFirst = false; bunSel.add(A.id); }
+    box.innerHTML = '';
+    if (!list.length){ const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'No assessment has scanned work yet.'; box.appendChild(p); }
+    for (const a of list){
+      const l = document.createElement('label'); l.className = 'check';
+      l.innerHTML = '<input type="checkbox"><span><span class="t"></span> <span class="when"></span></span>';
+      const cb = l.querySelector('input'); cb.dataset.id = a.id; cb.checked = bunSel.has(a.id);
+      l.querySelector('.t').textContent = a.title.trim() || 'Untitled'; l.querySelector('.when').textContent = a.date || '';
+      box.appendChild(l);
+    }
+    renderBundleState();
+  }
+  function renderBundleState(){
+    const n = bunnable().filter(a => bunSel.has(a.id)).length;
+    $('bunBtn').disabled = !n || building || scanBusy;
+    $('bunNote').textContent = n ? plural(n, 'assessment') + ' ticked. Students are matched by name.' : 'Tick at least one assessment.';
+  }
+  $('bunList').addEventListener('change', e => {
+    const id = e.target.dataset && e.target.dataset.id; if (!id) return;
+    if (e.target.checked) bunSel.add(id); else bunSel.delete(id);
+    renderBundleState();
+  });
+  async function bundleWork(){
+    const picked = bunnable().filter(a => bunSel.has(a.id)), withKey = $('bunKey').checked;
+    if (!picked.length || building) return;
+    await flushSave();
+    // What each student has in each assessment, worked out with that assessment standing in for A.
+    const plan = picked.map(a => { upgrade(a); return withAsm(a, () => { const S = sortScans(); return { a, keys:S.keys, got:S.list.filter(c => c.scanned).map(c => ({ c, name:studentOf(c) })) }; }); });
+    const students = new Map(); let unnamed = 0;
+    for (const p of plan) for (const { c, name } of p.got){
+      if (!name){ unnamed++; continue; }
+      const k = normName(name);
+      if (!students.has(k)) students.set(k, { name, parts:new Map() });
+      const st = students.get(k); if (!st.parts.has(p)) st.parts.set(p, []); st.parts.get(p).push(c);
+    }
+    const unnamedNote = unnamed ? ' ' + plural(unnamed, 'copy', 'copies') + ' with no name ' + (unnamed === 1 ? 'was' : 'were') + ' left out: match ' + (unnamed === 1 ? 'it' : 'them') + ' to a student on the Scans tab.' : '';
+    if (!students.size){ toast('No named student work in the ticked assessments.' + unnamedNote, 'err'); return; }
+    building = true; render();
+    try {
+      const { PDFDocument } = PDFLib, blanks = new Map(), noKey = new Set();
+      const title = a => a.title.trim() || 'Untitled', label = picked.map(title).join(', ');
+      let n = 0;
+      for (const st of [...students.values()].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity:'base' }))){
+        const out = await PDFDocument.create();
+        for (const p of plan){
+          const mine = st.parts.get(p); if (!mine) continue;
+          await handBackPdf(mine, p.a, out);
+          if (!withKey) continue;
+          for (const vid of [...new Set(mine.map(c => c.version))]){
+            const key = p.keys.find(k => k.version === vid);
+            if (key){ await handBackPdf([key], p.a, out); continue; }
+            const v = p.a.versions.find(x => x.id === vid) || p.a.versions[0];
+            if (!v.file || v.file.stand){ noKey.add(title(p.a)); continue; }
+            if (!blanks.has(v.file.key)) blanks.set(v.file.key, await PDFDocument.load(await fileGet(v.file.key), { ignoreEncryption:true }));
+            const src = blanks.get(v.file.key);
+            for (const pg of await out.copyPages(src, src.getPageIndices())) out.addPage(pg);
+          }
+        }
+        out.setProducer('Teaching Tools · Assessment Tracker'); out.setCreator('Teaching Tools · Assessment Tracker');
+        out.setTitle(st.name + ' · ' + label);
+        if (n++) await new Promise(r => setTimeout(r, 350));   // browsers drop downloads that come too fast
+        saveBytes(await out.save(), safeName(safeName(label).slice(0, 60) + ' - ' + st.name) + '.pdf');
+      }
+      toast('Saved ' + plural(n, 'PDF') + ', one per student.' + unnamedNote +
+        (noKey.size ? ' No answer key or blank test to add for ' + [...noKey].join(', ') + '.' : ''), unnamed || noKey.size ? '' : 'ok');
+    } catch(e){ console.error(e); toast('The PDFs could not be made: ' + (e && e.message || e), 'err'); }
+    finally { building = false; render(); }
+  }
+  $('bunBtn').onclick = () => bundleWork();
 
   /* ---------- Questions and marking ----------
      A.items are the assessment's questions as a whole: [{ id, label }]. Each version boxes them on its own
