@@ -607,10 +607,13 @@ function takeLetters(p,letters){
 const ADJ="alert alpine amazed ancient arctic atomic average awake bald blinking blooming blunt blurry bored bouncy brave breezy bright brisk budding busy buttery careful checkered cheerful chewy chuckling clever cloudy clumsy coastal colossal comfy compact confused cosmic cracked crawling crimson crispy crunchy curious curly daring dazzling deep delicate dreamy drenched dry electric elegant empty enormous excited extra fabulous faithful famous fancy fantastic fearless feathery fiery flat floating flowery fluffy flying foamy foolish fragile fresh friendly frosty frozen full fuzzy galloping generous gentle giant gigantic gleaming glittery glorious glowing golden gooey gorgeous grassy grateful green grinning grumpy happy heavy helpful heroic hidden honest hopeful hopping huge humming hungry invisible jealous joyful juicy jumbo knitted laughing lazy lemony little lonely long lucky lunar magic magnetic majestic marching marshy marvelous massive melted messy metal mighty mini miniature modern muddy musical mystic narrow neon nervous nimble noisy normal odd orange painted paper pastel patched patient peachy peculiar perky plaid plastic playful plump pointy polished polite prancing prickly proud purple puzzled quiet quirky radiant rapid regular relaxed restless rhythmic ripe robotic rolling rowdy royal rubber rugged satin savory scruffy secret shabby shallow shiny short silly silver singing skipping sleeping sleepless sleepy slender sliding sluggish smooth sneaky snoring snowy soaked soggy sour sparkling sparkly speckled splashy splendid spotted springy sprouting spunky square squishy stale sticky stormy stretchy striped strong stuffed sugary surprised swampy sweet syrupy tangled terrific thankful thirsty thorny ticklish timid tireless toasty tough tropical tumbling tuneful twinkly twisted velvet waddling warm weak weird whiskery whistling wiggly windy wobbly woven yawning yellow".split(" ");
 const NOUN="acorn airplane almond alpaca ant apple armchair artist attic avocado baboon backpack badger banana barn barrel basement basket battery beaver bee beetle bicycle biscuit boulder bridge button cabbage cactus calendar camel carpet cashew castle celery cheetah chef cherry chicken chimney chipmunk cinnamon clover clown coconut compass computer cookie coupon cowboy crab cracker crystal cucumber cup cupcake curtain cymbal daisy dancer desert diamond dime doctor dollar dolphin domino donkey donut doorbell dragon drum drummer duck dumpling eagle eggplant emerald emu envelope eraser falcon farmer fence ferret flute forest frisbee frog galaxy garden garlic gecko gerbil giraffe goalie goat goose gorilla grape guitar gumdrop hammock hamster hedgehog helmet hornet iguana inventor island jaguar jester jungle kiwi koala ladybug lantern lasagna leopard lettuce lion lizard llama lobster lollipop magnet mailbox mango marble meadow meatball medal melon meteor mirror mitten mountain muffin mule mushroom newt ninja notebook nugget nutmeg ocean octopus omelet ostrich otter owl palace pancake panda parrot pearl pebble pelican pencil penguin pepper pickle pig pigeon pilot pinecone pirate pizza planet pony popsicle possum postcard potato pretzel puddle pumpkin pyramid python quarter queen rabbit raccoon radish rainbow ravioli reindeer robin rocket sailor salsa sandbox sausage scooter scroll seesaw shark shell shovel shrimp skunk slipper sloth slug snake sofa spatula spider spoon squirrel stamp stapler statue sticker suitcase sundae swan teacher teapot tiger toffee torch tornado tractor treasure trophy trumpet tuba tunnel turkey turnip turtle umbrella unicorn vanilla violin volcano waffle wallet walrus wasp watch weasel whale whistle widget windmill window wombat worm wrench yacht yak yogurt zebra zucchini".split(" ");
 const VERB="admire adopt amaze annoy applaud arrange assemble attach babysit baffle balance bandage barbecue beckon befriend befuddle blend borrow bounce bowl braid break brush buff build bulldoze butter carve catch chase check chop chuckle churn clean clone collect color comb combine compost control count craft create crimp crochet crunch cuddle dazzle decorate defend defrost delete delight deliver design dip discover disguise display donate doodle download draw dunk elevate email embrace enlarge examine exhale expand explore feed ferment flatten fling float follow forget freeze froth fry funnel gargle garnish gather glue grasp greet grill guard harness hear hide hold holler hug hustle ignore imitate incubate inflate inspect inspire invent invite irrigate join juggle jump kick knead knot label laminate lasso levitate lift magnify measure memorize merge mimic motivate nibble nickname notice nourish nudge nurture observe order organize outdance outfox outjump outplay outrun outsmart outwit paint pamper patrol pedal pester pet picnic pinch plow pluck poke polish praise present propel protect prune pull rattle reboot recharge record recycle referee remember remove rename repair repeat replace rescue retrieve return review rinse roast rummage salute sample savor scatter scrape scribble scrub sculpt serenade sharpen shelter shield shovel shrink signal simmer sketch slice smell snap sniff snorkel snuffle soothe sort spoil spray sprinkle squash squeeze stack startle steam stencil stir stroll study summon surprise survey swaddle sweep sweeten teleport thank throw tickle topple toss touch trade tumble tutor twirl type umpire uncover unfold unlock unplug unravel untangle unveil unwrap upgrade upload vacuum visit wash weave weigh welcome whisk whittle wrangle yodel zoom".split(" ");
+/* Canadian spellings are shown; the American ones are accepted too */
+const CA={color:"colour",savor:"savour",savory:"savoury",marvelous:"marvellous",omelet:"omelette",donut:"doughnut",checkered:"chequered"};
+const say=w=>CA[w]||w;
 const SLOT_NAME=["first","second","third","fourth","fifth"];
 const turnSlots=n=>n===2?[NOUN,VERB]:[ADJ,NOUN,VERB,NOUN,NOUN].slice(0,n);
 /* how a word is written in its place: verbs and the nouns after the verb get their -s */
-const shown=(list,i,pos)=>list===VERB||(list===NOUN&&pos>=3)?sForm(list[i]):list[i];
+const shown=(list,i,pos)=>list===VERB||(list===NOUN&&pos>=3)?sForm(say(list[i])):say(list[i]);
 const CHECK=32768n, DIG=10000n;
 function sForm(w){ return /(s|sh|ch|x|z|o)$/.test(w)?w+"es" : /[^aeiou]y$/.test(w)?w.slice(0,-1)+"ies" : w+"s"; }
 function h32(s){
@@ -626,7 +629,7 @@ function osa(a,b){
   return d[m][n];
 }
 const pad4=n=>String(n).padStart(4,"0");
-function seedCode(seed){ return ADJ[seed&255]+" "+NOUN[seed>>8]+" "+pad4(h32("seed"+seed)%10000); }
+function seedCode(seed){ return say(ADJ[seed&255])+" "+say(NOUN[seed>>8])+" "+pad4(h32("seed"+seed)%10000); }
 /* the key for turn t: the game and every move before it */
 function turnKey(seedStr,history,t){ return seedStr+"|"+history.slice(0,t).join("."); }
 function rackKey(p){ return p.rack.map(t=>t.ch).sort().join(""); }   // "?" sorts first
@@ -728,7 +731,8 @@ function tidyCode(text){
 function matchWord(typed,list,withS){
   let best=99, hits=[];
   list.forEach((w,i)=>{
-    let d=osa(typed,w); if(withS!==false) d=Math.min(d,osa(typed,sForm(w)));
+    let d=99;
+    for(const f of CA[w]?[w,CA[w]]:[w]){ d=Math.min(d,osa(typed,f)); if(withS!==false) d=Math.min(d,osa(typed,sForm(f))); }
     if(d<best){ best=d; hits=[i]; } else if(d===best) hits.push(i);
   });
   return best<=2&&hits.length===1 ? {i:hits[0],d:best} : null;
@@ -793,7 +797,7 @@ function wordsOf(words,slots){
     const m=matchWord(words[i],slots[i],slots[i]!==ADJ);
     if(!m) return {bad:i};
     const w=slots[i][m.i]; idx.push(m.i);
-    if(words[i]!==w&&words[i]!==sForm(w)) fixes.push(`“${words[i]}” to “${shown(slots[i],m.i,i)}”`);
+    if(![w,sForm(w),say(w),sForm(say(w))].includes(words[i])) fixes.push(`“${words[i]}” to “${shown(slots[i],m.i,i)}”`);
   }
   return {idx,fixes};
 }
@@ -1105,7 +1109,7 @@ function renderSide(){
   const on=myTurn();
   $('playBtn').disabled=!on||swapMode||!S.pending.length;
   ['recallBtn','hintBtn','passBtn'].forEach(id=>$(id).disabled=!on||swapMode);
-  $('shuffleBtn').disabled=!on;
+  $('shuffleBtn').disabled=!canArrange()||S.over;
   $('swapBtn').disabled=!on;
   $('swapLabel').textContent=swapMode?(me().rack.some(t=>t.swap)?'Swap selected':'Cancel swap'):'Swap tiles';
 }
@@ -1113,9 +1117,11 @@ function renderAll(){ renderBoard(); renderRack(); renderPreview(); renderSide()
 
 /* ── pointer input: tap-to-select or drag ── */
 let drag=null;
+/* the rack can be rearranged any time it is showing, even while waiting for the other player */
+function canArrange(){ return !!S&&!(S.mode==='local'&&S.cover); }
 function onDown(e){
-  if(!myTurn()) return;
   const tile=e.target.closest('.tile[data-id]');
+  if(!myTurn()&&!(canArrange()&&tile&&tile.closest('#rack'))) return;
   if(tile){
     e.preventDefault();
     drag={id:+tile.dataset.id,el:tile,x0:e.clientX,y0:e.clientY,moved:false,ghost:null,fromRack:!!tile.closest('#rack')};
@@ -1138,7 +1144,7 @@ function onMove(e){
   drag.ghost.style.left=(e.clientX-drag.w/2)+'px'; drag.ghost.style.top=(e.clientY-drag.h/2)+'px';
   document.querySelectorAll('.cell.drop-ok').forEach(c=>c.classList.remove('drop-ok'));
   const cell=document.elementFromPoint(e.clientX,e.clientY)?.closest('.cell');
-  if(cell&&cellFree(+cell.dataset.r,+cell.dataset.c)) cell.classList.add('drop-ok');
+  if(cell&&myTurn()&&cellFree(+cell.dataset.r,+cell.dataset.c)) cell.classList.add('drop-ok');
 }
 function cleanup(){
   window.removeEventListener('pointermove',onMove); window.removeEventListener('pointerup',onUp); window.removeEventListener('pointercancel',onCancel);
@@ -1149,6 +1155,7 @@ function onCancel(){ cleanup(); drag=null; renderAll(); }
 function onUp(e){
   const d=drag; cleanup(); drag=null; if(!d) return;
   if(!d.moved){
+    if(!myTurn()) return;
     if(d.fromRack){
       if(swapMode){ const t=findTile(d.id); t.swap=!t.swap; }
       else selectedId = selectedId===d.id?null:d.id;
@@ -1157,7 +1164,7 @@ function onUp(e){
   }
   const under=document.elementFromPoint(e.clientX,e.clientY);
   const cell=under&&under.closest('.cell'), inRack=under&&under.closest('#rack');
-  if(cell&&cellFree(+cell.dataset.r,+cell.dataset.c)){ placeAt(d.id,+cell.dataset.r,+cell.dataset.c); return; }
+  if(cell&&myTurn()&&cellFree(+cell.dataset.r,+cell.dataset.c)){ placeAt(d.id,+cell.dataset.r,+cell.dataset.c); return; }
   if(inRack){ const before=under.closest('.tile[data-id]'); toRack(d.id,before&&+before.dataset.id!==d.id?+before.dataset.id:null); selectedId=null; }
   renderAll();
 }
@@ -1236,7 +1243,7 @@ document.querySelectorAll('.modal-bg').forEach(m=>m.addEventListener('click',e=>
 
 $('playBtn').onclick=playWord;
 $('recallBtn').onclick=()=>{ if(!myTurn()) return; recall(); selectedId=null; renderAll(); };
-$('shuffleBtn').onclick=()=>{ if(!myTurn()) return; shuffle(me().rack); renderAll(); };
+$('shuffleBtn').onclick=()=>{ if(!canArrange()) return; shuffle(me().rack); renderAll(); };
 $('hintBtn').onclick=hint;
 $('swapBtn').onclick=doSwap;
 $('passBtn').onclick=pass;
