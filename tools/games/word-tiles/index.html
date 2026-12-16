@@ -115,6 +115,11 @@
   .score.turn{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
   .score .who{font-weight:700;font-size:15px;} .score .who small{display:block;font-weight:500;color:var(--muted);font-size:12px;}
   .score .pts{font-family:var(--mono);font-size:30px;font-weight:700;}
+  .score{flex-wrap:wrap;row-gap:6px;}
+  .minirack{flex-basis:100%;display:flex;gap:3px;min-height:28px;}
+  .minirack .tile{position:relative;inset:auto;width:28px;height:28px;font-size:17px;border-radius:4px;}
+  .minirack .tile .v{font-size:.5em;}
+  .rackname{font-size:clamp(15px,2.2vh,19px);font-weight:800;color:var(--board);}
   .bagline{display:flex;justify-content:space-between;margin-top:10px;font-size:13px;color:var(--muted);}
   .bagline b{font-family:var(--mono);color:var(--ink);}
   .turnmsg{font-size:16px;font-weight:700;}
@@ -183,6 +188,7 @@
       <div class="board" id="board" aria-label="Word board"></div>
       <div class="preview" id="preview"></div>
       <div class="rackrow">
+        <div class="rackname hidden" id="rackName"></div>
         <div class="rack" id="rack" aria-label="Your tiles"></div>
       </div>
       <div class="actions">
@@ -200,6 +206,8 @@
         <div class="scores">
           <div class="score" id="score0"><div class="who"><span id="name0">You</span><small id="sub0">7 tiles</small></div><div class="pts" id="pts0">0</div></div>
           <div class="score" id="score1"><div class="who"><span id="name1">Computer</span><small id="sub1">Medium</small></div><div class="pts" id="pts1">0</div></div>
+          <div class="score hidden" id="score2"><div class="who"><span id="name2">Player 3</span><small id="sub2">7 tiles</small></div><div class="pts" id="pts2">0</div></div>
+          <div class="score hidden" id="score3"><div class="who"><span id="name3">Player 4</span><small id="sub3">7 tiles</small></div><div class="pts" id="pts3">0</div></div>
         </div>
         <div class="bagline"><span>Tiles left in bag</span><b id="bagCount">0</b></div>
       </div>
@@ -244,12 +252,19 @@
     <h2 id="newTitle">New game</h2>
     <div class="label">Play against</div>
     <div class="seg" id="modeSeg">
-      <button data-v="cpu" class="on">Computer</button><button data-v="local">Friend, same computer</button><button data-v="remote">Friend, two computers</button>
+      <button data-v="cpu" class="on">Computer</button><button data-v="local">Friend, same computer</button><button data-v="public">Class screen</button><button data-v="remote">Friend, two computers</button>
     </div>
     <div id="levelRow">
     <div class="label">Computer skill</div>
     <div class="seg" id="levelSeg">
       <button data-v="easy">Easy</button><button data-v="medium" class="on">Medium</button><button data-v="hard">Hard</button>
+    </div>
+    </div>
+    <div id="countRow" class="hidden">
+    <p>Everyone’s tiles stay on screen, so it works well on a smartboard or projector.</p>
+    <div class="label">Players</div>
+    <div class="seg" id="countSeg">
+      <button data-v="2" class="on">2</button><button data-v="3">3</button><button data-v="4">4</button>
     </div>
     </div>
     <div id="firstRow">
@@ -287,7 +302,7 @@
 <div class="modal-bg" id="overModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="overTitle">
     <h2 id="overTitle">Game over</h2>
-    <div class="final"><div><span id="fname0">You</span><b id="final0">0</b></div><div><span id="fname1">Computer</span><b id="final1">0</b></div></div>
+    <div class="final"><div><span id="fname0">You</span><b id="final0">0</b></div><div><span id="fname1">Computer</span><b id="final1">0</b></div><div class="hidden" id="fbox2"><span id="fname2"></span><b id="final2">0</b></div><div class="hidden" id="fbox3"><span id="fname3"></span><b id="final3">0</b></div></div>
     <p id="overNote"></p>
     <div class="row"><button class="btn" id="overClose">Look at the board</button><button class="btn primary" id="overNew">New game</button></div>
   </div>
@@ -325,8 +340,9 @@
       <li>Use all 7 tiles in one turn for a <b>+50 bonus</b>.</li>
       <li>The two wild tiles can be any letter and are worth 0.</li>
       <li><b>Friend, same computer:</b> a screen hides the tiles between turns so you can pass the computer over.</li>
+      <li><b>Class screen:</b> 2 to 4 players or teams share one screen, and everyone’s tiles stay visible the whole time.</li>
       <li><b>Friend, two computers:</b> one person starts a game and sends the game code shown, like <i>sleepy moose 2093</i>. The other picks <i>New game → Friend, two computers</i>, types it in and presses Join. After each turn you get a short turn code, like <i>4817</i> or <i>walrus 4817</i>, to send your friend. Capitals, spaces and a small typo don’t matter. If a code gets lost, use the full game code instead.</li>
-      <li>The game ends when the bag is empty and someone uses their last tile, or after 6 turns in a row with no points. Leftover tiles count against you.</li>
+      <li>The game ends when the bag is empty and someone uses their last tile, or after 6 turns in a row with no points (3 full rounds with 3 or 4 players). Leftover tiles count against you.</li>
     </ul>
     <div class="row"><button class="btn primary" id="rulesClose">Got it</button></div>
   </div>
@@ -410,7 +426,7 @@ function isWord(w){
 
 /* ── state ── */
 let S=null;              // game state
-let level='medium', firstPick='0', mode='cpu';
+let level='medium', firstPick='0', mode='cpu', playerCount=2;
 let selectedId=null, swapMode=false, nextId=1;
 
 /* Seeded random numbers, so two computers can rebuild exactly the same bag from a game code. */
@@ -423,28 +439,29 @@ function tileLetter(t){ return t.ch==='?' ? t.as : t.ch; }
 function boardEmpty(){ for(let r=0;r<N;r++) for(let c=0;c<N;c++) if(S.board[r][c]) return false; return true; }
 function rackValue(p){ return p.rack.reduce((s,t)=>s+(t.ch==='?'?0:VALUES[t.ch]),0); }
 
-function startState(seed,md){
+function startState(seed,md,count){
   const rng=mulberry32(seed), bag=[];
   for(const k in COUNTS) for(let i=0;i<COUNTS[k];i++) bag.push(k);
   shuffleWith(bag,rng);
   S={ board:Array.from({length:N},()=>Array(N).fill(null)), bag, rng, seed, seedStr:seed.toString(36), mode:md,
-      players:[{rack:[],score:0},{rack:[],score:0}], pending:[], turn:rng()<.5?0:1, scoreless:0, log:[],
+      players:Array.from({length:count||2},()=>({rack:[],score:0})), pending:[], turn:rng()<.5?0:1, scoreless:0, log:[],
       over:false, moveNo:0, lastMove:-1, thinking:false, level, history:[], seat:0, cover:false, endNote:'' };
   S.firstTurn=S.turn;
-  draw(S.players[0]); draw(S.players[1]);
+  S.players.forEach(draw);
 }
 function names(){
   if(S.mode==='cpu') return ['You','Computer'];
-  if(S.mode==='local') return ['Player 1','Player 2'];
+  if(S.mode==='local'||S.mode==='public') return S.players.map((p,i)=>'Player '+(i+1));
   return S.seat===0?['You','Friend']:['Friend','You'];
 }
 /* which rack this screen shows */
-function viewerIdx(){ return S.mode==='cpu'?0 : S.mode==='local'?S.turn : S.seat; }
+function viewerIdx(){ return S.mode==='cpu'?0 : S.mode==='local'||S.mode==='public'?S.turn : S.seat; }
 function me(){ return S.players[viewerIdx()]; }
 function myTurn(){
   if(!S||S.over||S.thinking) return false;
   if(S.mode==='cpu') return S.turn===0;
   if(S.mode==='local') return !S.cover;
+  if(S.mode==='public') return true;
   return S.turn===S.seat;
 }
 
@@ -454,8 +471,8 @@ function hostedSeeds(){ try{ return JSON.parse(localStorage.getItem(HOSTED)||'[]
 function markHosted(s){ try{ const a=hostedSeeds(); if(!a.includes(s)){ a.push(s); localStorage.setItem(HOSTED,JSON.stringify(a.slice(-50))); } }catch(e){} }
 
 function newGame(){
-  startState(Math.floor(Math.random()*65536), mode);
-  if(mode!=='remote') S.turn = firstPick==='r' ? (Math.random()<.5?0:1) : +firstPick;
+  startState(Math.floor(Math.random()*65536), mode, mode==='public'?playerCount:2);
+  if(mode!=='remote') S.turn = firstPick==='r' ? Math.floor(Math.random()*S.players.length) : +firstPick;
   if(mode==='remote'){ S.seat=0; markHosted(S.seedStr); }
   if(mode==='local') S.cover=true;
   afterAction();
@@ -943,21 +960,22 @@ function applyAction(code){
   return advance();
 }
 function advance(){
-  if(S.scoreless>=6){ finish(null); return null; }
-  S.turn=1-S.turn;
+  if(S.scoreless>=Math.max(6,3*S.players.length)){ finish(null); return null; }
+  S.turn=(S.turn+1)%S.players.length;
   if(S.mode==='local') S.cover=true;
   return null;
 }
 function finish(outIdx){
   S.over=true; S.thinking=false;
-  const [a,b]=S.players, nm=names();
+  const nm=names(), many=S.players.length>2;
   if(outIdx!==null){
-    const other=S.players[1-outIdx], v=rackValue(other);
-    other.score-=v; S.players[outIdx].score+=v;
-    S.endNote=`${nm[outIdx]} used every tile`+(v?`, so the ${v} point${v===1?'':'s'} left on ${nm[1-outIdx]}’s rack moved over.`:'.');
+    let v=0;
+    S.players.forEach((p,i)=>{ if(i!==outIdx){ const x=rackValue(p); p.score-=x; v+=x; } });
+    S.players[outIdx].score+=v;
+    S.endNote=`${nm[outIdx]} used every tile`+(v?`, so the ${v} point${v===1?'':'s'} left on ${many?'everyone else’s racks':nm[1-outIdx]+'’s rack'} moved over.`:'.');
   } else {
-    a.score-=rackValue(a); b.score-=rackValue(b);
-    S.endNote='Six turns in a row went by with no points, so the game ended. Leftover tiles were subtracted.';
+    S.players.forEach(p=>{ p.score-=rackValue(p); });
+    S.endNote=(many?'Three rounds':'Six turns')+' in a row went by with no points, so the game ended. Leftover tiles were subtracted.';
   }
 }
 /* after any move: refresh the screen and hand the turn on */
@@ -1086,6 +1104,8 @@ function renderBoard(){
 }
 function renderRack(){
   rackEl.textContent='';
+  $('rackName').classList.toggle('hidden',S.mode!=='public');
+  if(S.mode==='public') $('rackName').textContent=S.over?'':names()[S.turn]+'’s tiles';
   if(S.mode==='local'&&S.cover&&!S.over) return;  // hidden while the computer is handed over
   for(const t of me().rack){
     const d=tileEl(t.ch==='?'?'':t.ch,t.ch==='?', (t.id===selectedId?'sel':'')+(t.swap?' swap':''));
@@ -1109,15 +1129,24 @@ function renderPreview(){
 }
 function renderSide(){
   const nm=names();
-  S.players.forEach((p,i)=>{ $('name'+i).textContent=nm[i]; $('pts'+i).textContent=p.score; $('score'+i).classList.toggle('turn',!S.over&&S.turn===i); });
-  $('sub0').textContent=S.players[0].rack.length+' tiles';
-  $('sub1').textContent=(S.mode==='cpu'?LEVEL_NAME[S.level]+' · ':'')+S.players[1].rack.length+' tiles';
+  for(let i=0;i<4;i++){
+    const p=S.players[i], row=$('score'+i);
+    row.classList.toggle('hidden',!p); row.querySelector('.minirack')?.remove();
+    if(!p) continue;
+    $('name'+i).textContent=nm[i]; $('pts'+i).textContent=p.score; row.classList.toggle('turn',!S.over&&S.turn===i);
+    $('sub'+i).textContent=(S.mode==='cpu'&&i===1?LEVEL_NAME[S.level]+' · ':'')+p.rack.length+' tiles';
+    if(S.mode==='public'){ // everyone's tiles stay on screen
+      const mr=document.createElement('div'); mr.className='minirack';
+      for(const t of p.rack) mr.appendChild(tileEl(t.ch==='?'?'':t.ch,t.ch==='?'));
+      row.appendChild(mr);
+    }
+  }
   $('bagCount').textContent=S.bag.length;
   let msg;
   if(S.over) msg=S.mode==='remote'?'Game over. If you made the last move, send your friend the final code.':'Game over. Press <b>New game</b> to play again.';
   else if(S.thinking) msg='<span class="thinking">The computer is thinking…</span>';
   else if(S.mode==='cpu') msg=S.turn===0?(boardEmpty()?'Your turn. Make the first word across the ★.':'Your turn. Build off the tiles on the board.'):'<span class="thinking">Computer’s turn…</span>';
-  else if(S.mode==='local') msg=`${nm[S.turn]}’s turn.`+(boardEmpty()?' Make the first word across the ★.':'');
+  else if(S.mode==='local'||S.mode==='public') msg=`${nm[S.turn]}’s turn.`+(boardEmpty()?' Make the first word across the ★.':'');
   else msg=S.turn===S.seat?'Your turn.'+(boardEmpty()?' Make the first word across the ★.':'')+' You’ll get a code to send when you’re done.'
                            :'<span class="thinking">Your friend’s turn.</span> Send them your code, then paste the code they send back.';
   $('turnMsg').innerHTML=msg;
@@ -1209,12 +1238,12 @@ let letterCb=null;
 function askLetter(cb){ letterCb=cb; openModal('blankModal'); }
 $('blankCancel').onclick=()=>{ letterCb=null; closeModal('blankModal'); renderAll(); };
 function showOver(){
-  const [a,b]=S.players, nm=names(), v=viewerIdx();
-  $('fname0').textContent=nm[0]; $('fname1').textContent=nm[1];
-  $('final0').textContent=a.score; $('final1').textContent=b.score;
-  const w=a.score>b.score?0:a.score<b.score?1:-1;
-  $('overTitle').textContent = w<0 ? 'It’s a tie'
-    : S.mode==='local' ? `${nm[w]} wins! 🎉`
+  const nm=names(), v=viewerIdx(), top=Math.max(...S.players.map(p=>p.score));
+  for(let i=0;i<4;i++){ const p=S.players[i]; if(i>1) $('fbox'+i).classList.toggle('hidden',!p);
+    if(p){ $('fname'+i).textContent=nm[i]; $('final'+i).textContent=p.score; } }
+  const best=S.players.map((p,i)=>i).filter(i=>S.players[i].score===top), w=best.length===1?best[0]:-1;
+  $('overTitle').textContent = w<0 ? (S.players.length>2&&best.length<S.players.length ? best.map(i=>nm[i]).join(' and ')+' tie for the win!' : 'It’s a tie')
+    : S.mode==='local'||S.mode==='public' ? `${nm[w]} wins! 🎉`
     : w===v ? 'You win! 🎉' : (S.mode==='cpu'?'The computer wins':'Your friend wins');
   $('overNote').textContent=S.endNote;
   closeModal('coverModal'); openModal('overModal');
@@ -1253,13 +1282,14 @@ function seg(id,set){ $(id).addEventListener('click',e=>{ const b=e.target.close
 function syncNewModal(){
   $('levelRow').classList.toggle('hidden',mode!=='cpu');
   $('firstRow').classList.toggle('hidden',mode==='remote');
+  $('countRow').classList.toggle('hidden',mode!=='public');
   $('remoteRow').classList.toggle('hidden',mode!=='remote');
   $('first0').textContent=mode==='cpu'?'You':'Player 1';
   $('first1').textContent=mode==='cpu'?'Computer':'Player 2';
   $('newStart').textContent=mode==='remote'?'Start a new game':'Start game';
   $('joinErr').textContent='';
 }
-seg('levelSeg',v=>level=v); seg('firstSeg',v=>firstPick=v); seg('modeSeg',v=>{ mode=v; syncNewModal(); });
+seg('countSeg',v=>playerCount=+v); seg('levelSeg',v=>level=v); seg('firstSeg',v=>firstPick=v); seg('modeSeg',v=>{ mode=v; syncNewModal(); });
 $('newBtn').onclick=()=>{ syncNewModal(); openModal('newModal'); };
 $('newCancel').onclick=()=>closeModal('newModal');
 $('newStart').onclick=()=>{ closeModal('newModal'); newGame(); };
