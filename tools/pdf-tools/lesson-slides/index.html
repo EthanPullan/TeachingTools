@@ -244,6 +244,32 @@
   .tpanel .check{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;}
   .tpanel .check input{accent-color:var(--board);}
 
+  /* write on the slides with the document camera: the white of the paper turns see-through */
+  .show .cam{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;}
+  .show .cam[hidden]{display:none;}
+  .show .camarea{position:absolute;z-index:8;border:3px dashed var(--accent);border-radius:4px;pointer-events:none;background:rgba(224,152,46,.08);}
+  .show .camarea span{position:absolute;left:6px;top:4px;font-size:12px;font-weight:700;color:var(--accent-deep);background:rgba(255,255,255,.9);border-radius:5px;padding:1px 6px;}
+  .show .camarea[hidden]{display:none;}
+  .show.camsetup{cursor:crosshair;}
+  .camchip{position:absolute;z-index:14;left:14px;bottom:12px;display:flex;align-items:center;gap:6px;background:rgba(22,36,31,.82);color:#fff;
+    border-radius:10px;padding:4px 6px 4px 10px;font-size:14px;transition:opacity .25s;}
+  .camchip[hidden]{display:none;}
+  .show.idle .camchip{opacity:0;}
+  .camchip button{border:none;background:none;color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 9px;border-radius:7px;}
+  .camchip button:hover{background:rgba(255,255,255,.15);}
+  .tpanel.campanel{top:12px;bottom:auto;width:390px;max-height:calc(100vh - 84px);overflow:auto;}
+  .campanel .row{flex-wrap:wrap;}
+  .campanel select{border:1px solid var(--line);border-radius:8px;padding:5px 6px;background:var(--panel-2);font:inherit;font-size:12.5px;max-width:100%;}
+  .campanel #camSel{flex:1;min-width:0;}
+  .campanel .step{font-size:13px;line-height:1.45;margin:0;}
+  .campanel .hint{margin:4px 0 0;}
+  .campanel input[type=range]{width:100%;accent-color:var(--board);}
+  .campick{position:relative;margin-top:8px;background:#16241f;border-radius:8px;overflow:hidden;min-height:150px;}
+  #camPick{display:block;width:100%;cursor:crosshair;touch-action:none;}
+  .cammsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;
+    text-align:center;padding:14px;font-size:13px;line-height:1.4;}
+  .cammsg[hidden]{display:none;}
+
   /* a random name from the home page's Class Lists */
   .namecard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:18;background:#fff;color:var(--ink);
     border:3px solid var(--accent);border-radius:22px;box-shadow:0 18px 60px rgba(20,40,33,.35);padding:3vh 5vw 4vh;
@@ -440,7 +466,43 @@
   <div class="pres" id="pres">
     <div class="covers" id="covers"><div class="cover draft" hidden></div></div>
     <div class="media" id="media"></div>
+    <canvas class="cam" id="camCv" hidden></canvas>
     <canvas class="ink" id="ink"></canvas>
+  </div>
+  <video id="camVideo" playsinline muted hidden></video>
+  <div class="camarea" id="camArea" hidden><span>The paper goes here</span></div>
+  <div class="camchip" id="camChip" hidden>
+    <span aria-hidden="true">📷</span>
+    <button id="camKeep" title="Keep what is written on this slide, then use a clean sheet (K)">Keep</button>
+    <button id="camSet" title="Choose the camera, the dots and where the paper goes">Set up</button>
+    <button id="camOff" aria-label="Turn the camera off" title="Turn the camera off (C)">✕</button>
+  </div>
+  <div class="tpanel campanel" id="camPanel" hidden role="dialog" aria-label="Write with the document camera">
+    <div class="sec">
+      <h3 class="section-title">Write with the document camera</h3>
+      <div class="row"><select id="camSel" aria-label="Camera"></select><select id="camQual" aria-label="Picture size" title="Picture size to ask the camera for"></select></div>
+      <div class="row">
+        <button class="btn small" id="camRot" title="Turn the picture a quarter turn, so the top of the page is at the top">↻ Rotate</button>
+        <button class="btn small" id="camMir" title="Mirror left to right">⇋ Mirror</button>
+        <label class="check" id="camFocusRow" hidden title="Stops the camera refocusing on your hand. Remembered for this camera."><input type="checkbox" id="camFocus">Lock focus</label>
+      </div>
+    </div>
+    <div class="sec">
+      <p class="step"><b>1.</b> Draw a dot near each corner of a sheet of paper, and put it under the camera.<br><b>2.</b> Click the four dots below. Drag a dot to move it.</p>
+      <div class="campick"><canvas id="camPick"></canvas><div class="cammsg" id="camMsg" hidden><span id="camMsgText"></span><button class="btn small" id="camRetry" hidden>Try again</button></div></div>
+      <div class="row"><button class="btn small" id="camRedo">Start the dots again</button><button class="btn small" id="camRead" title="Use this if the light has changed and the paper looks grey">Read the paper again</button></div>
+    </div>
+    <div class="sec">
+      <p class="step"><b>3.</b> Drag a box on the slide for where the paper goes.</p>
+      <p class="hint" id="camShape"></p>
+      <div class="row"><button class="btn small" id="camWhole">Whole slide</button></div>
+    </div>
+    <div class="sec">
+      <p class="step"><b>Clean-up</b></p>
+      <input type="range" id="camClean" min="0" max="1" step="0.05" aria-label="Clean-up">
+      <p class="hint">Left keeps faint pencil. Right hides shadows and smudges.</p>
+    </div>
+    <div class="row" style="justify-content:flex-end"><button class="btn small primary" id="camDone">Done</button></div>
   </div>
   <div class="spot" id="spot" hidden></div>
   <div class="ctl" id="ctl">
@@ -452,6 +514,7 @@
     <button id="shName" aria-label="Pick a name" title="Pick a random name from a class list (R)">🎲</button>
     <button id="shPen" aria-label="Pen" title="Pen (D). Click again for another colour.">✎<span class="pdot" id="penDot"></span></button>
     <button id="shHl" aria-label="Highlighter" title="Highlighter (H)">🖍</button>
+    <button id="shCam" aria-label="Document camera" title="Write on the slides with the document camera (C)">📷</button>
     <button id="shClear" aria-label="Clear the ink" title="Clear the ink on this slide (X). Ctrl+Z takes back the last line.">⌫</button>
     <button id="shSpot" aria-label="Spotlight" title="Spotlight (S). Scroll to change its size.">◎</button>
     <button id="shZoom" aria-label="Zoom" title="Zoom (Z). Move to look around, scroll to zoom more or less.">🔍</button>
@@ -1867,6 +1930,7 @@
     if (sl.timer > 0 && !autoTimed.has(sl.id)){ autoTimed.add(sl.id); startCountdown(sl.timer, true); }
     drawInk(); renderMedia(); updatePresenter();
     show.style.background = lookOf(sl).bg;
+    $('camCv').style.filter = lookOf(sl).dark ? 'invert(1) hue-rotate(180deg)' : '';
     show.classList.toggle('blank', blank);
     const my = cur;
     slideCanvas(cur).then(c => {
@@ -1892,7 +1956,7 @@
   }
   function stop(){
     if (show.hidden) return;
-    show.hidden = true; blank = false; autoTimed.clear(); $('media').querySelectorAll('video').forEach(v => v.pause()); $('media').innerHTML = ''; ink.clear(); setTool(null); setSpot(false); setZoom(false); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
+    show.hidden = true; blank = false; autoTimed.clear(); $('media').querySelectorAll('video').forEach(v => v.pause()); $('media').innerHTML = ''; ink.clear(); camToggle(false); setTool(null); setSpot(false); setZoom(false); $('timerPanel').hidden = $('namePanel').hidden = true; covers.clear(); hideName();
     if (shown){ shown.remove(); shown = null; }
     presCache.clear();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1911,6 +1975,7 @@
   $('ctl').addEventListener('click', e => e.stopPropagation());
   $('timerChip').addEventListener('click', e => e.stopPropagation());
   $('timerPanel').addEventListener('click', e => e.stopPropagation());
+  ['camPanel', 'camChip'].forEach(id => { $(id).addEventListener('click', e => e.stopPropagation()); $(id).addEventListener('contextmenu', e => e.stopPropagation()); });
   $('namePanel').addEventListener('click', e => e.stopPropagation());
   $('namePanel').addEventListener('contextmenu', e => e.stopPropagation());
   $('nameCard').addEventListener('click', e => { e.stopPropagation(); hideName(); });
@@ -1954,7 +2019,8 @@
   }
   const atScreen = e => ({ x:frac(e.clientX / innerWidth), y:frac(e.clientY / innerHeight) });
   show.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || blank || !$('nameCard').hidden || e.target.closest('.ctl, .timer-chip, .tpanel, .namecard')) return;
+    if (e.button !== 0 || blank || !$('nameCard').hidden || e.target.closest('.ctl, .timer-chip, .tpanel, .namecard, .camchip')) return;
+    if (!$('camPanel').hidden){ areaStart(e); return; }
     if (tool){ startInk(e); return; }
     if (zoom || e.target.closest('.cover')) return;
     coverStart = atScreen(e); coverDraft = null; coverDragged = false;
@@ -1962,6 +2028,7 @@
   });
   show.addEventListener('pointermove', e => {
     if (inkStroke){ moveInk(e); return; }
+    if (areaDrag){ areaMove(e); return; }
     if (!coverStart) return;
     const p = atScreen(e);
     if (!coverDragged && Math.hypot((p.x - coverStart.x) * innerWidth, (p.y - coverStart.y) * innerHeight) < 8) return;
@@ -1975,8 +2042,8 @@
     if (keep && r) curCovers().push(toCover({ x:r.x * innerWidth, y:r.y * innerHeight, w:r.w * innerWidth, h:r.h * innerHeight }, presLayout()));
     renderCovers();
   };
-  show.addEventListener('pointerup', () => { inkStroke = null; endCover(true); });
-  show.addEventListener('pointercancel', () => { inkStroke = null; endCover(false); });
+  show.addEventListener('pointerup', () => { inkStroke = null; areaEnd(); endCover(true); });
+  show.addEventListener('pointercancel', () => { inkStroke = null; areaEnd(); endCover(false); });
   $('covers').addEventListener('click', e => {
     const el = e.target.closest('.cover'); if (!el) return;
     e.stopPropagation(); curCovers().splice(+el.dataset.i, 1); renderCovers();
@@ -1985,10 +2052,11 @@
   show.addEventListener('click', () => {
     if (coverDragged){ coverDragged = false; return; }
     if (!$('nameCard').hidden) return hideName();
+    if (!$('camPanel').hidden) return;   // setting up the camera: a drag places the paper
     if (tool || zoom || spot) return;   // pointing at things, not moving on
     go(cur + 1);
   });
-  show.addEventListener('contextmenu', e => { e.preventDefault(); if (!tool && !zoom && !spot) go(cur - 1); });
+  show.addEventListener('contextmenu', e => { e.preventDefault(); if (!tool && !zoom && !spot && $('camPanel').hidden) go(cur - 1); });
   show.addEventListener('pointermove', wake);
   // Leaving full screen from the browser (Esc) stops, unless F did it or presenter view is open.
   let fullByKey = false;
@@ -2007,7 +2075,7 @@
     const k = e.key;
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z') && !e.shiftKey){ undoInk(); e.preventDefault(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target.closest && e.target.closest('input, select, textarea')){ if (k === 'Escape'){ toggleTimerPanel(false); toggleNamePanel(false); } return; }
+    if (e.target.closest && e.target.closest('input, select, textarea')){ if (k === 'Escape'){ toggleTimerPanel(false); toggleNamePanel(false); camPanel(false); } return; }
     if (k === 'd' || k === 'D'){ penKey(); e.preventDefault(); return; }
     if (k === 'h' || k === 'H'){ setTool(tool === 'hl' ? null : 'hl'); e.preventDefault(); return; }
     if (k === 'x' || k === 'X'){ clearInk(); e.preventDefault(); return; }
@@ -2015,6 +2083,9 @@
     if (k === 'z' || k === 'Z'){ setZoom(!zoom); e.preventDefault(); return; }
     if (k === 'v' || k === 'V'){ openPresenter(); e.preventDefault(); return; }
     if (k === 'f' || k === 'F'){ toggleFull(); e.preventDefault(); return; }
+    if (k === 'c' || k === 'C'){ camToggle(); e.preventDefault(); return; }
+    if (k === 'k' || k === 'K'){ camKeep(); e.preventDefault(); return; }
+    if (k === 'Escape' && !$('camPanel').hidden){ camPanel(false); e.preventDefault(); return; }
     if (k === 'Escape' && (tool || spot || zoom) && $('nameCard').hidden && $('namePanel').hidden && $('timerPanel').hidden){ setTool(null); setSpot(false); setZoom(false); e.preventDefault(); return; }
     if (k === 't' || k === 'T'){ toggleTimerPanel(); e.preventDefault(); return; }
     if (k === 'r' || k === 'R'){ pickName(); e.preventDefault(); return; }
@@ -2077,6 +2148,7 @@
     if (!lesson || !lesson.slides[cur]) return;
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const st of curInk()){
+      if (st.img){ ctx.globalAlpha = 1; ctx.drawImage(st.img, 0, 0, inkCv.width, inkCv.height); continue; }
       ctx.globalAlpha = st.tool === 'hl' ? 0.38 : 1;
       ctx.strokeStyle = st.colour;
       ctx.lineWidth = (st.tool === 'hl' ? 0.022 : 0.0035) * Math.min(W, H) * dpr * (st.tool === 'hl' ? 1 : 1.6);
@@ -2398,6 +2470,406 @@
   $('npPick').onclick = pickName;
   $('npClass').onchange = e => { prefs.pickClass = e.target.value; savePrefs(); renderNamePanel(); };
   $('npReset').onclick = () => { const c = pickClass(); if (c){ pickedOf(c); prefs.picked[c.name] = []; savePrefs(); renderNamePanel(); } };
+
+  // ---------- write on the slides with the document camera
+  // Draw four dots on a sheet of paper and click them on the camera picture; the paper between them is
+  // straightened onto a box on the slide (a perspective warp, in WebGL), and the white of the paper turns
+  // see-through, so only what is written on it shows. Camera choice, picture sizes and the focus lock are
+  // the Document Camera's (copied, as every tool is a single file).
+  const CAM_Q = {
+    '640x480': { w:640, h:480, label:'480p 4:3' },
+    '1280x720': { w:1280, h:720, label:'720p' },
+    '1024x768': { w:1024, h:768, label:'768p 4:3' },
+    '1920x1080': { w:1920, h:1080, label:'1080p' },
+    '1600x1200': { w:1600, h:1200, label:'1200p 4:3' },
+    '2560x1440': { w:2560, h:1440, label:'1440p' },
+    '2048x1536': { w:2048, h:1536, label:'1536p 4:3' },
+    '3840x2160': { w:3840, h:2160, label:'4K' }
+  };
+  const camQualities = (maxW, maxH, keep) => Object.keys(CAM_Q).filter(k => k === keep ||
+    !((maxW > 0 && CAM_Q[k].w > maxW) || (maxH > 0 && CAM_Q[k].h > maxH)));
+  const looksBuiltIn = label => /integrated|built-?in|facetime|front camera|internal|laptop/i.test(label || '');
+  const camPreferred = (devices, curLabel) => {
+    if (!looksBuiltIn(curLabel)) return null;
+    const alt = devices.find(d => d.label && !looksBuiltIn(d.label));
+    return alt ? alt.deviceId : null;
+  };
+  // Saved: the camera, its size and turn, the dots (fractions of the turned picture, top left first, clockwise),
+  // the box on the slide (fractions of the screen), clean-up, and focus lock per camera.
+  const C = prefs.cam = Object.assign({ quality:'1920x1080', rot:0, flip:false, dots:null, area:null, clean:0.4, focus:{} },
+    prefs.cam && typeof prefs.cam === 'object' ? prefs.cam : {});
+  const isFrac = v => typeof v === 'number' && v >= 0 && v <= 1;
+  if (!(Array.isArray(C.dots) && C.dots.length === 4 && C.dots.every(d => Array.isArray(d) && isFrac(d[0]) && isFrac(d[1])))) C.dots = null;
+  const A0 = C.area;
+  if (!(A0 && [A0.x, A0.y, A0.w, A0.h].every(isFrac) && A0.w > 0.02 && A0.h > 0.02)) C.area = null;
+  if (!CAM_Q[C.quality]) C.quality = '1920x1080';
+  if (!C.focus || typeof C.focus !== 'object') C.focus = {};
+  C.clean = isFrac(C.clean) ? C.clean : 0.4;
+  const camArea = () => C.area || { x:0, y:0, w:1, h:1 };
+
+  const camV = $('camVideo'), camCv = $('camCv'), camPick = $('camPick');
+  const cam = { on:false, stream:null, track:null, token:0, devices:[], gl:null, raf:0, firstFrame:0, read:false, pts:[], drag:-1, hover:null, switched:false };
+  const camRot = () => (((Math.round((+C.rot || 0) / 90) * 90) % 360) + 360) % 360;
+  // A point on the turned (and mirrored) picture, as a fraction of the camera's own picture.
+  function toRaw([u, v]){
+    if (C.flip) u = 1 - u;
+    const r = camRot();
+    return r === 90 ? [v, 1 - u] : r === 180 ? [1 - u, 1 - v] : r === 270 ? [1 - v, u] : [u, v];
+  }
+  // Top left, top right, bottom right, bottom left, whatever order the dots were clicked in.
+  function orderDots(p){
+    const cx = p.reduce((t, q) => t + q[0], 0) / 4, cy = p.reduce((t, q) => t + q[1], 0) / 4;
+    const a = p.slice().sort((m, n) => Math.atan2(m[1] - cy, m[0] - cx) - Math.atan2(n[1] - cy, n[0] - cx));
+    let k = 0; a.forEach((q, i) => { if (q[0] + q[1] < a[k][0] + a[k][1]) k = i; });
+    return a.slice(k).concat(a.slice(0, k));
+  }
+  // The perspective map from the unit square to a four-cornered shape (Heckbert, 1989), as a row-major 3×3.
+  function squareToQuad(q){
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    let g = 0, h = 0;
+    if (Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9){
+      const det = dx1 * dy2 - dx2 * dy1 || 1e-9;
+      g = (dx3 * dy2 - dx2 * dy3) / det; h = (dx1 * dy3 - dx3 * dy1) / det;
+    }
+    return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];
+  }
+
+  // Each pixel of the box is looked up on the paper (but not right at its corners, where the dots are). Dividing by the blank paper (read once, as a coarse grid)
+  // evens out the light; how far a colour is from white sets how see-through it is, and the colour is then
+  // un-mixed from the white so coloured pens keep their colour.
+  const CAM_FRAG = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n' +
+    'uniform sampler2D vid; uniform sampler2D ref; uniform mat3 hm; uniform vec2 size; uniform vec2 th; uniform vec4 area; uniform float raw;\n' +
+    'void main(){\n' +
+    '  vec2 st = vec2(gl_FragCoord.x / size.x, 1.0 - gl_FragCoord.y / size.y);\n' +
+    '  vec2 s = (st - area.xy) / area.zw;\n' +
+    '  vec2 e = min(s, 1.0 - s);\n' +
+    '  if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || (e.x < 0.03 && e.y < 0.03)) { gl_FragColor = vec4(0.0); return; }\n' +
+    '  vec3 q = hm * vec3(s, 1.0);\n' +
+    '  vec2 uv = q.xy / q.z;\n' +
+    '  if (q.z <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }\n' +
+    '  vec3 c = texture2D(vid, uv).rgb;\n' +
+    '  if (raw > 0.5) { gl_FragColor = vec4(c, 1.0); return; }\n' +
+    '  vec3 n = clamp(c / max(texture2D(ref, s).rgb, vec3(0.08)), 0.0, 1.0);\n' +
+    '  float ar = 1.0 - min(n.r, min(n.g, n.b));\n' +
+    '  float a = smoothstep(th.x, th.y, ar);\n' +
+    '  vec3 ink = clamp((n - (1.0 - ar)) / max(ar, 0.001), 0.0, 1.0);\n' +
+    '  gl_FragColor = vec4(ink * a, a);\n' +
+    '}';
+  function camGL(){
+    if (cam.gl) return cam.gl;
+    let gl = null;
+    try { gl = camCv.getContext('webgl', { premultipliedAlpha:true, preserveDrawingBuffer:true, alpha:true }); } catch(e){}
+    if (!gl) return null;
+    const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, shader(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }'));
+    gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, CAM_FRAG));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p');
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const tex = unit => {
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return t;
+    };
+    const vid = tex(0), ref = tex(1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));   // white until the paper is read
+    const u = n => gl.getUniformLocation(pr, n);
+    gl.uniform1i(u('vid'), 0); gl.uniform1i(u('ref'), 1);
+    return cam.gl = { gl, vid, ref, hm:u('hm'), size:u('size'), area:u('area'), th:u('th'), raw:u('raw') };
+  }
+  // Draws the paper onto its box. raw: the camera's own colours, for reading the paper.
+  function camDraw(raw){
+    const G = camGL();
+    if (!G || !C.dots || camV.readyState < 2 || !camV.videoWidth) return false;
+    const gl = G.gl, dpr = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(1, 2560 / (innerWidth * dpr));
+    const W = Math.max(1, Math.round(innerWidth * dpr * k)), H = Math.max(1, Math.round(innerHeight * dpr * k));
+    if (camCv.width !== W || camCv.height !== H){ camCv.width = W; camCv.height = H; }
+    gl.viewport(0, 0, W, H);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.vid);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camV);
+    const m = squareToQuad(C.dots.map(toRaw)), A = camArea(), t0 = 0.05 + 0.3 * C.clean;
+    gl.uniformMatrix3fv(G.hm, false, [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]);
+    gl.uniform2f(G.size, W, H); gl.uniform4f(G.area, A.x, A.y, A.w, A.h);
+    gl.uniform2f(G.th, t0, t0 + 0.22); gl.uniform1f(G.raw, raw ? 1 : 0);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return true;
+  }
+  // The blank paper's colour, as a coarse grid: in each cell the brightest small patch, so the dots,
+  // anything already written and the camera's noise don't count as paper.
+  function readPaper(){
+    if (!camDraw(true)) return false;
+    const gl = cam.gl.gl, W = camCv.width, H = camCv.height, px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const A = camArea(), ax = A.x * W, ay = A.y * H, aw = A.w * W, ah = A.h * H, GW = 24, GH = 16, out = new Uint8Array(GW * GH * 4);
+    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++){
+      const x0 = Math.floor(ax + gx * aw / GW), x1 = Math.floor(ax + (gx + 1) * aw / GW);
+      const y0 = Math.floor(ay + gy * ah / GH), y1 = Math.floor(ay + (gy + 1) * ah / GH);
+      const p = Math.max(1, Math.min(4, x1 - x0, y1 - y0));
+      let best = -1, br = 255, bg = 255, bb = 255;
+      for (let y = y0; y + p <= y1; y += p) for (let x = x0; x + p <= x1; x += p){
+        let r = 0, g = 0, b = 0;
+        for (let j = 0; j < p; j++){
+          const row = (H - 1 - (y + j)) * W;   // WebGL rows run bottom up
+          for (let i = 0; i < p; i++){ const o = (row + x + i) * 4; r += px[o]; g += px[o + 1]; b += px[o + 2]; }
+        }
+        const l = r * 0.3 + g * 0.59 + b * 0.11;
+        if (l > best){ best = l; br = r / (p * p); bg = g / (p * p); bb = b / (p * p); }
+      }
+      const o = (gy * GW + gx) * 4; out[o] = br; out[o + 1] = bg; out[o + 2] = bb; out[o + 3] = 255;
+    }
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, cam.gl.ref);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GW, GH, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    cam.read = true;
+    return true;
+  }
+  const readSoon = () => { cam.read = false; cam.firstFrame = cam.firstFrame && Date.now() - 600; };
+  function camLoop(){
+    cam.raf = 0;
+    if (!cam.on) return;
+    if (camV.readyState >= 2 && cam.firstFrame){
+      if (C.dots && !cam.read && Date.now() - cam.firstFrame > 900) readPaper();   // once the camera has settled
+      camCv.hidden = !C.dots;
+      if (C.dots) camDraw(false);
+      if (!$('camPanel').hidden) drawPick();
+    }
+    cam.raf = requestAnimationFrame(camLoop);
+  }
+
+  // ---------- the camera itself
+  function camMsg(text, retry){
+    $('camMsg').hidden = !text; $('camMsgText').textContent = text || ''; $('camRetry').hidden = !retry;
+  }
+  function camStopStream(){
+    if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
+    cam.stream = cam.track = null; camV.srcObject = null; cam.firstFrame = 0;
+  }
+  const camCaps = () => { try { return (cam.track && cam.track.getCapabilities && cam.track.getCapabilities()) || {}; } catch(e){ return {}; } };
+  async function camStart(deviceId){
+    const token = ++cam.token;
+    camStopStream(); camFocusUI();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ camMsg('This browser can’t use a camera here.'); return; }
+    camMsg('Starting the camera…');
+    const q = CAM_Q[C.quality], vc = { width:{ ideal:q.w }, height:{ ideal:q.h } };
+    if (deviceId) vc.deviceId = { exact:deviceId }; else if (C.deviceId) vc.deviceId = { ideal:C.deviceId };
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video:vc, audio:false }); }
+    catch(e){
+      if (token !== cam.token) return;
+      const n = e && e.name;
+      if (deviceId && (n === 'OverconstrainedError' || n === 'NotFoundError')) return camStart(null);
+      camMsg(n === 'NotAllowedError' || n === 'SecurityError' ? 'The browser wasn’t allowed to use the camera. Allow it (the camera icon in the address bar), then try again.'
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'No camera found. Plug one in, then try again.'
+        : n === 'NotReadableError' || n === 'AbortError' ? 'The camera is busy in another app or tab (the Document Camera, perhaps). Close it, then try again.'
+        : 'The camera didn’t start.', true);
+      camDevices();
+      return;
+    }
+    if (token !== cam.token || !cam.on){ stream.getTracks().forEach(t => t.stop()); return; }
+    cam.stream = stream; cam.track = stream.getVideoTracks()[0];
+    const id = (cam.track.getSettings ? cam.track.getSettings() : {}).deviceId || deviceId || null;
+    cam.track.addEventListener('ended', () => { if (cam.stream === stream){ camStopStream(); camMsg('The camera was unplugged or stopped.', true); } });
+    camV.onloadeddata = () => { cam.firstFrame = Date.now(); cam.read = false; };
+    camV.srcObject = stream;
+    try { await camV.play(); } catch(e){}
+    await camDevices();
+    if (token !== cam.token) return;
+    // The first time, a plugged-in document camera rather than the laptop's own; after that, the one used last.
+    if (!deviceId && !cam.switched){
+      cam.switched = true;
+      const want = C.label && cam.track.label !== C.label && cam.devices.find(d => d.label === C.label);
+      const alt = want ? want.deviceId : C.label ? null : camPreferred(cam.devices, cam.track.label);
+      if (alt && alt !== id) return camStart(alt);
+    }
+    C.deviceId = id; if (cam.track.label) C.label = cam.track.label; savePrefs();
+    camMsg(''); camQualUI(); camFocusUI();
+    if (C.focus[C.label]) setTimeout(() => { if (cam.token === token) camFocus(true, true); }, 1800);   // focus first, then lock
+  }
+  async function camDevices(){
+    try { cam.devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch(e){ cam.devices = []; }
+    const sel = $('camSel'); sel.innerHTML = '';
+    cam.devices.forEach((d, i) => sel.add(new Option(d.label || 'Camera ' + (i + 1), d.deviceId)));
+    if (!cam.devices.length) sel.add(new Option('No camera found', ''));
+    const id = cam.track && cam.track.getSettings && cam.track.getSettings().deviceId;
+    if (id) sel.value = id;
+  }
+  function camQualUI(){
+    const c = camCaps(), sel = $('camQual'); sel.innerHTML = '';
+    for (const k of camQualities(c.width && c.width.max, c.height && c.height.max, C.quality)) sel.add(new Option(CAM_Q[k].label, k));
+    sel.value = C.quality;
+  }
+  const focusModes = () => camCaps().focusMode || [];
+  function camFocusUI(){
+    const m = focusModes();
+    $('camFocusRow').hidden = !(m.includes('manual') || m.includes('single-shot'));
+    $('camFocus').checked = !!C.focus[C.label];
+  }
+  async function camFocus(lock, quiet){
+    if (!cam.track || !cam.track.applyConstraints) return;
+    const m = focusModes(); let c = null;
+    if (lock){
+      if (m.includes('manual')){ c = { focusMode:'manual' }; const d = cam.track.getSettings().focusDistance; if (d != null) c.focusDistance = d; }
+      else if (m.includes('single-shot')) c = { focusMode:'single-shot' };
+    } else if (m.includes('continuous')) c = { focusMode:'continuous' };
+    if (c) try { await cam.track.applyConstraints({ advanced:[c] }); } catch(e){ if (!quiet) toast('The camera didn’t accept that.'); }
+    if (!quiet){ if (lock) C.focus[C.label] = true; else delete C.focus[C.label]; savePrefs(); }
+    camFocusUI();
+  }
+  $('camSel').onchange = e => { if (e.target.value){ C.deviceId = e.target.value; cam.switched = true; savePrefs(); camStart(e.target.value); } };
+  $('camQual').onchange = e => { C.quality = e.target.value; savePrefs(); camStart(C.deviceId); };
+  $('camFocus').onchange = e => camFocus(e.target.checked);
+  $('camRetry').onclick = () => camStart(null);
+  // Turning the picture keeps the dots on the same spots of the paper; the top of the picture is the top of the slide.
+  function turnDots(f){
+    if (C.dots){ C.dots = orderDots(C.dots.map(f)); cam.pts = C.dots.slice(); }
+    else cam.pts = cam.pts.map(f);
+  }
+  $('camRot').onclick = () => { C.rot = (camRot() + 90) % 360; turnDots(([u, v]) => [1 - v, u]); savePrefs(); };
+  $('camMir').onclick = () => { C.flip = !C.flip; turnDots(([u, v]) => [1 - u, v]); savePrefs(); };
+
+  // ---------- on and off, keep
+  function camToggle(on){
+    on = on == null ? !cam.on : !!on;
+    if (on === cam.on){ if (on && !C.dots) camPanel(true); return; }
+    if (on && !camGL()){ toast('This browser can’t lay the camera over the slides (it needs WebGL).'); return; }
+    cam.on = on;
+    $('shCam').classList.toggle('on', on); $('camChip').hidden = !on;
+    if (on){
+      camStart(null);
+      if (!C.dots) camPanel(true);
+      if (!cam.raf) cam.raf = requestAnimationFrame(camLoop);
+    } else {
+      camPanel(false); cam.token++; camStopStream(); camCv.hidden = true;
+      if (cam.raf){ cancelAnimationFrame(cam.raf); cam.raf = 0; }
+    }
+  }
+  // What is written now stays on this slide (with the pen ink, for this showing), so the next sheet starts clean.
+  function camKeep(){
+    if (!cam.on || !C.dots || !camDraw(false)){ toast('Turn on the camera (C) and set it up first.'); return; }
+    const c = document.createElement('canvas'); c.width = camCv.width; c.height = camCv.height;
+    const x = c.getContext('2d');
+    if (lookOf(lesson.slides[cur]).dark) x.filter = 'invert(1) hue-rotate(180deg)';
+    x.drawImage(camCv, 0, 0);
+    curInk().push({ tool:'cam', img:c }); drawInk();
+    toast('Kept on this slide. Use a clean sheet. Ctrl+Z takes it back.');
+  }
+  $('shCam').onclick = e => { e.stopPropagation(); camToggle(); };
+  $('camOff').onclick = () => camToggle(false);
+  $('camKeep').onclick = camKeep;
+  $('camSet').onclick = () => camPanel($('camPanel').hidden);
+  $('camDone').onclick = () => camPanel(false);
+
+  // ---------- setting up: the dots on the camera picture, the box on the slide
+  function camPanel(open){
+    if (open && !cam.on){ camToggle(true); return; }
+    $('camPanel').hidden = !open; $('camArea').hidden = !open;
+    show.classList.toggle('camsetup', open);
+    if (open){
+      setTool(null); setZoom(false); setSpot(false); $('timerPanel').hidden = $('namePanel').hidden = true;
+      cam.pts = C.dots ? C.dots.slice() : []; $('camClean').value = C.clean;
+      camDevices(); camQualUI(); camFocusUI(); placeArea();
+    }
+  }
+  function placeArea(){
+    const A = camArea();
+    Object.assign($('camArea').style, { left:A.x * 100 + '%', top:A.y * 100 + '%', width:A.w * 100 + '%', height:A.h * 100 + '%' });
+    // The dots should make the same shape as the box, or the writing is stretched.
+    const r = (A.w * innerWidth) / (A.h * innerHeight), w = r >= 1 ? 10 : 10 * r, h = r >= 1 ? 10 / r : 10;
+    const f = v => Math.round(v * 2) / 2, cm = v => Math.round(v * 2.54);
+    $('camShape').textContent = 'So your writing isn’t stretched, put the dots in the same shape as the box: about ' +
+      f(w) + ' in wide and ' + f(h) + ' in high (' + cm(w) + ' × ' + cm(h) + ' cm), or any size in that shape.';
+  }
+  let areaDrag = null;
+  function areaStart(e){
+    areaDrag = { x:frac(e.clientX / innerWidth), y:frac(e.clientY / innerHeight) };
+    show.setPointerCapture(e.pointerId);
+  }
+  function areaMove(e){
+    const x = frac(e.clientX / innerWidth), y = frac(e.clientY / innerHeight);
+    const r = { x:Math.min(x, areaDrag.x), y:Math.min(y, areaDrag.y), w:Math.abs(x - areaDrag.x), h:Math.abs(y - areaDrag.y) };
+    if (r.w > 0.03 && r.h > 0.03){ C.area = r; placeArea(); }
+  }
+  function areaEnd(){ if (areaDrag){ areaDrag = null; savePrefs(); } }
+  $('camWhole').onclick = () => { C.area = null; savePrefs(); placeArea(); };
+  $('camClean').oninput = e => { C.clean = +e.target.value; savePrefs(); };
+  $('camRedo').onclick = () => { cam.pts = []; C.dots = null; savePrefs(); };
+  $('camRead').onclick = () => { if (!readPaper()) toast('Click the four dots first.'); else toast('Read the paper.'); };
+
+  // The turned picture, with the dots and the outline joining them.
+  function pickBox(){
+    const vw = camV.videoWidth, vh = camV.videoHeight, r = camRot();
+    const ow = r % 180 ? vh : vw, oh = r % 180 ? vw : vh, W = camPick.clientWidth || 1;
+    return { W, H:Math.round(W * oh / ow), r };
+  }
+  function drawPick(){
+    if (!camV.videoWidth) return;
+    const { W, H, r } = pickBox(), dpr = window.devicePixelRatio || 1;
+    if (camPick.width !== Math.round(W * dpr) || camPick.height !== Math.round(H * dpr)){
+      camPick.width = Math.round(W * dpr); camPick.height = Math.round(H * dpr); camPick.style.height = H + 'px';
+    }
+    const ctx = camPick.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.save();
+    if (C.flip){ ctx.translate(W, 0); ctx.scale(-1, 1); }
+    ctx.translate(W / 2, H / 2); ctx.rotate(r * Math.PI / 180);
+    const rw = r % 180 ? H : W, rh = r % 180 ? W : H;
+    ctx.drawImage(camV, -rw / 2, -rh / 2, rw, rh);
+    ctx.restore();
+    const P = cam.pts.map(([u, v]) => [u * W, v * H]);
+    if (P.length){
+      ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      if (P.length === 4) ctx.closePath();
+      else if (cam.hover) ctx.lineTo(cam.hover[0] * W, cam.hover[1] * H);   // the next side, following the pointer
+      if (P.length === 4){ ctx.fillStyle = 'rgba(224,152,46,.18)'; ctx.fill(); }
+      ctx.strokeStyle = '#e0982e'; ctx.lineWidth = 2.5; ctx.setLineDash(P.length === 4 ? [] : [7, 5]); ctx.stroke(); ctx.setLineDash([]);
+      if (P.length === 4){   // which side is the top of the slide
+        const [a, b] = P, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText('top of the slide', mx, my - 6);
+        ctx.fillStyle = '#fff'; ctx.fillText('top of the slide', mx, my - 6);
+      }
+      P.forEach(([x, y]) => {
+        ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fillStyle = 'rgba(224,152,46,.35)'; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#e0982e'; ctx.stroke();
+      });
+    }
+    if (cam.pts.length < 4){
+      ctx.font = '600 13px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      const t = 'Click dot ' + (cam.pts.length + 1) + ' of 4';
+      ctx.fillStyle = 'rgba(22,36,31,.8)'; ctx.fillRect(6, 6, ctx.measureText(t).width + 14, 22);
+      ctx.fillStyle = '#fff'; ctx.fillText(t, 13, 10);
+    }
+  }
+  const pickAt = e => { const b = camPick.getBoundingClientRect(); return [frac((e.clientX - b.left) / b.width), frac((e.clientY - b.top) / b.height)]; };
+  camPick.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !camV.videoWidth) return;
+    e.preventDefault();
+    const p = pickAt(e), b = camPick.getBoundingClientRect();
+    const near = cam.pts.findIndex(([u, v]) => Math.hypot((u - p[0]) * b.width, (v - p[1]) * b.height) < 14);
+    if (near >= 0) cam.drag = near;
+    else if (cam.pts.length < 4){ cam.pts.push(p); cam.drag = cam.pts.length - 1; }
+    else return;
+    camPick.setPointerCapture(e.pointerId);
+  });
+  camPick.addEventListener('pointermove', e => {
+    const p = pickAt(e); cam.hover = p;
+    if (cam.drag >= 0) cam.pts[cam.drag] = p;
+  });
+  camPick.addEventListener('pointerleave', () => { cam.hover = null; });
+  const pickEnd = () => {
+    if (cam.drag < 0) return;
+    cam.drag = -1;
+    if (cam.pts.length === 4){ C.dots = orderDots(cam.pts); cam.pts = C.dots.slice(); savePrefs(); readSoon(); }
+  };
+  camPick.addEventListener('pointerup', pickEnd);
+  camPick.addEventListener('pointercancel', pickEnd);
 
   // ---------- start: reopen the last lesson
   // (after the whole file has loaded, so the pdf.js blocks below exist)
