@@ -612,7 +612,7 @@
     const hint = $('fileHint');
     hint.hidden = !many;
     hint.textContent = lock ? '🔒 File order is locked because you moved individual pages. Undo those moves to reorder files again.'
-                            : 'Drag a file (or use ▲ ▼) to move all of its pages at once. This locks once you move a single page.';
+                            : 'Files are added in name order. Drag a file (or use ▲ ▼) to move all of its pages at once. This locks once you move a single page.';
   }
 
   function chrome(){
@@ -801,8 +801,13 @@
     $('outName').value = n === 0 ? '' : n === 1 ? baseName(state.files[0].name) + ' (arranged).pdf' : 'merged.pdf';
   }
 
+  // Browsers hand over a multi-file pick or drop in whatever order the operating system gives (often
+  // last-clicked first, which looks reversed), so each batch is put in name order: "Unit 2" before "Unit 10".
+  const nameOrder = new Intl.Collator(undefined, { numeric:true, sensitivity:'base' });
+  const byName = (a, b) => nameOrder.compare(baseName(a.name), baseName(b.name)) || nameOrder.compare(a.name, b.name);
+
   async function addFiles(list){
-    const all = [...list], files = all.filter(f => isPdf(f) || isImage(f));
+    const all = [...list], files = all.filter(f => isPdf(f) || isImage(f)).sort(byName);
     const skipped = all.length - files.length;
     if (skipped) toast(skipped === 1 ? 'Skipped a file that isn’t a PDF or an image.' : 'Skipped ' + skipped + ' files that aren’t PDFs or images.', 'err');
     if (!files.length) return;
