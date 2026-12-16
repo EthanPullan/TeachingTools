@@ -185,7 +185,7 @@
     position:relative;flex:none;background:var(--room-bg);border:1px solid var(--line);border-radius:14px;
     box-shadow:var(--shadow);overflow:hidden;
   }
-  #linkLayer{position:absolute;inset:0;pointer-events:none;z-index:1;}
+  #linkLayer{position:absolute;inset:0;pointer-events:none;z-index:4;}   /* above desks, so links between touching desks show */
   .front-bar{
     position:absolute;left:14px;right:14px;top:14px;height:38px;border-radius:9px;z-index:2;
     background:linear-gradient(180deg,var(--board) 0%,var(--board-2) 100%);
@@ -1094,16 +1094,41 @@ function drawLinks(){
   svg.innerHTML='';
   if(!showLinks) return;
   const vd=visibleDesks();
+  const NS='http://www.w3.org/2000/svg', REACH=12;   // how far a link reaches into each desk
+  const el=(tag,attrs)=>{ const n=document.createElementNS(NS,tag); for(const k in attrs) n.setAttribute(k,attrs[k]); svg.appendChild(n); return n; };
   for(const [i,j] of neighborPairsList()){
-    const a=deskCenter(vd[i]), b=deskCenter(vd[j]);
-    const ln=document.createElementNS('http://www.w3.org/2000/svg','line');
-    ln.setAttribute('x1',a.cx); ln.setAttribute('y1',a.cy);
-    ln.setAttribute('x2',b.cx); ln.setAttribute('y2',b.cy);
-    ln.setAttribute('stroke','var(--accent)');
-    ln.setAttribute('stroke-width','1.5');
-    ln.setAttribute('stroke-opacity','0.45');
-    svg.appendChild(ln);
+    const [a,b]=deskLinkEnds(vd[i],vd[j]);
+    // extend the link a little into both desks, so it shows even when they touch
+    let ux=b.x-a.x, uy=b.y-a.y, len=Math.hypot(ux,uy);
+    if(len<0.5){ const ca=deskCenter(vd[i]), cb=deskCenter(vd[j]);
+      ux=(a.dx||0); uy=(a.dy||0); if(!ux&&!uy){ ux=cb.cx-ca.cx; uy=cb.cy-ca.cy; } len=Math.hypot(ux,uy)||1; }
+    ux/=len; uy/=len;
+    const x1=a.x-ux*REACH, y1=a.y-uy*REACH, x2=b.x+ux*REACH, y2=b.y+uy*REACH;
+    el('line',{x1,y1,x2,y2,stroke:'var(--accent)','stroke-width':3,'stroke-linecap':'round','stroke-opacity':0.85});
+    el('circle',{cx:x1,cy:y1,r:3.5,fill:'var(--accent)'});
+    el('circle',{cx:x2,cy:y2,r:3.5,fill:'var(--accent)'});
   }
+}
+// The closest points of two desks' edges, for drawing a link across the gap between them.
+// Where their sides face each other, the link sits along the shared stretch: in the middle
+// across, and low down for desks side by side, to keep clear of the centred names.
+// a.dx/a.dy give the direction from the first desk to the second when the desks touch.
+function deskLinkEnds(da,db){
+  const sa=sizeOf('desk',da), sb=sizeOf('desk',db);
+  const axis=(a0,a1,b0,b1,at)=>{
+    const lo=Math.max(a0,b0), hi=Math.min(a1,b1);
+    if(lo<=hi){ const m=lo+(hi-lo)*at; return [m,m,0]; }       // overlapping: meet along the shared stretch
+    return a1<b0 ? [a1,b0,1] : [a0,b1,-1];                       // a before b, or after
+  };
+  const [ax,bx,sx]=axis(da.x,da.x+sa.w,db.x,db.x+sb.w,0.5);
+  const [ay,by,sy]=axis(da.y,da.y+sa.h,db.y,db.y+sb.h,0.8);
+  // touching side to side: the shared edge is where one side ends and the other begins
+  const tx=(!sx && (Math.abs(da.x+sa.w-db.x)<0.5 || Math.abs(db.x+sb.w-da.x)<0.5)) ? (da.x<db.x?1:-1) : sx;
+  const ty=(!sy && (Math.abs(da.y+sa.h-db.y)<0.5 || Math.abs(db.y+sb.h-da.y)<0.5)) ? (da.y<db.y?1:-1) : sy;
+  let pax=ax, pbx=bx, pay=ay, pby=by;
+  if(!sx && tx){ pax=pbx=(tx>0 ? da.x+sa.w : da.x); }
+  if(!sy && ty){ pay=pby=(ty>0 ? da.y+sa.h : da.y); }
+  return [{x:pax,y:pay,dx:tx,dy:ty},{x:pbx,y:pby}];
 }
 let _linkRAF=0;
 // Coalesce link redraws to one per frame while dragging / sliding.
