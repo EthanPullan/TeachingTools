@@ -120,6 +120,29 @@
   .slide .tmin{width:64px;font-family:var(--mono);padding:4px 6px;}
   .slide .flags[hidden]{display:none;}
   .slide .flags{font-size:11px;color:var(--muted);font-family:var(--mono);}
+  .slide[hidden]{display:none;}
+  /* sections: a named run of slides that folds away while editing */
+  .sechead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 6px 6px 4px;margin-top:6px;
+    border:1px solid var(--board-line);border-radius:10px;background:var(--board);color:#fff;cursor:pointer;}
+  .sechead:first-child{margin-top:0;}
+  .sechead .fold{border:none;background:none;color:#fff;cursor:pointer;font-size:13px;width:24px;height:24px;border-radius:6px;flex:none;
+    transition:transform .12s;}
+  .sechead .fold:hover{background:rgba(255,255,255,.15);}
+  .sechead.closed .fold{transform:rotate(-90deg);}
+  .sechead .secname{flex:1;min-width:0;border:1px solid transparent;background:transparent;color:#fff;font:inherit;font-weight:700;
+    font-size:13.5px;padding:3px 6px;border-radius:6px;text-overflow:ellipsis;}
+  .sechead .secname::placeholder{color:rgba(255,255,255,.55);}
+  .sechead .secname:hover{border-color:rgba(255,255,255,.3);}
+  .sechead .secname:focus{outline:none;background:#fff;color:var(--ink);border-color:var(--accent);}
+  .sechead .seccount{font-family:var(--mono);font-size:11px;color:rgba(255,255,255,.7);white-space:nowrap;align-self:center;margin-right:4px;}
+  .sechead .xbtn{color:rgba(255,255,255,.75);font-size:13px;}
+  .sechead .xbtn:hover{color:#fff;background:rgba(255,255,255,.15);}
+  .sechead .strip{flex-basis:100%;display:flex;gap:4px;padding:0 0 0 34px;overflow:hidden;}
+  .sechead .strip img{width:44px;aspect-ratio:var(--aspect,16/9);object-fit:contain;background:#fff;border-radius:3px;flex:none;}
+  .sechead .strip span{font-family:var(--mono);font-size:11px;color:rgba(255,255,255,.7);align-self:center;}
+  .sechead.has-sel{box-shadow:0 0 0 2px var(--accent);}
+  .sechead.drop-into{outline:2px dashed var(--accent);outline-offset:2px;}
+  .slide.insec{margin-left:10px;}
   .slide-actions{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;}
   .slide-actions input[type=file]{display:none;}
   .lookrow{display:flex;gap:8px;margin-bottom:8px;}
@@ -381,11 +404,13 @@
           <button class="btn small" id="addVid" title="A video file that plays on the slide">+ Video</button>
           <button class="btn small" id="addLink" title="A link to a web page or an online video, opened with a click while presenting">+ Link</button>
           <button class="btn small" id="reuseBtn" title="Copy slides from another lesson into this one">+ From another lesson</button>
+          <button class="btn small" id="addSec" title="Start a named section at the selected slide. Sections fold away to keep the list short." disabled>+ Section</button>
+          <button class="btn small" id="foldAll" title="Fold or open every section" hidden>Fold all</button>
           <input type="file" id="picFile" accept="image/*" multiple><input type="file" id="vidFile" accept="video/*">
         </div>
         <ul class="slides" id="slides"></ul>
         <p class="hint" id="slidesNote">Drag a box around a question on the page, or paste a screenshot (Ctrl+V). Each one is a new slide.</p>
-        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Mark a part as an <b>answer</b> (the A on its chip) and it stays hidden until you click it or press A. <b>⋯</b> holds notes for presenter view and a timer that starts by itself. Click a screenshot slide to crop it, or a text slide to edit it. Drag a slide by its number, or use ▲ ▼, to reorder. Double-click a slide to present from it.</p>
+        <p class="hint" id="slidesTips" hidden>Paste a screenshot (Ctrl+V) to make it a slide after the selected one. <b>+ box</b> adds another part to a slide, such as a diagram or a question that carries on, from the page or a pasted screenshot. <b>Covers</b> hides parts of a slide ahead of time; click a cover while presenting to show what is under it. Mark a part as an <b>answer</b> (the A on its chip) and it stays hidden until you click it or press A. <b>⋯</b> holds notes for presenter view and a timer that starts by itself. Click a screenshot slide to crop it, or a text slide to edit it. Drag a slide by its number, or use ▲ ▼, to reorder. <b>+ Section</b> starts a named group of slides at the selected one; click its bar to fold it away while you work on the rest, and drop a slide on the bar to put it in that section. Presenting runs through every slide, folded or not. Double-click a slide to present from it.</p>
       </div>
       <div class="section" id="keysSec">
         <h2 class="section-title">Presenting</h2>
@@ -720,7 +745,7 @@
     // Only the pictures a slide uses are saved (the rest stay in memory, so Undo can bring a slide back).
     const used = {};
     l.slides.forEach(s => s.boxes.forEach(b => { if (b.img && l.images[b.img]) used[b.img] = l.images[b.img]; }));
-    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, images:used, slides:l.slides, style:l.style };
+    const rec = { id:l.id, title:l.title, name:l.name, size:l.size, bytes:l.bytes, images:used, slides:l.slides, style:l.style, closed:l.closed || [] };
     lessonsIdx = [{ id:l.id, title:l.title, count:l.slides.length, updated:Date.now() }, ...lessonsIdx.filter(e => e.id !== l.id)];
     renderLessons();
     return dbRun('readwrite', s => { s.put(rec, 'L:' + l.id); s.put(lessonsIdx, 'lessons'); s.put(l.id, 'current'); }).catch(warnSave);
@@ -838,9 +863,16 @@
       notes:typeof s.notes === 'string' ? s.notes.slice(0, 10000) : '',
       timer:Math.min(180, Math.max(0, +s.timer || 0)),
       bg:BGS[s.bg] ? s.bg : undefined,
-      pos:Array.isArray(s.pos) ? s.pos.map(rect) : undefined
+      pos:Array.isArray(s.pos) ? s.pos.map(rect) : undefined,
+      sec:s.sec && typeof s.sec === 'object' && typeof s.sec.id === 'string' ? { id:s.sec.id.slice(0, 40), name:String(s.sec.name || '').slice(0, 80) } : undefined
     })).filter(s => s.boxes.length);
-    lesson.slides.forEach(s => { if (!s.pos || s.pos.length !== s.boxes.length || s.pos.some(r => !r || r.w <= 0 || r.h <= 0)) delete s.pos; if (!s.bg) delete s.bg; });
+    const secIds = new Set();
+    lesson.slides.forEach(s => {
+      if (!s.pos || s.pos.length !== s.boxes.length || s.pos.some(r => !r || r.w <= 0 || r.h <= 0)) delete s.pos; if (!s.bg) delete s.bg;
+      if (s.sec && secIds.has(s.sec.id)) delete s.sec;
+      if (s.sec) secIds.add(s.sec.id); else delete s.sec;
+    });
+    lesson.closed = (Array.isArray(rec.closed) ? rec.closed : []).filter(id => secIds.has(id));
     const st = rec.style && typeof rec.style === 'object' ? rec.style : {};
     lesson.style = { bg:BGS[st.bg] ? st.bg : 'white', size:TEXT_SIZES[st.size] ? st.size : 'm' };
     page = 0; sel = lesson.slides[0] ? lesson.slides[0].id : null; addTo = coverEdit = partEdit = arrangeEdit = null;
@@ -1038,17 +1070,111 @@
     return thumbs.get(key);
   }
 
+  // ---------- sections: a slide can start a named section (slide.sec = { id, name }) that runs to the
+  // next one. Sections only tidy the list while editing, each folding away to one bar; presenting,
+  // handouts and Export PDF run through every slide. Which sections are folded is kept with the lesson
+  // (lesson.closed) but outside Undo. Changes to the order go through regroup(), which keeps every
+  // section in one piece and moves its name to whichever slide is now its first.
+  const secId = () => 'g' + Date.now().toString(36) + (seq++);
+  const sameSec = (a, b) => (a ? a.id : null) === (b ? b.id : null);
+  function groups(){ let g = null; return lesson.slides.map(s => (g = s.sec || g)); }   // each slide's section, or null before the first
+  const entries = () => { const g = groups(); return lesson.slides.map((s, i) => ({ s, g:g[i] })); };
+  function regroup(list){
+    const seen = new Set(); let prev = null;
+    lesson.slides = list.map(({ s, g }) => {
+      if (!g || (!sameSec(g, prev) && seen.has(g.id))) g = prev;   // no gaps: a slide joins the section above it
+      if (g && !sameSec(g, prev)){ s.sec = g; seen.add(g.id); } else delete s.sec;
+      prev = g; return s;
+    });
+  }
+  function runs(){   // [{ sec (null for the slides before the first section), from, to }]
+    const out = [];
+    lesson.slides.forEach((s, i) => { if (s.sec || !out.length) out.push({ sec:s.sec || null, from:i, to:i + 1 }); else out[out.length - 1].to = i + 1; });
+    return out;
+  }
+  const closedIds = () => lesson.closed || (lesson.closed = []);
+  const isClosed = sec => !!sec && closedIds().includes(sec.id);
+  function setClosed(id, on){ const c = closedIds(), i = c.indexOf(id); if (on && i < 0) c.push(id); if (!on && i >= 0) c.splice(i, 1); }
+  function deleteSlide(i){ const l = entries(); l.splice(i, 1); regroup(l); }
+  // Slide `from` to index `to` (counted once it is taken out), into section g (left out: the one it is in).
+  function moveTo(from, to, g){
+    const l = entries(), [e] = l.splice(from, 1);
+    if (g !== undefined) e.g = g;
+    l.splice(to, 0, e); regroup(l);
+  }
+  // A new section starts at the selected slide and takes it and the slides after it, up to the next section.
+  function addSection(){
+    if (!lesson || !lesson.slides.length) return;
+    const s = slideById(sel) || lesson.slides[0];
+    if (s.sec) toast('This slide already starts a section. Select a slide further down to start another there.');
+    else { s.sec = { id:secId(), name:'Section ' + (runs().filter(r => r.sec).length + 1) }; sel = s.id; changed(); }
+    const inp = $('slides').querySelector('.sechead[data-g="' + s.sec.id + '"] .secname');
+    if (inp){ inp.focus(); inp.select(); inp.scrollIntoView({ block:'nearest' }); }
+  }
+  $('addSec').onclick = addSection;
+  $('foldAll').onclick = () => {
+    if (!lesson) return;
+    const ids = runs().filter(r => r.sec).map(r => r.sec.id);
+    lesson.closed = ids.some(id => !closedIds().includes(id)) ? ids : [];
+    save(); render();
+  };
+  function sectionClick(head, e){
+    const rs = runs(), r = rs.findIndex(x => x.sec && x.sec.id === head.dataset.g); if (r < 0) return;
+    const run = rs[r], up = e.target.closest('.secup');
+    if (up || e.target.closest('.secdown')){   // swap with the section above or below
+      const o = rs[r + (up ? -1 : 1)];
+      if (!o || !o.sec) return;
+      const [a, b] = up ? [o, run] : [run, o], sl = lesson.slides;
+      lesson.slides = [...sl.slice(0, a.from), ...sl.slice(b.from, b.to), ...sl.slice(a.from, a.to), ...sl.slice(b.to)];
+      return changed();
+    }
+    if (e.target.closest('.secdel')){
+      setClosed(run.sec.id, false); delete lesson.slides[run.from].sec;
+      toast('Section removed. Its slides are still here' + (r > 0 ? ', in the section above.' : '.'));
+      return changed();
+    }
+    if (e.target.closest('.secname')) return;
+    setClosed(run.sec.id, !isClosed(run.sec)); save(); render();
+  }
+
   // ---------- the slide list
-  let listKey = '';
+  let listKey = '', listSel = null;
   function renderList(){
-    const ul = $('slides'), slides = lesson ? lesson.slides : [];
-    const key = gen + '|' + slides.map(s => s.id + ':' + lookKey(s) + (moreOpen.has(s.id) ? '+' : '')).join(',');
+    const ul = $('slides'), slides = lesson ? lesson.slides : [], g = lesson ? groups() : [];
+    const si = slides.findIndex(s => s.id === sel), sg = si >= 0 ? g[si] : null;
+    // A slide picked somewhere else (its box on the page, or a new slide) opens its section.
+    if (sel !== listSel && isClosed(sg)) setClosed(sg.id, false);
+    listSel = sel;
+    const rs = lesson ? runs() : [], anySec = rs.some(r => r.sec);
+    const key = gen + '|' + (lesson ? closedIds().join(' ') : '') + '|' + slides.map(s => s.id + ':' + lookKey(s) +
+      (s.sec ? '#' + s.sec.id + ':' + s.sec.name : '') + (moreOpen.has(s.id) ? '+' : '')).join(',');
     if (key !== listKey){
       listKey = key; ul.innerHTML = '';
       ul.style.setProperty('--aspect', String(screenAspect()));
       slides.forEach((s, i) => {
+        if (s.sec){
+          const r = rs.findIndex(x => x.from === i), run = rs[r], n = run.to - run.from, shut = isClosed(s.sec);
+          const h = document.createElement('li');
+          h.className = 'sechead' + (shut ? ' closed' : ''); h.dataset.g = s.sec.id;
+          h.innerHTML = '<button class="fold" aria-expanded="' + !shut + '" aria-label="' + (shut ? 'Open' : 'Fold') + ' this section" title="' + (shut ? 'Open' : 'Fold') + ' this section">▾</button>' +
+            '<input class="secname" maxlength="80" placeholder="Untitled section" aria-label="Section name" title="Click to rename">' +
+            '<button class="xbtn secup" aria-label="Move this section up" title="Move the section up"' + (r > 0 && rs[r - 1].sec ? '' : ' disabled') + '>▲</button>' +
+            '<button class="xbtn secdown" aria-label="Move this section down" title="Move the section down"' + (r < rs.length - 1 ? '' : ' disabled') + '>▼</button>' +
+            '<button class="xbtn secdel" aria-label="Remove this section (its slides stay)" title="Remove the section. Its slides stay.">×</button>' +
+            '<div class="strip"><span class="seccount">' + n + ' slide' + (n === 1 ? '' : 's') + ' · ' + (n === 1 ? i + 1 : (i + 1) + '–' + run.to) + '</span></div>';
+          h.querySelector('.secname').value = s.sec.name;
+          if (shut){
+            const strip = h.querySelector('.strip');
+            for (let j = run.from; j < Math.min(run.to, run.from + 4); j++){
+              const im = document.createElement('img'); im.alt = 'Slide ' + (j + 1); strip.appendChild(im);
+              thumb(slides[j]).then(u => { im.src = u; }, () => {});
+            }
+            if (n > 4){ const more = document.createElement('span'); more.textContent = '+' + (n - 4); strip.appendChild(more); }
+          }
+          ul.appendChild(h);
+        }
         const li = document.createElement('li');
-        li.className = 'slide'; li.dataset.id = s.id;
+        li.className = 'slide' + (g[i] ? ' insec' : ''); li.dataset.id = s.id; li.hidden = isClosed(g[i]);
         const many = s.boxes.length > 1;
         const chips = '<div class="row">' + s.boxes.map((b, bi) =>
           '<span class="bchip' + (b.ans ? ' ans' : '') + '" draggable="true" data-b="' + bi + '" title="Drag onto another slide to move this part there"><span class="lab">' + (b.img ? (isVideo(b) ? 'video' : 'pic') : b.txt ? 'text' : b.link ? 'link' : 'p' + (b.page + 1)) + '</span>' +
@@ -1086,7 +1212,11 @@
         ul.appendChild(li);
       });
     }
-    for (const li of ul.children){
+    for (const h of ul.querySelectorAll('.sechead')) h.classList.toggle('has-sel', !!sg && sg.id === h.dataset.g && h.classList.contains('closed'));
+    $('addSec').disabled = !slides.length;
+    $('foldAll').hidden = !anySec;
+    $('foldAll').textContent = rs.some(r => r.sec && !isClosed(r.sec)) ? 'Fold all' : 'Open all';
+    for (const li of ul.querySelectorAll('.slide')){
       li.classList.toggle('sel', li.dataset.id === sel);
       li.classList.toggle('adding', li.dataset.id === addTo);
       li.querySelector('.addb').classList.toggle('on', li.dataset.id === addTo);
@@ -1099,6 +1229,7 @@
     $('slidesTips').hidden = !slides.length;
   }
   $('slides').addEventListener('click', e => {
+    const head = e.target.closest('.sechead'); if (head) return sectionClick(head, e);
     const li = e.target.closest('.slide'); if (!li) return;
     if (e.target.closest('.more') && !e.target.closest('button')) return;   // typing notes or a timer
     const s = slideById(li.dataset.id), i = lesson.slides.indexOf(s);
@@ -1110,7 +1241,7 @@
     const be = e.target.closest('.bedit');
     if (be){ sel = s.id; partEdit = { id:s.id, bi:+be.dataset.b }; addTo = coverEdit = arrangeEdit = null; return render(); }
     if (e.target.closest('.del')){
-      lesson.slides.splice(i, 1);
+      deleteSlide(i);
       if (sel === s.id) sel = (lesson.slides[i] || lesson.slides[i - 1] || {}).id || null;
       if (addTo === s.id) addTo = null;
       if (coverEdit === s.id) coverEdit = null;
@@ -1118,8 +1249,14 @@
       if (partEdit && partEdit.id === s.id) partEdit = null;
       return changed();
     }
-    if (e.target.closest('.up')) return move(i, i - 1);
-    if (e.target.closest('.down')) return move(i, i + 1);
+    if (e.target.closest('.up, .down')){
+      // Within a section the slide swaps places; at a section's edge it crosses into the next section.
+      const g = groups(), j = i + (e.target.closest('.up') ? -1 : 1);
+      if (j < 0 || j >= g.length) return;
+      if (sameSec(g[j], g[i])) moveTo(i, j);
+      else { moveTo(i, i, g[j]); if (g[j]) setClosed(g[j].id, false); }
+      return changed();
+    }
     const bd = e.target.closest('.bdel');
     if (bd){ const i = +bd.dataset.b; s.boxes.splice(i, 1); if (s.pos) s.pos.splice(i, 1); partEdit = null; return changed(); }
     sel = s.id;
@@ -1142,6 +1279,11 @@
     if (li && !e.target.closest('button, .more')) present(lesson.slides.findIndex(s => s.id === li.dataset.id));
   });
   $('slides').addEventListener('input', e => {
+    if (e.target.classList.contains('secname')){
+      const id = e.target.closest('.sechead').dataset.g, s = lesson.slides.find(x => x.sec && x.sec.id === id);
+      if (s){ s.sec.name = e.target.value.slice(0, 80); save(); }
+      return;
+    }
     const li = e.target.closest('.slide'), s = li && slideById(li.dataset.id); if (!s) return;
     if (e.target.classList.contains('sbg')){ if (e.target.value) s.bg = e.target.value; else delete s.bg; return changed(); }
     if (e.target.classList.contains('notes')) s.notes = e.target.value.slice(0, 10000);
@@ -1161,19 +1303,17 @@
     to.boxes.push(b);
     delete from.pos; delete to.pos;   // both go back to the automatic layout
     const gone = !from.boxes.length;
-    if (gone) lesson.slides.splice(lesson.slides.indexOf(from), 1);
+    if (gone) deleteSlide(lesson.slides.indexOf(from));
     sel = to.id; partEdit = coverEdit = arrangeEdit = null;
     changed();
     toast('Moved to slide ' + (lesson.slides.indexOf(to) + 1) + '.' + (gone ? ' Its old slide was left empty, so it is gone (Undo brings it back).' : ''));
   }
-  function move(from, to){
-    if (to < 0 || to >= lesson.slides.length || from === to) return;
-    const [s] = lesson.slides.splice(from, 1);
-    lesson.slides.splice(to, 0, s);
-    changed();
-  }
-  // Reorder by dragging a slide (its picture or number) onto another slide; drag a part's chip onto
-  // another slide to move that part there.
+  $('slides').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.classList.contains('secname')){ e.preventDefault(); e.target.blur(); }
+  });
+  // Reorder by dragging a slide (its picture or number) onto another slide, or onto a section's bar to
+  // put it in that section (at the end of a folded one, at the start of an open one); drag a part's chip
+  // onto another slide to move that part there.
   let dragId = null, dragPart = null;
   $('slides').addEventListener('dragstart', e => {
     const li = e.target.closest('.slide'); if (!li) return;
@@ -1187,7 +1327,7 @@
     e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.setDragImage(li, 20, 20);
     li.classList.add('dragging');
   });
-  const dropMarks = () => $('slides').querySelectorAll('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+  const dropMarks = () => $('slides').querySelectorAll('.drop-before,.drop-after,.sechead.drop-into').forEach(el => el.classList.remove('drop-before', 'drop-after', 'drop-into'));
   $('slides').addEventListener('dragover', e => {
     if (dragPart){
       const li = e.target.closest('.slide');
@@ -1196,6 +1336,8 @@
       return;
     }
     if (!dragId) return;
+    const head = e.target.closest('.sechead');
+    if (head){ e.preventDefault(); dropMarks(); head.classList.add('drop-into'); return; }
     const li = e.target.closest('.slide'); if (!li) return;
     e.preventDefault(); dropMarks();
     const r = li.getBoundingClientRect();
@@ -1210,13 +1352,19 @@
     }
     if (!dragId) return;
     e.preventDefault(); e.stopPropagation();
-    const li = e.target.closest('.slide');
-    if (li){
-      const after = li.classList.contains('drop-after');
-      const from = lesson.slides.findIndex(s => s.id === dragId);
-      let to = lesson.slides.findIndex(s => s.id === li.dataset.id) + (after ? 1 : 0);
+    const li = e.target.closest('.slide'), head = e.target.closest('.sechead');
+    const from = lesson.slides.findIndex(s => s.id === dragId), g = groups();
+    let to = -1, into;
+    if (head){
+      const run = runs().find(r => r.sec && r.sec.id === head.dataset.g);
+      if (run){ to = isClosed(run.sec) ? run.to : run.from; into = run.sec; }
+    } else if (li){
+      const at = lesson.slides.findIndex(s => s.id === li.dataset.id);
+      to = at + (li.classList.contains('drop-after') ? 1 : 0); into = g[at];
+    }
+    if (from >= 0 && to >= 0){
       if (from < to) to--;
-      move(from, to);
+      moveTo(from, to, into); changed();
     }
   });
   $('slides').addEventListener('dragend', () => {
@@ -1604,7 +1752,7 @@
   // A typed slide (or, with + text on a slide, a typed part of it).
   function ensureLesson(){
     if (!lesson){
-      lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[], style:{ bg:'white', size:'m' } };
+      lesson = { id:lessonId(), title:titleFrom(null), name:null, size:0, bytes:null, images:{}, slides:[], style:{ bg:'white', size:'m' }, closed:[] };
       hist = { id:lesson.id, stack:[histNow()], i:0, at:0 };
     }
     return lesson;
