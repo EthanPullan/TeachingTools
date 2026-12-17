@@ -753,6 +753,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
     g.onsuccess = () => { const a = g.result.find(x => x.title === 'Old Quiz'); a.items = [{ id: 'oq1', label: 'Q1' }]; a.marks = { oq1: {} };
       a.copies.forEach((c, i) => { a.marks.oq1[c.code] = i % 2; }); st.put(a).onsuccess = () => res(); }; }; }));
   await page.reload(); await page.waitForTimeout(600);
+  await page.selectOption('#asmSel', { index: (await page.$$eval('#asmSel option', os => os.findIndex(o => o.textContent.startsWith('Old Quiz')))) }); await page.waitForTimeout(500);
   await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=stats]'); await page.waitForTimeout(300);
   const clsLabels = await page.$$eval('svg[aria-label^="Each class"] text.qn', ts => ts.map(t => t.textContent));
   check('compare classes: a row per class', clsLabels.join() === 'Science 9A,Science 9B', clsLabels);
