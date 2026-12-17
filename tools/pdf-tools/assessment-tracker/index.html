@@ -2200,7 +2200,7 @@
       if (!d || !d.scanned || c.pages.some((sp, k) => sp && d.pages[k])) continue;
       c.pages.forEach((sp, k) => { if (sp) sp.fix = { code:d.code, page:k + 1, joined:c.code }; });
       c.extras.forEach(sp => { sp.fix = { extra:d.code, joined:c.code }; });
-      for (const store of [A.marks, A.offs, A.adds]) for (const byCode of Object.values(store || {})){
+      for (const store of [A.marks, A.offs, A.adds, A.bub]) for (const byCode of Object.values(store || {})){
         if (byCode[c.code] != null && byCode[d.code] == null) byCode[d.code] = byCode[c.code];
         delete byCode[c.code];
       }
