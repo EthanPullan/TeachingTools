@@ -1120,8 +1120,12 @@
       if (c.name){ if (!byName.has(c.name)) byName.set(c.name, []); byName.get(c.name).push(c.code); }
       else spareCodes.push(c.code);
     }
+    // A name that left the list and came back (a class changed and changed back, a name retyped) gets the code it
+    // was printed with, newest print first, so a reprint carries the same code as the first printing.
+    const printedByName = Object.entries(A.printed || {}).filter(([code, p]) => p.name && !old.some(o => o.code === code)).sort((x, y) => (y[1].at || 0) - (x[1].at || 0));
+    for (const [code, p] of printedByName){ if (!byName.has(p.name)) byName.set(p.name, []); byName.get(p.name).push(code); }
     const used = new Set(), take = code => { used.add(code); return code; };
-    const fresh = () => { let c; do { c = randCode(5); } while (used.has(c) || old.some(o => o.code === c)); return take(c); };
+    const fresh = () => { let c; do { c = randCode(5); } while (used.has(c) || old.some(o => o.code === c) || (A.printed || {})[c]); return take(c); };
     const want = A.mode === 'named'
       ? orderedNames().concat(Array(Math.max(0, Math.min(50, A.spares | 0))).fill(''))
       : Array(Math.max(1, Math.min(300, A.nCopies | 0))).fill('');
@@ -1526,7 +1530,7 @@
   async function openAssessment(id){
     await flushSave();
     const a = all.find(x => x.id === id); if (!a) return;
-    A = upgrade(a); previewN = 1; $('err').hidden = true; clearScanCaches(); scanViewKey = ''; $('scanStatus').textContent = '';
+    A = upgrade(a); joinReprints(); previewN = 1; $('err').hidden = true; clearScanCaches(); scanViewKey = ''; $('scanStatus').textContent = '';
     qSel = qAddTo = mItem = null; mKey = qListKey = qMarkSelKey = '';
     try { localStorage.setItem(LAST_LS, id); } catch(e){}
     try { await showVersion(); } catch(e){ showErr(e.message); }
@@ -2059,6 +2063,7 @@
       }
     } finally {
       scanBusy = false; $('scanProgWrap').hidden = true;
+      if (touched.has(A)) joinReprints();
       for (const a of touched){ if (a === A) save(); else { a.modified = Date.now(); dbPut(JSON.parse(JSON.stringify(a))).catch(() => {}); } }
       const elsewhere = [...touched].filter(a => a !== A);
       $('scanStatus').textContent = done ? 'Read the code on ' + read + ' of ' + plural(total, 'page') + '.' +
@@ -2125,7 +2130,8 @@
     return m;
   }
   const studentOf = c => (c.name || A.assign[c.code] || '').trim();
-  const copyLabel = c => c.key ? 'Answer key' + (A.versions.length > 1 ? ' ' + c.version : '') : '#' + c.n + ' ' + (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed'));
+  const copyLabel = c => c.key ? 'Answer key' + (A.versions.length > 1 ? ' ' + c.version : '') : '#' + c.n + ' ' + (studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Unnamed')) +
+    (c.current === false ? ' · earlier print ' + c.code : '');
   function sortScans(){
     const N = Math.max(...A.versions.map(v => v.sizes.length)), known = knownCopies(), copies = new Map(), flags = [];
     for (const c of known.values()) copies.set(c.code, Object.assign({ pages:Array(verById(c.version).sizes.length).fill(null), extras:[] }, c));
@@ -2149,6 +2155,33 @@
     const list = [...copies.values()].filter(c => !c.key && (c.current || c.scanned)).sort((a, b) => a.n - b.n);
     const keys = [...copies.values()].filter(c => c.key && c.scanned).sort((a, b) => a.version.localeCompare(b.version));
     return { list, keys, flags, blanks, blank:blanks.length, ignored, N };
+  }
+
+  /* One named student's paper read as two copies: some pages carry the code of an earlier printing (or were put
+     there by hand) and the rest the current one. When the two copies have the same name and version and no page
+     in common, the earlier printing's pages are placed on the current copy (as pages placed by hand, so it can be
+     undone) and anything given to it while marking (marks, take-offs, drawings, grade) moves with them. */
+  function joinReprints(){
+    if (A.mode !== 'named') return [];
+    const S = sortScans(), cur = new Map(), joined = [];
+    for (const c of S.list) if (c.current && c.name) cur.set(normName(c.name) + '|' + c.version, c);
+    for (const c of S.list){
+      if (c.current || !c.scanned || !c.name) continue;
+      const d = cur.get(normName(c.name) + '|' + c.version);
+      if (!d || !d.scanned || c.pages.some((sp, k) => sp && d.pages[k])) continue;
+      c.pages.forEach((sp, k) => { if (sp) sp.fix = { code:d.code, page:k + 1, joined:c.code }; });
+      c.extras.forEach(sp => { sp.fix = { extra:d.code, joined:c.code }; });
+      for (const store of [A.marks, A.offs, A.adds]) for (const byCode of Object.values(store || {})){
+        if (byCode[c.code] != null && byCode[d.code] == null) byCode[d.code] = byCode[c.code];
+        delete byCode[c.code];
+      }
+      if (A.ann[c.code]){ A.ann[d.code] = (A.ann[d.code] || []).concat(A.ann[c.code]); delete A.ann[c.code]; }
+      if (A.levels[c.code] != null && A.levels[d.code] == null) A.levels[d.code] = A.levels[c.code];
+      delete A.levels[c.code];
+      joined.push(d.name);
+    }
+    if (joined.length){ save(); toast('Pages from two printings joined into one copy for ' + joined.join(', ') + '.', 'ok'); }
+    return joined;
   }
 
   /* ---------- the Scans view ---------- */
@@ -2179,6 +2212,7 @@
   let scanViewKey = '', showBlank = false;
   function renderScanView(){
     const box = $('scanView');
+    if (!scanBusy) joinReprints();
     if (!A.versions.some(v => v.file)){ box.innerHTML = '<div class="card"><p class="sub" style="margin:0">Choose the test PDF on the Print side first: the scans are sorted against its pages.</p></div>'; scanViewKey = ''; return; }
     const S = sortScans();
     const key = JSON.stringify([A.id, A.versions.map(v => nameBoxesOf(v)), A.scanPages.length, A.scanPages.map(p => [p.fix, p.turn]), A.assign, A.copies.map(c => c.code + c.name), A.namesFrom, rosters.length]);
