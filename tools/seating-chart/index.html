@@ -181,7 +181,7 @@
   .mode-toggle button.active{background:var(--board);color:#fff;}
   .stage-bar .hint{margin-left:2px;}
   .canvas-scroll{flex:1;overflow:auto;padding:24px;display:flex;justify-content:safe center;align-items:flex-start;}
-  #room{
+  #room,.present-room{
     position:relative;flex:none;background:var(--room-bg);border:1px solid var(--line);border-radius:14px;
     box-shadow:var(--shadow);overflow:hidden;
   }
@@ -299,6 +299,22 @@
     *{scroll-behavior:auto;}
   }
 
+  /* ---------- Present: the plan alone, full screen, scaled to fit ---------- */
+  #present{position:fixed;inset:0;z-index:900;background:var(--panel-2);display:none;flex-direction:column;
+    align-items:center;padding:2.2vh 2vw 2vh;gap:1.4vh;}
+  #present.open{display:flex;}
+  #present:focus{outline:none;}
+  #present .ptitle{margin:0;font-size:clamp(18px,3.4vh,40px);font-weight:700;color:var(--ink);letter-spacing:-.01em;text-align:center;}
+  #present .pstage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;}
+  #present .pbox{flex:none;position:relative;}
+  #present .present-room{position:absolute;left:0;top:0;transform-origin:0 0;}
+  #present .present-room .desk{cursor:default;}
+  #present .present-room .desk:hover{box-shadow:var(--shadow-sm);}
+  #present .pexit{position:absolute;top:12px;right:14px;opacity:.35;transition:opacity .15s;}
+  #present .pexit:hover,#present .pexit:focus-visible{opacity:1;}
+  body.presenting{overflow:hidden;}
+  @media print{ #present{display:none !important;} }
+
   @media print{
     @page{size:landscape;margin:12mm;}
     body{background:#fff;}
@@ -334,6 +350,7 @@
     <button class="btn test-toggle" id="testBtn" title="A temporary seating plan for a test — its own seats, extra desks and absences; your normal plan is untouched"><span class="ic">✎</span> Test mode</button>
     <button class="btn" id="fillBtn" title="Keep students already at a desk; seat only the rest"><span class="ic">＋</span> Fill remaining</button>
     <button class="btn primary" id="genBtn"><span class="ic">⚄</span> Generate</button>
+    <button class="btn" id="presentBtn" title="Show the seating plan full screen, e.g. on the projector. Esc to close."><span class="ic">⛶</span> Present</button>
     <button class="btn" id="printBtn"><span class="ic">⎙</span> Print</button>
   </header>
 
@@ -513,6 +530,12 @@
     </section>
 
   </div>
+</div>
+
+<div id="present" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="presentTitle">
+  <h1 class="ptitle" id="presentTitle"></h1>
+  <div class="pstage"><div class="pbox" id="presentBox"></div></div>
+  <button class="btn small pexit" id="presentExit" type="button" title="Close (Esc)">✕ Close</button>
 </div>
 
 <div class="toast-wrap" id="toastWrap"></div>
@@ -1600,6 +1623,48 @@ $('fillBtn').addEventListener('click',()=>generate(true));
 $('testBtn').addEventListener('click',()=>setTestMode(!testMode));
 $('allPresentBtn').addEventListener('click',()=>{ state.absent.splice(0); renderStudents(); renderStatus(); toast('Everyone marked present.','ok'); });
 $('printBtn').addEventListener('click',()=>window.print());
+
+/* ---------------- Present ----------------
+   A read-only copy of the room, scaled to fill the screen. It is a snapshot of
+   the plan when Present was pressed: nothing on it can be dragged or changed. */
+function openPresent(){
+  if(!visibleDesks().length){ toast('Add some desks first.','warn'); return; }
+  const copy=$('room').cloneNode(true);
+  copy.removeAttribute('id'); copy.className='present-room';
+  copy.querySelectorAll('#linkLayer').forEach(n=>n.remove());
+  copy.querySelectorAll('.selected,.pop').forEach(n=>n.classList.remove('selected','pop'));
+  copy.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+  $('presentBox').replaceChildren(copy);
+  $('presentTitle').textContent=(state.className.trim()||'Seating plan')+(testMode?' — Test seating':'');
+  $('present').classList.add('open'); document.body.classList.add('presenting');
+  fitPresent();
+  const el=$('present');
+  if(el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(()=>{ /* not allowed here — the overlay still fills the window */ });
+  el.focus({preventScroll:true});
+}
+function closePresent(){
+  if(!$('present').classList.contains('open')) return;
+  $('present').classList.remove('open'); document.body.classList.remove('presenting');
+  $('presentBox').replaceChildren();
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  $('presentBtn').focus({preventScroll:true});
+}
+function fitPresent(){
+  if(!$('present').classList.contains('open')) return;
+  const {roomW,roomH}=state.settings, st=$('present').querySelector('.pstage');
+  const k=Math.min(st.clientWidth/roomW, st.clientHeight/roomH);
+  const box=$('presentBox'); box.style.width=(roomW*k)+'px'; box.style.height=(roomH*k)+'px';
+  box.firstChild.style.transform=`scale(${k})`;
+}
+$('presentBtn').addEventListener('click',openPresent);
+$('presentExit').addEventListener('click',closePresent);
+window.addEventListener('resize',fitPresent);
+document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement) closePresent(); else fitPresent(); });
+window.addEventListener('keydown',e=>{
+  if(!$('present').classList.contains('open')) return;
+  if(e.key==='Escape'){ closePresent(); e.preventDefault(); }
+  e.stopImmediatePropagation();   // keep the editing shortcuts (nudge, rotate, delete) off while presenting
+},true);
 window.addEventListener('beforeprint',()=>{
   $('printTitle').textContent = (state.className.trim() || 'Seating chart') + (testMode ? ' — Test seating' : '');
   $('printMeta').textContent = new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
