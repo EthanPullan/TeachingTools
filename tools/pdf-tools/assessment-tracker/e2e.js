@@ -789,6 +789,23 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('compare: students show their class', (await page.$$eval('#resView .card:last-child thead th', ths => ths.map(t => t.textContent))).includes('Class'));
   await shot('classes-compare');
   await page.click('#stCls button:has-text("Every student")');
+  // Subjects: Old Quiz is Math, Unit 3 Test has none; each subject is its own grade book in the year.
+  await page.click('#views button[data-v=print]'); await page.fill('#subject', ' Math '); await page.dispatchEvent('#subject', 'change'); await page.waitForTimeout(700);
+  check('subject saved, trimmed', await page.inputValue('#subject') === 'Math' && (await page.$$eval('#asmSel optgroup', gs => gs.map(g => g.label))).join() === 'Math,No subject', await page.$$eval('#asmSel optgroup', gs => gs.map(g => g.label)));
+  await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=year]'); await page.waitForTimeout(300);
+  const yHead = () => page.$$eval('#resView table thead th', ths => ths.map(t => t.textContent).join('|'));
+  check('the year opens on the subject’s own grade book', (await page.inputValue('#yearSubject')) === 'math' && (await page.$$eval('#resView .card h3', hs => hs.map(h => h.textContent))).includes('The year · Math') && (await yHead()).includes('Old Quiz') && !(await yHead()).includes('Unit 3 Test'), await yHead());
+  await page.selectOption('#yearSubject', '\u0001none'); await page.waitForTimeout(200);
+  check('grade book for assessments with no subject', (await yHead()).includes('Unit 3 Test') && !(await yHead()).includes('Old Quiz'), await yHead());
+  await page.selectOption('#yearSubject', ''); await page.waitForTimeout(200);
+  check('every subject together', (await yHead()).includes('Unit 3 Test') && (await yHead()).includes('Old Quiz'), await yHead());
+  await page.selectOption('#yearSubject', 'math'); await page.waitForTimeout(200);
+  const [ycsv] = await Promise.all([page.waitForEvent('download'), page.click('#csvYear')]);
+  const ycsvText = fs.readFileSync(await ycsv.path(), 'utf8');
+  check('year CSV for one subject', ycsv.suggestedFilename() === 'Assessment results - Math - year.csv' && ycsvText.includes('Math,Old Quiz') && !ycsvText.includes('Unit 3 Test'), ycsv.suggestedFilename());
+  await shot('subject-year');
+  await page.selectOption('#yearSubject', '');
+  await page.click('#resMode button[data-v=stats]');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Backup: save every assessment to one file, open it in a fresh browser profile.
