@@ -864,6 +864,38 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('a wrong file is refused', (await p2.textContent('#toasts')).includes('not an Assessment Tracker backup'));
   await ctx2.close();
 
+  // ---- Type in marks for tests marked on paper: no PDF, no scans.
+  await page.click('#newBtn'); await page.waitForTimeout(300);
+  await page.fill('#title', 'Paper Quiz'); await page.selectOption('#classSel', 'c0'); await page.waitForTimeout(200);
+  await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=one]');
+  check('type-in button on this assessment', await page.isVisible('#typeBtn'));
+  await page.click('#typeBtn');
+  check('type in: every student listed, no questions yet', (await page.$$('#resView tbody tr')).length === 6 && (await page.textContent('#resView tbody')).includes('Spare') && (await page.textContent('#resView')).includes('No questions yet'));
+  const answers = ['Q1', '1', 'Q2', '5']; const onDlg = d => d.accept(answers.shift()); page.on('dialog', onDlg);
+  await page.click('#typeAddQ'); await page.waitForTimeout(150); await page.click('#typeAddQ'); await page.waitForTimeout(150);
+  page.off('dialog', onDlg);
+  check('type in: questions added without boxes', (await page.$$eval('#resView thead th', ths => ths.map(t => t.textContent))).join('|').includes('Q1✓ / ✗|Q2/ 5'));
+  const tin = (q, row) => page.locator('#resView tbody tr').nth(row).locator('input.tm').nth(q);
+  await tin(0, 0).fill('y'); await tin(0, 0).press('Enter');
+  check('type in: Enter goes to the next student', await tin(0, 1).evaluate(e => e === document.activeElement));
+  await page.keyboard.type('n'); await page.keyboard.press('Enter');
+  await tin(1, 0).fill('3.5'); await tin(1, 0).press('Tab');
+  await tin(1, 1).fill('7'); await tin(1, 1).press('Tab');
+  check('type in: a mark over the points is refused', await tin(1, 1).evaluate(e => e.classList.contains('bad')) && (await page.textContent('#toasts')).includes('0 to 5'));
+  await tin(1, 1).fill('2'); await tin(1, 1).press('Tab');
+  const scs = await page.$$eval('#resView tbody td.sc', ts => ts.map(t => t.textContent));
+  check('type in: the score adds up as you go', scs[0] === '4.5 / 6' && scs[1] === '2 / 6' && scs[2] === '·', scs);
+  check('type in: ✓ and ✗ shown', (await tin(0, 0).inputValue()) === '✓' && (await tin(0, 1).inputValue()) === '✗');
+  await page.selectOption('#gradeMode', 'hand');
+  await page.selectOption('#resView tbody tr:nth-child(1) select.gsel', '3');
+  await shot('type-in');
+  await page.click('#typeBtn');
+  const typedRows = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));
+  check('typed marks and grade show in the results', typedRows.length === 2 && typedRows[0].startsWith('1|Ada Lovelace|✓|3.5|4.5 / 6|75%') && (await page.inputValue('#resView tbody tr:nth-child(1) select.gsel')) === '3', typedRows);
+  await page.click('#resMode button[data-v=year]');
+  check('typed marks count in the year', (await page.$$eval('#resView thead th', ths => ths.map(t => t.textContent))).some(t => t.startsWith('Paper Quiz')));
+  await page.click('#resMode button[data-v=one]');
+
   // ---- Delete a whole assessment from the header; an older backup doesn't bring it back.
   await page.selectOption('#asmSel', { index: (await page.$$eval('#asmSel option', os => os.findIndex(o => o.textContent.startsWith('Old Quiz')))) });
   await page.waitForTimeout(500); await page.click('#views button[data-v=results]'); await page.waitForTimeout(300);
