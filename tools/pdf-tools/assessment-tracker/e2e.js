@@ -851,6 +851,24 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('overall mark: typed total gives the score', (await page.textContent('#resView tbody tr:nth-child(1) td.sc')) === '17 / 20');
   await shot('overall-mark');
   await page.click('#typeBtn');
+  // ...or the 1–4 grade written on the paper.
+  await page.click('#views button[data-v=mark]'); await page.click('#markMode button[data-v=box]'); await page.waitForSelector('.sheet img[src]');
+  await page.click('#qGradeBox');
+  check('grade box: the grade becomes a 1–4 by hand', (await rq()).grade.mode === 'hand' || await page.evaluate(() => document.getElementById('mMsg').textContent.includes('1–4 grade')));
+  { const tb = await page.locator('.sheet').boundingBox(), k = tb.width / 612;
+    await page.mouse.move(tb.x + 50 * k, tb.y + 100 * k); await page.mouse.down(); await page.mouse.move(tb.x + 340 * k, tb.y + 125 * k, { steps: 5 }); await page.mouse.up(); }
+  await page.waitForTimeout(500);
+  check('grade box: drawn and kept apart from the questions', !!(await rq()).versions[0].gradeBox && (await rq()).versions[0].boxes.length === 1 && (await page.$$('.qb.grade')).length === 1);
+  await page.click('#markMode button[data-v=mark]');
+  await page.selectOption('#mkQ', { label: 'Overall grade (1–4)' });
+  await page.waitForFunction(() => { const im = document.querySelector('.mk-row img.gcrop'); return im && im.complete && im.naturalWidth > 0; }, null, { timeout: 30000 });
+  check('grade box: the Mark tab shows the written grade', (await page.$$('.mk-row img.gcrop')).length === 1);
+  await page.click('#views button[data-v=results]'); await page.click('#typeBtn');
+  await page.waitForFunction(() => document.querySelectorAll('#resView img.tcrop').length === 2 && [...document.querySelectorAll('#resView img.tcrop')].every(i => i.complete && i.naturalWidth > 0), null, { timeout: 30000 });
+  await page.selectOption('#resView tbody tr:nth-child(1) select.gsel', '3'); await page.waitForTimeout(700);
+  check('grade box: read and picked in Type in marks', (await rq()).levels && Object.values((await rq()).levels).includes(3));
+  await shot('grade-box');
+  await page.click('#typeBtn');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Type in marks for tests marked on paper: no PDF, no scans.
