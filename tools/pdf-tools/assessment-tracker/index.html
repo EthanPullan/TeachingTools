@@ -257,6 +257,7 @@
   .card h3{margin:0 0 4px;font-size:14px;}
   .card .sub{font-size:12.5px;color:var(--muted);margin:0 0 10px;}
   .st-cards{display:flex;flex-direction:column;gap:14px;}
+  .card h3.cmp-h{margin-top:16px;}
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:8px;}
   .tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel-2);}
   .tile .lab{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;}
@@ -3397,8 +3398,21 @@
     const iv = cols.reduce((a, j) => a + pvar(rows.map(r => r.pts[j])), 0);
     return k / (k - 1) * (1 - iv / v);
   }
-  function statsOf(a){
-    const R = resultsOf(a), k = R.items.length, full = R.rows.filter(r => k && r.marked === k), n = full.length;
+  /* Statistics for one class, or every class side by side. stCls is '' (every student), a class name, or CMP.
+     A student's class comes from the import batch, then the Class Lists, then the class the copies were printed for. */
+  const CMP = '\u0001compare';
+  let stCls = '';
+  function classOfFn(a){
+    const byCode = new Map((a.copies || []).map(c => [c.code, c])), byName = new Map();
+    for (const x of rosters) for (const n of x.students){ const k = normName(n); if (!byName.has(k)) byName.set(k, x.name); }
+    return r => { const c = byCode.get(r.code), k = r.name ? normName(r.name) : ''; return (c && c.cls) || (k && byName.get(k)) || (a.roster && a.roster.name) || 'No class'; };
+  }
+  const classNamesOf = a => { const f = classOfFn(a); return [...new Set(resultsOf(a).rows.map(f))].sort(cmp); };
+  // The results narrowed to one class ('' or CMP: every student).
+  function inClass(a, R, cls){ if (!cls || cls === CMP) return R; const f = classOfFn(a); return Object.assign({}, R, { rows:R.rows.filter(r => f(r) === cls) }); }
+  const stOne = () => stCls && stCls !== CMP ? stCls : '';
+  function statsOf(a, cls){
+    const R = inClass(a, resultsOf(a), cls), k = R.items.length, full = R.rows.filter(r => k && r.marked === k), n = full.length;
     const out = { R, k, n, all:R.rows.length, full, ready:k >= 1 && n >= 2, out:R.outOf, binary:R.items.every(it => !isScore(it) && maxOf(it) === 1) };
     out.relName = out.binary ? 'KR-20' : 'Cronbach’s alpha';
     if (!out.ready) return out;
@@ -3427,6 +3441,12 @@
       if (ifDropped != null && out.kr20 != null && ifDropped > out.kr20 + 0.02) flags.push(['warn', 'The test is more consistent without it']);
       return { it, j, p, rpb, D, ifDropped, byVer, flags };
     });
+    if (cls === CMP){
+      // Every class side by side: the same figures for each class, and each question's share in each class.
+      const f = classOfFn(a), names = [...new Set(full.map(f))].sort(cmp);
+      out.clsOf = f; out.cmp = names.map(name => Object.assign(statsOf(a, name), { name }));
+      for (const q of out.items){ q.byCls = {}; for (const name of names) q.byCls[name] = mean(full.filter(r => f(r) === name).map(r => r.pts[q.j])) / maxOf(q.it); }
+    }
     out.versions = vers.map(v => {
       const t = full.filter(r => r.version === v).map(r => r.score / R.outOf * 100);
       return { v, n:t.length, mean:mean(t), sd:Math.sqrt(pvar(t)) };
@@ -3468,8 +3488,8 @@
   function scoreChart(S){
     const k = S.out, step = Math.max(1, Math.ceil((k + 1) / 25)), bins = [], half = S.full.some(r => r.score % 1);
     // With half marks, a column covers its whole number and the half above it (5–5.5).
-    for (let lo = 0; lo <= k; lo += step) bins.push({ lo, hi:Math.min(k, lo + step - (half ? 0.5 : 1)), n:0 });
-    for (const r of S.full) bins[Math.floor(r.score / step)].n++;
+    for (let lo = 0; lo <= k; lo += step) bins.push({ lo, hi:Math.min(k, lo + step - (half ? 0.5 : 1)), n:0, rs:[] });
+    for (const r of S.full){ const b = bins[Math.floor(r.score / step)]; b.n++; b.rs.push(r); }
     const W = 640, H = 220, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B;
     const top = Math.max(1, ...bins.map(b => b.n)), tickStep = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / tickStep) * tickStep;
     const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each score' });
@@ -3481,7 +3501,7 @@
       const hit = svgEl('rect', { x:L + slot * i, y:T, width:slot, height:ph, class:'hit', tabindex:0 }, svg);
       if (h > 0) svgEl('path', { class:'mark', d:'M' + x0 + ',' + (T + ph) + 'V' + (y0 + rr) + 'Q' + x0 + ',' + y0 + ' ' + (x0 + rr) + ',' + y0 + 'H' + (x0 + bw - rr) + 'Q' + (x0 + bw) + ',' + y0 + ' ' + (x0 + bw) + ',' + (y0 + rr) + 'V' + (T + ph) + 'Z' }, svg);
       else svgEl('rect', { class:'mark', width:0, height:0 }, svg);
-      tipOn(hit, [plural(b.n, 'student'), 'scored ' + label + ' out of ' + k]);
+      tipOn(hit, [plural(b.n, 'student'), 'scored ' + label + ' out of ' + k].concat(S.cmp ? S.cmp.map(c => c.name + ': ' + b.rs.filter(r => S.clsOf(r) === c.name).length + ' of ' + c.n) : []));
       const every = Math.ceil(bins.length / 13);
       if (i % every === 0 || i === bins.length - 1) svgText(svg, cx, H - B + 16, label, { 'text-anchor':'middle' });
     });
@@ -3514,7 +3534,7 @@
       const names = qs.map(q => itemLabel(q.it)).join(', '), q = qs[0];
       const hit = svgEl('circle', { cx, cy, r:12, class:'hit', tabindex:0 }, svg);
       svgEl('circle', { cx, cy, r:5, class:'dot' }, svg);
-      tipOn(hit, [names, Math.round(q.p * 100) + (S.binary ? '% right' : '% of the points'), 'discrimination ' + fx(q.rpb, 2)].concat([...new Set(qs.flatMap(x => x.flags.map(f => f[1])))]));
+      tipOn(hit, [names, Math.round(q.p * 100) + (S.binary ? '% right' : '% of the points'), 'discrimination ' + fx(q.rpb, 2)].concat(S.cmp && qs.length === 1 ? S.cmp.map(c => c.name + ': ' + Math.round(q.byCls[c.name] * 100) + '%') : []).concat([...new Set(qs.flatMap(x => x.flags.map(f => f[1])))]));
       if (qs.some(x => x.flags.some(f => f[0] !== 'info'))) svgText(svg, cx + 8, cy - 7, names.length > 24 ? names.slice(0, 22) + '…' : names, { class:'lbl' });
     }
     return svg;
@@ -3536,17 +3556,19 @@
       sp.appendChild(i); sp.appendChild(document.createTextNode(name)); d.appendChild(sp); }
     return d; }
   // How each question went: the average share of its points (right, for ✓/✗ ones), from the students it is marked for.
-  function questionShares(a){
-    const R = resultsOf(a), vers = [...new Set(R.rows.map(r => r.version))].sort();
+  // Split by version, or by class when comparing classes (cls is CMP); a class name narrows it to that class.
+  function questionShares(a, cls){
+    const byCls = cls === CMP, R = inClass(a, resultsOf(a), cls), key = byCls ? classOfFn(a) : r => r.version;
+    const vers = [...new Set(R.rows.map(key))].sort(byCls ? cmp : undefined);
     const qs = R.items.map((it, j) => {
       const share = rows => { const rs = rows.filter(r => r.got[j] != null); return rs.length ? { p:mean(rs.map(r => r.pts[j])) / maxOf(it), n:rs.length } : null; };
-      const byVer = {}; for (const v of vers) byVer[v] = share(R.rows.filter(r => r.version === v));
+      const byVer = {}; for (const v of vers) byVer[v] = share(R.rows.filter(r => key(r) === v));
       return { it, j, all:share(R.rows), byVer };
     }).filter(q => q.all);
-    return { qs, vers:(a.versions || []).length > 1 && vers.length > 1 ? vers : [] };
+    return { qs, vers:(byCls || (a.versions || []).length > 1) && vers.length > 1 ? vers : [], tag:byCls ? '' : 'Version ' };
   }
-  function questionChart(a, order){
-    const { qs, vers } = questionShares(a), multi = vers.length > 1;
+  function questionChart(a, order, cls){
+    const { qs, vers, tag } = questionShares(a, cls), multi = vers.length > 1;
     if (!qs.length) return null;
     const list = order === 'hard' ? qs.slice().sort((x, y) => x.all.p - y.all.p || x.j - y.j) : qs;
     const bar = multi ? Math.max(6, Math.min(12, Math.floor(26 / vers.length))) : 16, band = (multi ? vers.length * (bar + 2) - 2 : bar) + 10;
@@ -3563,16 +3585,17 @@
         svgText(svg, X(q.all.p) + 5, y + bar / 2 + 4, Math.round(q.all.p * 100) + '%', { 'text-anchor':'start', class:'lbl' });
       } else vers.forEach((v, k) => { const x = q.byVer[v]; if (x) svgEl('path', { d:hBar(L, y + k * (bar + 2), x.p * pw, bar), fill:SERIES[k % SERIES.length] }, g); });
       tipOn(hit, [name, Math.round(q.all.p * 100) + '% ' + (isScore(q.it) || maxOf(q.it) > 1 ? 'of the points' : 'right') + ' · ' + plural(q.all.n, 'student')]
-        .concat(vers.map(v => 'Version ' + v + ': ' + (q.byVer[v] ? Math.round(q.byVer[v].p * 100) + '% · ' + plural(q.byVer[v].n, 'student') : 'none marked'))));
+        .concat(vers.map(v => tag + v + ': ' + (q.byVer[v] ? Math.round(q.byVer[v].p * 100) + '% · ' + plural(q.byVer[v].n, 'student') : 'none marked'))));
     });
     if (!multi) return svg;
-    const wrap = document.createElement('div'); wrap.appendChild(legendOf(vers.map((v, k) => ['Version ' + v, SERIES[k % SERIES.length]]))); wrap.appendChild(svg);
+    const wrap = document.createElement('div'); wrap.appendChild(legendOf(vers.map((v, k) => [tag + v, SERIES[k % SERIES.length]]))); wrap.appendChild(svg);
     return wrap;
   }
   // Grades: how many students got each level, for an assessment that gives a 1–4.
-  function gradeCounts(a){ if (!graded(a)) return null; const rows = resultsOf(a).rows, n = [1, 2, 3, 4].map(g => rows.filter(r => r.grade === g).length); return n.some(Boolean) ? n : null; }
-  function gradeChart(a){
-    const n = gradeCounts(a); if (!n) return null;
+  function gradeCounts(a, cls){ if (!graded(a)) return null; const rows = inClass(a, resultsOf(a), cls).rows, n = [1, 2, 3, 4].map(g => rows.filter(r => r.grade === g).length); return n.some(Boolean) ? n : null; }
+  function gradeChart(a, cls){
+    if (cls === CMP) return gradeCompare(a) || gradeChart(a, '');
+    const n = gradeCounts(a, cls); if (!n) return null;
     const W = 640, H = 200, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B, total = n.reduce((x, y) => x + y, 0);
     const top = Math.max(1, ...n), step = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / step) * step;
     const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each grade' });
@@ -3588,13 +3611,33 @@
     });
     return svg;
   }
+  // Grades, class by class: the share of each class at each grade (classes differ in size), a bar per class.
+  function gradeCompare(a){
+    if (!graded(a)) return null;
+    const f = classOfFn(a), rows = resultsOf(a).rows.filter(r => r.grade != null), names = [...new Set(rows.map(f))].sort(cmp);
+    if (names.length < 2) return null;
+    const groups = names.map(name => { const rs = rows.filter(r => f(r) === name); return { name, total:rs.length, n:[1, 2, 3, 4].map(g => rs.filter(r => r.grade === g).length) }; });
+    const W = 640, H = 220, L = 40, Rm = 10, T = 14, B = 30, pw = W - L - Rm, ph = H - T - B;
+    const top = Math.max(...groups.flatMap(g => g.n.map(c => c / g.total * 100))), yMax = Math.min(100, Math.max(25, Math.ceil(top / 25) * 25));
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'The share of each class at each grade' });
+    for (let t = 0; t <= yMax; t += 25){ const y = T + ph - t / yMax * ph; svgEl('line', { x1:L, x2:W - Rm, y1:y, y2:y, class:t ? 'grid' : 'axis' }, svg); svgText(svg, L - 6, y + 4, t + '%', { 'text-anchor':'end' }); }
+    const slot = pw / 4, bw = Math.max(6, Math.min(22, Math.floor((slot - 20) / names.length) - 2)), span = names.length * (bw + 2) - 2;
+    for (let i = 0; i < 4; i++){
+      const cx = L + slot * (i + 0.5);
+      const hit = svgEl('rect', { x:L + slot * i, y:T, width:slot, height:ph, class:'hit', tabindex:0 }, svg);
+      groups.forEach((g, k) => { const h = g.n[i] / g.total * 100 / yMax * ph; if (h > 0) svgEl('path', { d:vBar(cx - span / 2 + k * (bw + 2), T + ph, bw, h), fill:SERIES[k % SERIES.length] }, svg); });
+      svgText(svg, cx, H - B + 16, 'Grade ' + (i + 1), { 'text-anchor':'middle' });
+      tipOn(hit, ['Grade ' + (i + 1)].concat(groups.map(g => g.name + ': ' + plural(g.n[i], 'student') + ' · ' + Math.round(g.n[i] / g.total * 100) + '%')));
+    }
+    const wrap = document.createElement('div'); wrap.appendChild(legendOf(names.map((v, k) => [v, SERIES[k % SERIES.length]]))); wrap.appendChild(svg);
+    return wrap;
+  }
   // Classes: which class each student is in, from the import batch, the Class Lists, or the class the copies were printed for.
   function classGroups(a){
-    const R = resultsOf(a), byCode = new Map((a.copies || []).map(c => [c.code, c])), out = new Map();
+    const R = resultsOf(a), f = classOfFn(a), out = new Map();
     for (const r of R.rows){
       if (r.marked !== r.total || !r.total) continue;
-      const c = byCode.get(r.code), k = r.name ? normName(r.name) : '';
-      const cls = (c && c.cls) || (k && (rosters.find(x => x.students.some(n => normName(n) === k)) || {}).name) || (a.roster && a.roster.name) || 'No class';
+      const cls = f(r);
       if (!out.has(cls)) out.set(cls, []);
       out.get(cls).push({ r, p:pct(r.score, r.outOf) });
     }
@@ -3655,8 +3698,8 @@
     return svg;
   }
   // The class's headline figures, from the students with every question marked (no names).
-  function headline(a){
-    const R = resultsOf(a), full = R.rows.filter(r => r.total && r.marked === r.total), ps = full.map(r => pct(r.score, r.outOf)).sort((x, y) => x - y);
+  function headline(a, cls){
+    const R = inClass(a, resultsOf(a), cls), full = R.rows.filter(r => r.total && r.marked === r.total), ps = full.map(r => pct(r.score, r.outOf)).sort((x, y) => x - y);
     if (!ps.length) return null;
     const med = ps.length % 2 ? ps[(ps.length - 1) / 2] : (ps[ps.length / 2 - 1] + ps[ps.length / 2]) / 2, gs = full.map(r => r.grade).filter(g => g != null);
     return { n:full.length, all:R.rows.length, avg:Math.round(mean(ps)), med:Math.round(med), lo:ps[0], hi:ps[ps.length - 1], grade:gs.length ? mean(gs) : null };
@@ -3664,27 +3707,35 @@
 
   // The question bars, grades and classes: shown on Statistics even before every question is marked.
   function moreCards(wrap, el){
-    const qc = questionChart(A, qOrder);
+    const qc = questionChart(A, qOrder, stCls);
     if (qc){
       const c = el('div', 'card'); wrap.appendChild(c);
       c.appendChild(el('h3', '', 'How each question went'));
-      c.appendChild(el('p', 'sub', 'The share of the points on each question (right, for ✓/✗ ones), from every student it is marked for.'));
+      c.appendChild(el('p', 'sub', 'The share of the points on each question (right, for ✓/✗ ones), from every student it is marked for' + (stCls === CMP ? ', a bar for each class.' : '.')));
       const seg = el('div', 'seg mini'); seg.id = 'qOrder';
       for (const [v, t] of [['hard', 'Hardest first'], ['test', 'Test order']]){ const b = el('button', v === qOrder ? 'active' : '', t); b.dataset.v = v; seg.appendChild(b); }
       c.appendChild(seg); c.appendChild(qc);
     }
-    const gc = gradeChart(A);
-    if (gc){ const c = el('div', 'card'); wrap.appendChild(c); c.appendChild(el('h3', '', 'Grades')); c.appendChild(el('p', 'sub', 'How many students got each grade.')); c.appendChild(gc); }
-    const groups = classGroups(A), cc = classChart(groups);
+    const gc = gradeChart(A, stCls);
+    if (gc){ const c = el('div', 'card'); wrap.appendChild(c); c.appendChild(el('h3', '', 'Grades')); c.appendChild(el('p', 'sub', gc.tagName === 'DIV' ? 'The share of each class that got each grade.' : 'How many students got each grade.')); c.appendChild(gc); }
+    const groups = stOne() ? [] : classGroups(A), cc = classChart(groups);
     if (cc){ const c = el('div', 'card'); wrap.appendChild(c); c.appendChild(el('h3', '', 'Classes')); c.appendChild(el('p', 'sub', 'Each dot is a student with every question marked; the dashed line is the class average. Classes come from the import, your Class Lists, or the class the copies were printed for.')); c.appendChild(cc); }
   }
   function renderStats(box, el){
-    const S = statsOf(A), multi = A.versions.length > 1;
+    const names = classNamesOf(A);
+    if (names.length < 2 || (stOne() && !names.includes(stCls))) stCls = '';
+    const S = statsOf(A, stCls), multi = A.versions.length > 1, cmpOn = !!S.cmp, showCls = names.length > 1 && !stOne();
     const wrap = el('div', 'st-cards'); box.appendChild(wrap);
     const head = el('div', 'card'); wrap.appendChild(head);
-    head.appendChild(el('h3', '', 'Statistics · ' + (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));
+    head.appendChild(el('h3', '', 'Statistics · ' + (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '') + (stOne() ? ' · ' + stOne() : '')));
+    if (names.length > 1){
+      // One class at a time, or every class side by side.
+      const seg = el('div', 'seg mini'); seg.id = 'stCls'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Which students');
+      for (const [v, t] of [['', 'Every student']].concat(names.map(n => [n, n]), [[CMP, 'Compare classes']])){ const b = el('button', v === stCls ? 'active' : '', t); b.dataset.v = v; b.setAttribute('aria-pressed', String(v === stCls)); seg.appendChild(b); }
+      head.appendChild(seg);
+    }
     if (!S.ready){
-      head.appendChild(el('p', 'sub', S.k ? 'Statistics need at least 2 students with every question marked. ' + plural(S.n, 'student') + ' so far.' : 'Box the questions and mark them on the Mark tab first.'));
+      head.appendChild(el('p', 'sub', S.k ? 'Statistics need at least 2 students with every question marked' + (stOne() ? ' in ' + stOne() : '') + '. ' + plural(S.n, 'student') + ' so far.' : 'Box the questions and mark them on the Mark tab first.'));
       moreCards(wrap, el);
       return;
     }
@@ -3698,6 +3749,30 @@
     tile('Range', S.min + '–' + S.max, '/ ' + S.out);
     tile('Reliability', fx(S.kr20, 2), '', S.kr20 == null ? 'needs 2+ questions' : S.relName + ' · ' + relWord(S.kr20));
     tile('Error of measurement', S.sem == null ? '–' : '± ' + fx(S.sem, 1), '', (S.binary ? 'questions' : 'points') + ', either way');
+    if (cmpOn){
+      // Every figure above, for each class: one column per class, every student first.
+      head.appendChild(el('h3', 'cmp-h', 'Classes side by side'));
+      const figs = x => {
+        const ps = x.full.map(r => r.score / x.out * 100).sort((p, q) => p - q), n = ps.length, gs = x.R.rows.map(r => r.grade).filter(g => g != null);
+        return { n, avg:n ? mean(ps) : null, med:n ? (n % 2 ? ps[(n - 1) / 2] : (ps[n / 2 - 1] + ps[n / 2]) / 2) : null, sd:n ? Math.sqrt(pvar(ps)) : null,
+          range:n ? Math.round(ps[0]) + '–' + Math.round(ps[n - 1]) + '%' : '–', rel:x.ready ? x.kr20 : null, sem:x.ready ? x.sem : null, grade:gs.length ? mean(gs) : null };
+      };
+      const cols = [['Every student', figs(S)]].concat(S.cmp.map(c => [c.name, figs(c)]));
+      const ct = el('table', 'ctable st cmp'), ch = ct.createTHead().insertRow();
+      ch.appendChild(el('th', '', '')); for (const [n] of cols) ch.appendChild(el('th', 'n', n));
+      const cb = ct.createTBody();
+      const line = (label, f) => { const tr = cb.insertRow(); tr.appendChild(el('th', '', label)); for (const [, x] of cols) tr.appendChild(el('td', 'n', f(x))); };
+      line('Students', x => String(x.n));
+      line('Average', x => x.avg == null ? '–' : Math.round(x.avg) + '%');
+      line('Median', x => x.med == null ? '–' : Math.round(x.med) + '%');
+      line('Spread (SD)', x => x.sd == null ? '–' : Math.round(x.sd) + ' points of %');
+      line('Lowest–highest', x => x.range);
+      line('Reliability', x => fx(x.rel, 2));
+      line('Error of measurement', x => x.sem == null ? '–' : '± ' + fx(x.sem, 1));
+      if (graded(A)) line('Average grade', x => fx(x.grade, 1));
+      const cw = el('div'); cw.style.overflowX = 'auto'; cw.appendChild(ct); head.appendChild(cw);
+      head.appendChild(el('p', 'sub', 'Each class’s figures come from its own students with every question marked. Hover or tab to any bar or dot below to see it class by class.'));
+    }
     const how = el('details', 'howto'); how.appendChild(el('summary', '', 'What these mean'));
     const dl = el('dl'); how.appendChild(dl);
     [['Share right (difficulty)', 'The share of students who got the question right. For a scored question, the average share of its points. Above 90% is very easy, below 30% very hard.'],
@@ -3721,7 +3796,8 @@
     c2.appendChild(itemChart(S));
     const tw = el('div'); tw.style.overflowX = 'auto'; tw.style.marginTop = '10px';
     const t = el('table', 'ctable st'), hr = t.createTHead().insertRow();
-    const cols = ['Question'].concat(S.binary ? [] : ['Points']).concat([S.binary ? 'Right' : 'Average', 'Discrimination', 'Top − bottom', 'Reliability if dropped']).concat(multi ? S.versions.map(x => (S.binary ? 'Right · ' : 'Average · ') + x.v) : []).concat(['Look at']);
+    const cols = ['Question'].concat(S.binary ? [] : ['Points']).concat([S.binary ? 'Right' : 'Average', 'Discrimination', 'Top − bottom', 'Reliability if dropped']).concat(multi ? S.versions.map(x => (S.binary ? 'Right · ' : 'Average · ') + x.v) : [])
+      .concat(cmpOn ? S.cmp.map(c => (S.binary ? 'Right · ' : 'Average · ') + c.name).concat(['Class gap']) : []).concat(['Look at']);
     cols.forEach((c, i) => hr.appendChild(el('th', i && i < cols.length - 1 ? 'n' : '', c)));
     const tb = t.createTBody();
     for (const q of S.items){
@@ -3733,6 +3809,11 @@
       tr.appendChild(el('td', 'n', fx(q.D, 2)));
       tr.appendChild(el('td', 'n', fx(q.ifDropped, 2)));
       if (multi) for (const x of S.versions) tr.appendChild(el('td', 'n', q.byVer[x.v] == null ? '–' : Math.round(q.byVer[x.v] * 100) + '%'));
+      if (cmpOn){
+        const ps = S.cmp.map(c => q.byCls[c.name]);
+        for (const p of ps) tr.appendChild(el('td', 'n', Math.round(p * 100) + '%'));
+        tr.appendChild(el('td', 'n', Math.round((Math.max(...ps) - Math.min(...ps)) * 100) + ' points'));
+      }
       const fl = el('td', 'fl');
       for (const [lvl, why] of q.flags){ const f = el('span', 'sflag ' + lvl); f.appendChild(el('span', '', lvl === 'crit' ? '⛔' : lvl === 'warn' ? '⚠' : 'ℹ')); f.appendChild(el('span', '', why)); fl.appendChild(f); }
       tr.appendChild(fl);
@@ -3754,25 +3835,27 @@
     }
 
     const c4 = el('div', 'card'); wrap.appendChild(c4);
-    c4.appendChild(el('h3', '', 'Students')); c4.appendChild(el('p', 'sub', 'Highest score first. z is how many SDs from the mean; the percentile is the share of the class at or below (ties count half).'));
+    c4.appendChild(el('h3', '', 'Students')); c4.appendChild(el('p', 'sub', 'Highest score first. z is how many SDs from the mean; the percentile is the share of ' + (stOne() ? stOne() : names.length > 1 ? 'every student here' : 'the class') + ' at or below (ties count half).'));
     const st = el('table', 'ctable st'), sh = st.createTHead().insertRow();
-    ['#', 'Student'].concat(multi ? ['Ver.'] : []).concat(['Score', '%', 'z', 'Percentile']).forEach((c, i) => sh.appendChild(el('th', i > 1 ? 'n' : '', c)));
+    ['#', 'Student'].concat(showCls ? ['Class'] : []).concat(multi ? ['Ver.'] : []).concat(['Score', '%', 'z', 'Percentile']).forEach((c, i) => sh.appendChild(el('th', i > (showCls ? 2 : 1) ? 'n' : '', c)));
+    const clsOf = classOfFn(A);
     const sb = st.createTBody();
     for (const x of S.students){
       const tr = sb.insertRow();
       tr.appendChild(el('td', '', x.r.n)); tr.appendChild(el('td', '', hideNames ? 'Copy ' + x.r.n : x.r.name || 'Copy ' + x.r.n));
+      if (showCls) tr.appendChild(el('td', '', clsOf(x.r)));
       if (multi) tr.appendChild(el('td', 'n', x.r.version));
       tr.appendChild(el('td', 'n', x.r.score + ' / ' + S.out)); tr.appendChild(el('td', 'n', pct(x.r.score, S.out) + '%'));
       tr.appendChild(el('td', 'n', (x.z > 0 ? '+' : '') + fx(x.z, 2))); tr.appendChild(el('td', 'n', x.pr));
     }
     c4.appendChild(st);
     csv.onclick = () => {
-      const head = ['Question', 'Points', S.binary ? 'Share right' : 'Share of points', S.binary ? 'Discrimination (corrected point-biserial)' : 'Discrimination (corrected item-total correlation)', 'Top 27% minus bottom 27%', S.relName + ' if dropped'].concat(multi ? S.versions.map(x => 'Share right, version ' + x.v) : []).concat(['Flags']);
+      const head = ['Question', 'Points', S.binary ? 'Share right' : 'Share of points', S.binary ? 'Discrimination (corrected point-biserial)' : 'Discrimination (corrected item-total correlation)', 'Top 27% minus bottom 27%', S.relName + ' if dropped'].concat(multi ? S.versions.map(x => 'Share right, version ' + x.v) : []).concat(cmpOn ? S.cmp.map(c => 'Share right, ' + c.name) : []).concat(['Flags']);
       const lines = [head].concat(S.items.map(q => [itemLabel(q.it), maxOf(q.it), fx(q.p, 3), fx(q.rpb, 3), fx(q.D, 3), fx(q.ifDropped, 3)]
-        .concat(multi ? S.versions.map(x => q.byVer[x.v] == null ? '' : fx(q.byVer[x.v], 3)) : []).concat([q.flags.map(f => f[1]).join('; ')])));
-      lines.push([]); lines.push(['Students', S.n]); lines.push(['Questions', S.k]); lines.push(['Points', S.out]); lines.push(['Mean', fx(S.mean, 3)]); lines.push(['Median', S.median]);
+        .concat(multi ? S.versions.map(x => q.byVer[x.v] == null ? '' : fx(q.byVer[x.v], 3)) : []).concat(cmpOn ? S.cmp.map(c => fx(q.byCls[c.name], 3)) : []).concat([q.flags.map(f => f[1]).join('; ')])));
+      lines.push([]); if (stOne()) lines.push(['Class', stOne()]); lines.push(['Students', S.n]); lines.push(['Questions', S.k]); lines.push(['Points', S.out]); lines.push(['Mean', fx(S.mean, 3)]); lines.push(['Median', S.median]);
       lines.push(['SD', fx(S.sd, 3)]); lines.push(['Min', S.min]); lines.push(['Max', S.max]); lines.push([S.relName, fx(S.kr20, 3)]); lines.push(['SEM', fx(S.sem, 3)]);
-      saveText('\ufeff' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + ' - statistics') + '.csv', 'text/csv');
+      saveText('\ufeff' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + (stOne() ? ' - ' + stOne() : '') + ' - statistics') + '.csv', 'text/csv');
     };
   }
 
@@ -4050,6 +4133,7 @@
   });
   $('resView').addEventListener('click', e => {
     const ob = e.target.closest('#qOrder button'); if (ob){ qOrder = ob.dataset.v; render(); return; }
+    const cb = e.target.closest('#stCls button'); if (cb){ stCls = cb.dataset.v; render(); return; }
     const sb = e.target.closest('[data-student]'); if (sb){ yearPick = yearPick === sb.dataset.student ? null : sb.dataset.student; render(); return; }
     if (e.target.closest('#yearPickClose')){ yearPick = null; render(); return; }
     const td = e.target.closest('td.mk'); if (!td) return;
@@ -4128,18 +4212,18 @@
     return tiles;
   }
   function presentSlides(){
-    const slides = [], title = A.title.trim() || 'Untitled', h = headline(A);
+    const slides = [], title = (A.title.trim() || 'Untitled') + (stOne() ? ' · ' + stOne() : ''), h = headline(A, stOne());
     const mk = (head, sub, body) => { const d = mkEl('div'); d.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:100%'; d.appendChild(mkEl('h2', '', head)); if (sub) d.appendChild(mkEl('p', 'pr-sub', sub)); if (body) d.appendChild(body); return d; };
     if (h){
       const body = mkEl('div'); body.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:100%';
       body.appendChild(mkEl('div', 'pr-hero-lab', 'Class average')); body.appendChild(mkEl('div', 'pr-hero', h.avg + '%')); body.appendChild(figureTiles(h));
       slides.push(mk(title, (A.date ? A.date + ' · ' : '') + plural(h.n, 'student') + ' with every question marked', body));
     }
-    const S = statsOf(A);
+    const S = statsOf(A, stOne());
     if (S.ready) slides.push(mk('How the scores spread', 'How many students got each score', scoreChart(S)));
-    const qc = questionChart(A, qOrder); if (qc) slides.push(mk('How each question went', qOrder === 'hard' ? 'The share of the points on each question, hardest first' : 'The share of the points on each question, in test order', qc));
-    const gc = gradeChart(A); if (gc) slides.push(mk('Grades', 'How many students got each grade', gc));
-    const cc = classChart(classGroups(A)); if (cc) slides.push(mk('Classes', 'Each dot is a student; the dashed line is the class average', cc));
+    const qc = questionChart(A, qOrder, stCls); if (qc) slides.push(mk('How each question went', qOrder === 'hard' ? 'The share of the points on each question, hardest first' : 'The share of the points on each question, in test order', qc));
+    const gc = gradeChart(A, stCls); if (gc) slides.push(mk('Grades', gc.tagName === 'DIV' ? 'The share of each class that got each grade' : 'How many students got each grade', gc));
+    const cc = stOne() ? null : classChart(classGroups(A)); if (cc) slides.push(mk('Classes', 'Each dot is a student; the dashed line is the class average', cc));
     return slides;
   }
   function showSlide(i){
@@ -4180,20 +4264,20 @@
 
   /* ---------- A one-page class summary to print: the figures and the charts, no names ---------- */
   function printSummary(){
-    const h = headline(A); if (!h){ toast('Nothing to summarise yet: mark every question for some students first.', 'err'); return; }
+    const h = headline(A, stOne()); if (!h){ toast('Nothing to summarise yet: mark every question for some students first.', 'err'); return; }
     const area = $('printArea'); area.innerHTML = '';
     const sec = mkEl('section', 'sum');
-    sec.appendChild(mkEl('h1', '', A.title.trim() || 'Assessment'));
+    sec.appendChild(mkEl('h1', '', (A.title.trim() || 'Assessment') + (stOne() ? ' · ' + stOne() : '')));
     sec.appendChild(mkEl('p', 'meta', (A.date ? A.date + ' · ' : '') + plural(h.n, 'student') + ' with every question marked' + (h.all > h.n ? ' (' + (h.all - h.n) + ' still being marked)' : '') + ' · out of ' + resultsOf(A).outOf));
     const fig = mkEl('p', 'figs', 'Average ' + h.avg + '%   ·   Median ' + h.med + '%   ·   Highest ' + h.hi + '%   ·   Lowest ' + h.lo + '%' + (h.grade != null ? '   ·   Average grade ' + fx(h.grade, 1) : ''));
     sec.appendChild(fig);
-    const S = statsOf(A);
+    const S = statsOf(A, stOne());
     if (S.ready) sec.appendChild(mkEl('p', 'meta', 'Reliability (' + S.relName + ') ' + fx(S.kr20, 2) + ' · spread (SD) ' + fx(S.sd, 1) + ' points'));
     const block = (head, chart) => { if (!chart) return; const b = mkEl('div', 'sum-block'); b.appendChild(mkEl('h2', '', head)); b.appendChild(chart); sec.appendChild(b); };
     if (S.ready) block('How the scores spread', scoreChart(S));
-    block('How each question went' + (qOrder === 'hard' ? ' (hardest first)' : ''), questionChart(A, qOrder));
-    block('Grades', gradeChart(A));
-    const was = presenting; presenting = true; block('Classes', classChart(classGroups(A))); presenting = was;
+    block('How each question went' + (qOrder === 'hard' ? ' (hardest first)' : ''), questionChart(A, qOrder, stCls));
+    block('Grades', gradeChart(A, stCls));
+    const was = presenting; presenting = true; if (!stOne()) block('Classes', classChart(classGroups(A))); presenting = was;
     area.appendChild(sec);
     document.body.classList.add('printing-reports');
     setTimeout(() => window.print(), 50);

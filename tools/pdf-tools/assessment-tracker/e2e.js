@@ -759,6 +759,21 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('compare classes: a row per class', clsLabels.join() === 'Science 9A,Science 9B', clsLabels);
   check('compare classes: a dot per student', (await page.$$('svg[aria-label^="Each class"] circle.dot')).length === 6);
   await shot('classes');
+  // One class at a time, then every class side by side.
+  const stBtns = await page.$$eval('#stCls button', bs => bs.map(b => b.textContent));
+  check('statistics: a button per class', stBtns.join() === 'Every student,Science 9A,Science 9B,Compare classes', stBtns);
+  await page.click('#stCls button:has-text("Science 9B")'); await page.waitForTimeout(200);
+  check('statistics: one class', (await page.textContent('#resView .card h3')).endsWith('· Science 9B') && (await page.textContent('#resView .card .sub')).includes('From the 2 students') && !(await page.$('svg[aria-label^="Each class"]')), await page.textContent('#resView .card .sub'));
+  check('statistics: one class, its own students only', (await page.$$('#resView .card:last-child tbody tr')).length === 2);
+  await page.click('#stCls button:has-text("Compare classes")'); await page.waitForTimeout(200);
+  const cmpHead = await page.$$eval('#resView table.cmp thead th', ths => ths.map(t => t.textContent));
+  check('compare: classes side by side', cmpHead.join() === ',Every student,Science 9A,Science 9B' && (await page.textContent('#resView table.cmp tbody tr:first-child')).replace(/\s+/g, '') === 'Students642', cmpHead);
+  const qHead = await page.$$eval('#resView table.st:not(.cmp) thead th', ths => ths.map(t => t.textContent));
+  check('compare: each question per class, with the gap', qHead.includes('Right · Science 9A') && qHead.includes('Right · Science 9B') && qHead.includes('Class gap'), qHead);
+  check('compare: question bars per class with a legend', (await page.textContent('#resView .legend')).includes('Science 9A') && (await page.textContent('#resView .legend')).includes('Science 9B'));
+  check('compare: students show their class', (await page.$$eval('#resView .card:last-child thead th', ths => ths.map(t => t.textContent))).includes('Class'));
+  await shot('classes-compare');
+  await page.click('#stCls button:has-text("Every student")');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Backup: save every assessment to one file, open it in a fresh browser profile.
