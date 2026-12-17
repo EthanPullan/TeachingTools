@@ -215,6 +215,10 @@
   .cuts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;}
   .cuts label{display:flex;align-items:center;gap:3px;white-space:nowrap;}
   .cuts input{width:52px;padding:4px 5px;font-family:var(--mono);}
+  .ctable.typing th small{display:block;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0;}
+  .ctable.typing input.tm{width:56px;text-align:center;font-family:var(--mono);font-weight:700;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;}
+  .ctable.typing input.tm:focus{border-color:var(--board);outline:2px solid var(--accent);outline-offset:0;}
+  .ctable.typing input.tm.bad{border-color:var(--danger);background:var(--danger-soft);}
   .ctable.res select.gsel{padding:2px 4px;font-family:var(--mono);font-weight:700;width:auto;}
   .ctable.res td.tot{font-family:var(--mono);font-weight:600;white-space:nowrap;}
   .ctable.res td.lo{background:var(--danger-soft);} .ctable.res td.mid{background:var(--accent-soft);} .ctable.res td.hi{background:#e3f2ea;}
@@ -660,6 +664,7 @@
           <button data-v="year">The year</button>
         </div>
         <div class="spacer"></div>
+        <button class="btn small" id="typeBtn" aria-pressed="false" title="Type in marks and grades for every student, scanned or not">✎ Type in marks</button>
         <button class="btn small" id="presentBtn" title="Show the class results full screen, without names (arrow keys to step, Esc to leave)">⛶ Present</button>
       </div>
       <div class="scroller" id="scroller">
@@ -3265,7 +3270,7 @@
      A student is matched across assessments by name (letter case and extra spaces ignored), as the class
      lists hold names only. A score is questions right out of the questions marked; one still being marked
      says so. */
-  let resMode = 'one', yearPick = null;   // yearPick: a student's normalised name, for their own line in the year view
+  let resMode = 'one', yearPick = null, typing = false;   // yearPick: a student's normalised name, for their own line in the year view
   const normName = n => n.replace(/\s+/g, ' ').trim().toLowerCase();
   function resultsOf(a){
     const items = a.items || [], marks = a.marks || {}, rows = new Map(), outOf = items.reduce((s, it) => s + maxOf(it), 0);
@@ -3706,12 +3711,14 @@
     const box = $('resView'); box.innerHTML = '';
     $('resMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === resMode));
     $('presentBtn').hidden = resMode === 'year';
+    $('typeBtn').hidden = resMode !== 'one'; $('typeBtn').setAttribute('aria-pressed', String(typing)); $('typeBtn').classList.toggle('primary', typing);
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
     if (resMode === 'stats') return renderStats(box, el);
+    if (resMode === 'one' && typing) return renderTyping(box, el);
     if (resMode === 'one'){
       const R = resultsOf(A), card = el('div', 'card'), gr = graded(A), hand = A.grade.mode === 'hand';
       card.appendChild(el('h3', '', (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));
-      if (!R.items.length || !R.rows.length){ card.appendChild(el('p', 'sub', 'Nothing marked yet. Box the questions and mark them on the Mark tab.')); box.appendChild(card); return; }
+      if (!R.items.length || !R.rows.length){ card.appendChild(el('p', 'sub', 'Nothing marked yet. Box the questions and mark them on the Mark tab, or use ✎ Type in marks above for tests marked on paper.')); box.appendChild(card); return; }
       card.appendChild(el('p', 'sub', 'Shading: red under 50%, amber under 80%, green 80% and up' + (gr ? ' (for the grade: 1 red, 2 amber, 3 and 4 green)' : '') + '. Click a mark to change it.' + (hand ? ' Choose each student’s grade in the last column.' : '')));
       const multi = A.versions.length > 1, wrap = el('div'); wrap.style.overflowX = 'auto';
       const t = el('table', 'ctable res'), th = t.createTHead(), hr = th.insertRow(), parts = R.cols.some(c => c.g), hr2 = parts ? th.insertRow() : null;
@@ -3852,6 +3859,110 @@
     if (!c.every(x => x >= 1 && x <= 100) || !(c[0] < c[1] && c[1] < c[2])){ toast('Cut-offs go up from 2 to 4, each a whole % from 1 to 100.', 'err'); renderGradeOpts(true); return; }
     A.grade.cuts = c; save(); render();
   };
+  /* ---------- Typing in marks: every student, scanned or not ----------
+     For tests marked on paper, or before the scans come in. One input per question per student, kept in A.marks
+     exactly as the Mark tab keeps them (so Results, Statistics and the year all count them). A right/wrong question
+     takes 1 / y / ✓ for right and 0 / n / ✗ for wrong; a scored or take-off one its points (halves allowed). A typed
+     take-off score replaces that student's take-offs. Questions can be added here without boxing them. */
+  const typeCopies = () => {
+    const m = new Map();
+    for (const c of A.copies) m.set(c.code, c);
+    for (const [code, c] of Object.entries(A.printed || {})) if (!m.has(code)) m.set(code, Object.assign({ code }, c));
+    return [...m.values()].sort((x, y) => x.n - y.n);
+  };
+  const typedText = (it, m) => m == null ? '' : isScore(it) ? String(m) : m ? '✓' : '✗';
+  function parseTyped(it, t){
+    t = t.trim().toLowerCase().replace(',', '.');
+    if (!t) return { v:null };
+    if (!isScore(it)){
+      if (['1', 'y', 'yes', '✓', 'r', 'c', '+', 'v'].includes(t)) return { v:1 };
+      if (['0', 'n', 'no', 'x', '✗', 'w', '-'].includes(t)) return { v:0 };
+      return { bad:'Type 1 (or y) for right, 0 (or n) for wrong.' };
+    }
+    const v = +t;
+    if (!Number.isFinite(v) || v < 0 || v > maxOf(it) || (v * 2) % 1) return { bad:'Type 0 to ' + maxOf(it) + ', in whole or half points.' };
+    return { v };
+  }
+  function typedScore(code){
+    const pts = A.items.map(it => ptsOf(it, markOf(it, code))), marked = pts.filter(x => x != null).length;
+    const out = A.items.reduce((s, it) => s + maxOf(it), 0), score = pts.reduce((s, p) => s + (p || 0), 0);
+    return { text:marked ? score + ' / ' + out + (marked < A.items.length ? ' …' : '') : '·', r:{ code, score, outOf:out, marked, total:A.items.length } };
+  }
+  function renderTyping(box, el){
+    const card = el('div', 'card'), hand = A.grade.mode === 'hand', map = A.grade.mode === 'map', multi = A.versions.length > 1;
+    box.appendChild(card);
+    card.appendChild(el('h3', '', 'Type in marks · ' + (A.title.trim() || 'Untitled')));
+    card.appendChild(el('p', 'sub', 'For tests marked on paper, or before the scans come in. Right/wrong questions: 1 or y for right, 0 or n for wrong. Scored questions: the points, halves allowed. Enter or ↓ goes to the next student, ↑ back; clear a box to remove its mark.' + (hand ? ' Choose each grade in the last column.' : '')));
+    const tools = el('div', 'row'); tools.style.marginTop = '0';
+    const addQ = el('button', 'btn small', '＋ Add a question'); addQ.id = 'typeAddQ'; tools.appendChild(addQ);
+    card.appendChild(tools);
+    const list = typeCopies();
+    if (!list.length){ card.appendChild(el('p', 'sub', 'No students yet: choose a class (or the number of copies) on the Print tab first.')); return; }
+    if (!A.items.length && !hand) card.appendChild(el('p', 'sub', 'No questions yet. Add one (a single "Total" out of the test’s points works too), or set the overall grade to “1–4, chosen by hand” to type grades only.'));
+    const wrap = el('div'); wrap.style.overflowX = 'auto';
+    const t = el('table', 'ctable res typing'), hr = t.createTHead().insertRow();
+    hr.appendChild(el('th', '', '#')); hr.appendChild(el('th', '', 'Student')); if (multi) hr.appendChild(el('th', '', 'Ver.'));
+    for (const it of A.items){ const th = el('th', 'c', itemLabel(it)); th.appendChild(el('small', '', isScore(it) ? '/ ' + maxOf(it) : '✓ / ✗')); hr.appendChild(th); }
+    if (A.items.length) hr.appendChild(el('th', 'c', 'Score'));
+    if (hand || map) hr.appendChild(el('th', 'c', 'Grade'));
+    const tb = t.createTBody();
+    for (const c of list){
+      const tr = tb.insertRow(); tr.dataset.code = c.code;
+      tr.appendChild(el('td', 'num', c.n));
+      tr.appendChild(el('td', '', hideNames ? 'Copy ' + c.n : studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Copy ' + c.n)));
+      if (multi) tr.appendChild(el('td', 'code', c.version));
+      for (const it of A.items){
+        const td = el('td', 'c'), inp = el('input', 'tm'); inp.type = 'text'; inp.inputMode = isScore(it) ? 'decimal' : 'text'; inp.autocomplete = 'off';
+        inp.dataset.item = it.id; inp.dataset.code = c.code; inp.value = typedText(it, markOf(it, c.code));
+        inp.setAttribute('aria-label', itemLabel(it) + ' for ' + (studentOf(c) || 'copy ' + c.n));
+        td.appendChild(inp); tr.appendChild(td);
+      }
+      const sc = typedScore(c.code);
+      if (A.items.length) tr.appendChild(el('td', 'c tot sc', sc.text));
+      if (hand){
+        const td = el('td', 'c'), sel = el('select', 'gsel'); sel.dataset.code = c.code; sel.setAttribute('aria-label', 'Grade for ' + (studentOf(c) || 'copy ' + c.n));
+        sel.innerHTML = '<option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option>';
+        sel.value = A.levels[c.code] ? String(A.levels[c.code]) : ''; td.appendChild(sel); tr.appendChild(td);
+      } else if (map){ const g = gradeOf(A, sc.r); tr.appendChild(el('td', 'c tot gr ' + gradeBand(g), g == null ? '–' : String(g))); }
+    }
+    wrap.appendChild(t); card.appendChild(wrap);
+  }
+  function commitTyped(inp){
+    const it = itemById(inp.dataset.item), code = inp.dataset.code; if (!it) return true;
+    const p = parseTyped(it, inp.value);
+    if (p.bad){ inp.classList.add('bad'); toast(itemLabel(it) + ': ' + p.bad, 'err'); return false; }
+    inp.classList.remove('bad');
+    if (p.v === markOf(it, code)){ inp.value = typedText(it, p.v); return true; }
+    if (isOff(it) && A.offs[it.id]) delete A.offs[it.id][code];   // the typed score stands in for the take-offs
+    setMark(it, code, p.v);
+    inp.value = typedText(it, p.v);
+    const tr = inp.closest('tr'), sc = typedScore(code), cell = tr.querySelector('td.sc'); if (cell) cell.textContent = sc.text;
+    const gcell = tr.querySelector('td.gr'); if (gcell){ const g = gradeOf(A, sc.r); gcell.textContent = g == null ? '–' : String(g); gcell.className = 'c tot gr ' + gradeBand(g); }
+    return true;
+  }
+  $('typeBtn').onclick = () => { typing = !typing; render(); };
+  $('resView').addEventListener('change', e => { const inp = e.target.closest('input.tm'); if (inp) commitTyped(inp); });
+  $('resView').addEventListener('keydown', e => {
+    const inp = e.target.closest('input.tm'); if (!inp) return;
+    const down = e.key === 'Enter' || e.key === 'ArrowDown', up = e.key === 'ArrowUp';
+    if (!down && !up) return;
+    e.preventDefault();
+    if (!commitTyped(inp)) return;
+    const tr = inp.closest('tr'), next = up ? tr.previousElementSibling : tr.nextElementSibling;
+    const to = next && next.querySelector('input.tm[data-item="' + inp.dataset.item + '"]');
+    if (to){ to.focus(); to.select(); }
+  });
+  $('resView').addEventListener('click', e => {
+    if (!e.target.closest('#typeAddQ')) return;
+    const name = prompt('Name of the new question', 'Q' + (A.items.length + 1)); if (name == null || !name.trim()) return;
+    const pts = prompt('How many points is it out of? 1 makes it right / wrong.', '1'); if (pts == null) return;
+    const max = Math.round(+pts);
+    if (!(max >= 1 && max <= 1000)){ toast('Points are a whole number from 1 to 1000.', 'err'); return; }
+    const it = { id:'q' + Date.now().toString(36) + randCode(3), label:name.trim() };
+    if (max > 1){ it.kind = 'score'; it.max = max; }
+    A.items.push(it); save(); render();
+    const first = $('resView').querySelector('input.tm[data-item="' + it.id + '"]'); if (first) first.focus();
+  });
   $('resView').addEventListener('change', e => {
     const s = e.target.closest('select.gsel'); if (!s) return;
     if (s.value) A.levels[s.dataset.code] = +s.value; else delete A.levels[s.dataset.code];
