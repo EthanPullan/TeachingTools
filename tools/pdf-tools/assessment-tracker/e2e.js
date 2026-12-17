@@ -909,6 +909,23 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('a paper from two printings is joined into one copy', adaRows.length === 1 && (await page.textContent('#toasts')).includes('two printings'), adaRows);
   const rqa = await rq();
   check('the joined pages sit on the current copy', rqa.scanPages.filter(p => (p.fix && p.fix.code) === 'KKKKK' || (!p.fix && p.code === 'KKKKK')).length === 3, rqa.scanPages.map(p => p.code + '>' + JSON.stringify(p.fix || '')));
+  // Marked on paper: box just the total, then read each student's written mark while typing it in.
+  await page.click('#views button[data-v=mark]'); await page.click('#markMode button[data-v=box]'); await page.waitForSelector('.sheet img[src]');
+  page.once('dialog', d => d.accept('20'));
+  await page.click('#qTotal'); await page.waitForTimeout(200);
+  { const tb = await page.locator('.sheet').boundingBox(), k = tb.width / 612;
+    await page.mouse.move(tb.x + 50 * k, tb.y + 45 * k); await page.mouse.down(); await page.mouse.move(tb.x + 330 * k, tb.y + 85 * k, { steps: 5 }); await page.mouse.up(); }
+  await page.waitForTimeout(300);
+  await page.waitForTimeout(300);
+  check('overall mark: one Total question out of 20, boxed', (await rq()).items.length === 1 && (await rq()).items[0].label === 'Total' && (await rq()).items[0].max === 20 && (await rq()).versions[0].boxes.length === 1, (await rq()).items);
+  await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=one]');
+  if ((await page.getAttribute('#typeBtn', 'aria-pressed')) !== 'true') await page.click('#typeBtn');
+  await page.waitForFunction(() => { const im = document.querySelector('#resView img.tcrop'); return im && im.complete && im.naturalWidth > 0; }, null, { timeout: 30000 });
+  check('overall mark: the written mark shows beside the box to type in', (await page.$$('#resView tbody tr')).length === 6 && (await page.$$('#resView img.tcrop')).length === 1, await page.$$eval('#resView tbody tr', trs => trs.map(t => t.textContent)));
+  await page.locator('#resView tbody tr').nth(0).locator('input.tm').fill('17'); await page.locator('#resView tbody tr').nth(0).locator('input.tm').press('Enter');
+  check('overall mark: typed total gives the score', (await page.textContent('#resView tbody tr:nth-child(1) td.sc')) === '17 / 20');
+  await shot('overall-mark');
+  await page.click('#typeBtn');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Type in marks for tests marked on paper: no PDF, no scans.

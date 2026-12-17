@@ -230,6 +230,7 @@
   .cuts label{display:flex;align-items:center;gap:3px;white-space:nowrap;}
   .cuts input{width:52px;padding:4px 5px;font-family:var(--mono);}
   .ctable.typing th small{display:block;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0;}
+  .ctable.typing img.tcrop{display:block;max-width:200px;max-height:80px;margin:0 auto 4px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:zoom-in;}
   .ctable.typing input.tm{width:56px;text-align:center;font-family:var(--mono);font-weight:700;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;}
   .ctable.typing input.tm:focus{border-color:var(--board);outline:2px solid var(--accent);outline-offset:0;}
   .ctable.typing input.tm.bad{border-color:var(--danger);background:var(--danger-soft);}
@@ -581,6 +582,8 @@
         <ul class="qlist" id="qList"></ul>
         <div class="row" id="bubGradeRow" hidden><button class="btn small" id="bubGrade">◉ Bubbles for the overall grade (1–4)</button></div>
         <p class="hint" id="bubHint">◉ prints a strip of mark bubbles for a question on every copy. Fill one in as you mark on paper, and <b>Read the bubbles</b> on the Mark side fills the marks in from the scans.</p>
+        <div class="row"><button class="btn small" id="qTotal">＋ Box just the overall mark</button></div>
+        <p class="hint" style="margin-top:4px">Marked on paper? Box where you wrote each student's total instead of every question, then read it from their pages on the Mark tab or in Results › ✎ Type in marks.</p>
       </section>
       <section class="section">
         <h2 class="section-title">2 · Marking</h2>
@@ -3015,6 +3018,20 @@
   $('qAddCancel').onclick = () => { qAddTo = null; bubPlace = null; render(); };
   $('bubGrade').onclick = () => { bubPlace = bubPlace === GRADE_ID ? null : GRADE_ID; qAddTo = null; markMode = 'box'; render(); };
   $('readBub').onclick = () => { if (!bubBusy) readBubbles(); };
+  // Marked on paper: one "Total" question, a score out of the test's points, boxed where the mark was written.
+  $('qTotal').onclick = () => {
+    let it = A.items.find(x => x.total);
+    const others = A.items.filter(x => x !== it).length;
+    if (others && !confirm('This assessment already has ' + plural(others, 'question') + '. A total would be added to their points. Box the total anyway?')) return;
+    const pts = prompt('Out of how many points is the test? (the mark you wrote on each paper is out of this)', it ? String(maxOf(it)) : '');
+    if (pts == null) return;
+    const max = Math.round(+pts);
+    if (!(max >= 1 && max <= 1000)){ toast('Points are a whole number from 1 to 1000.', 'err'); return; }
+    if (!it){ it = { id:'q' + Date.now().toString(36) + randCode(3), label:'Total', total:true }; A.items.push(it); }
+    it.kind = 'score'; it.max = max;
+    qSel = it.id; qAddTo = it.id; bubPlace = null; markMode = 'box'; save(); render();
+    toast('Now drag a box around where you wrote the mark.');
+  };
   $('qReuse').onclick = () => {
     const v = ver(); if (!confirm('Use version ' + A.versions[0].id + '’s question boxes on version ' + v.id + ' again? Its own boxes are dropped.')) return;
     v.ownQs = false; v.boxes = []; save(); render();
@@ -4138,10 +4155,11 @@
      exactly as the Mark tab keeps them (so Results, Statistics and the year all count them). A right/wrong question
      takes 1 / y / ✓ for right and 0 / n / ✗ for wrong; a scored or take-off one its points (halves allowed). A typed
      take-off score replaces that student's take-offs. Questions can be added here without boxing them. */
-  const typeCopies = () => {
-    const m = new Map();
+  // The current copies, and a copy from an earlier printing only when its pages were scanned or it has marks.
+  const typeCopies = scanned => {
+    const m = new Map(), marked = code => Object.values(A.marks).some(byCode => byCode[code] != null) || A.levels[code] != null;
     for (const c of A.copies) m.set(c.code, c);
-    for (const [code, c] of Object.entries(A.printed || {})) if (!m.has(code)) m.set(code, Object.assign({ code }, c));
+    for (const [code, c] of Object.entries(A.printed || {})) if (!m.has(code) && (scanned.has(code) || marked(code))) m.set(code, Object.assign({ code, earlier:true }, c));
     return [...m.values()].sort((x, y) => x.n - y.n);
   };
   const typedText = (it, m) => m == null ? '' : isScore(it) ? String(m) : m ? '✓' : '✗';
@@ -4170,7 +4188,7 @@
     const tools = el('div', 'row'); tools.style.marginTop = '0';
     const addQ = el('button', 'btn small', '＋ Add a question'); addQ.id = 'typeAddQ'; tools.appendChild(addQ);
     card.appendChild(tools);
-    const list = typeCopies();
+    const scanned = new Map(sortScans().list.filter(c => c.scanned).map(c => [c.code, c])), list = typeCopies(scanned);
     if (!list.length){ card.appendChild(el('p', 'sub', 'No students yet: choose a class (or the number of copies) on the Print tab first.')); return; }
     if (!A.items.length && !hand) card.appendChild(el('p', 'sub', 'No questions yet. Add one (a single "Total" out of the test’s points works too), or set the overall grade to “1–4, chosen by hand” to type grades only.'));
     const wrap = el('div'); wrap.style.overflowX = 'auto';
@@ -4183,12 +4201,19 @@
     for (const c of list){
       const tr = tb.insertRow(); tr.dataset.code = c.code;
       tr.appendChild(el('td', 'num', c.n));
-      tr.appendChild(el('td', '', hideNames ? 'Copy ' + c.n : studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Copy ' + c.n)));
+      tr.appendChild(el('td', '', (hideNames ? 'Copy ' + c.n : studentOf(c) || (A.mode === 'named' ? 'Spare' : 'Copy ' + c.n)) + (c.earlier ? ' (earlier print ' + c.code + ')' : '')));
       if (multi) tr.appendChild(el('td', 'code', c.version));
       for (const it of A.items){
         const td = el('td', 'c'), inp = el('input', 'tm'); inp.type = 'text'; inp.inputMode = isScore(it) ? 'decimal' : 'text'; inp.autocomplete = 'off';
         inp.dataset.item = it.id; inp.dataset.code = c.code; inp.value = typedText(it, markOf(it, c.code));
         inp.setAttribute('aria-label', itemLabel(it) + ' for ' + (studentOf(c) || 'copy ' + c.n));
+        // What they wrote there, cut from their scan, when the question is boxed and the page is in.
+        const sc2 = scanned.get(c.code), v = verById(c.version), b = qBoxesOf(v).find(x => x.item === it.id), sp = sc2 && b && sc2.pages[b.page];
+        if (sp){
+          const im = el('img', 'tcrop'); im.alt = itemLabel(it) + ' as written'; im.title = 'Click to see the whole page';
+          cropImg(sp, v, b).then(u => { im.src = u; }, () => im.remove());
+          im.onclick = () => openViewer(sp); td.appendChild(im);
+        }
         td.appendChild(inp); tr.appendChild(td);
       }
       const sc = typedScore(c.code);
