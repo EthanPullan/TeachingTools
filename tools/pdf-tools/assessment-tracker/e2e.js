@@ -310,7 +310,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('Ben: ✗ for Q1 and his score', benP1 > 0 && hbInfo[benP1].red > 40, hbInfo[benP1]);
   await page.click('#resMode button[data-v=year]');
   const yr = await page.$$eval('#resView tbody tr', trs => trs.map(tr => [...tr.cells].map(td => td.textContent).join('|')));
-  check('the year lists the students (still marking: …)', yr.length === 4 && yr[1] === 'Ben Carter|…|–', yr);
+  check('the year lists the students (still marking: …)', yr.length === 4 && yr[1] === 'Ben Carter|…|–|·', yr);
   await shot('results');
   // ---- Statistics: mark both questions for every scanned copy straight in storage, then read the suite.
   await page.waitForTimeout(400);
@@ -325,7 +325,7 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const tilesT = await page.$$eval('.tile', ts => ts.map(t => t.textContent));
   check('statistics: six summary figures', tilesT.length === 6 && tilesT[0].startsWith('Mean') && tilesT[4].includes('KR-20'), tilesT);
   check('statistics: a row per question with discrimination', (await page.$$eval('.ctable.st:nth-of-type(1) tbody tr', t => t.length)) >= 2);
-  check('statistics: score chart and question chart', (await page.$$('svg.chart')).length === 2 && (await page.$$('svg.chart .mark')).length >= 3);
+  check('statistics: score chart, question bars and question chart', (await page.$$('svg.chart')).length === 3 && (await page.$$('svg.chart .mark')).length >= 3);
   await page.hover('svg.chart .hit >> nth=1');
   check('statistics: a tooltip on hover', await page.evaluate(() => { const t = document.querySelector('.tip'); return !!t && !t.hidden && /student/.test(t.textContent); }));
   const [sc] = await Promise.all([page.waitForEvent('download'), page.click('#csvStats')]);
@@ -399,6 +399,39 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('statistics with points: Cronbach’s alpha, as calculated', rel.includes('Cronbach') && rel.includes(alpha.toFixed(2)), { rel, alpha, n: codesAll.length });
   await shot('score-stats');
   check('statistics with points: out of 6', (await page.$$eval('.tile', ts => ts[0].textContent)).includes('/ 6'));
+  // ---- More views: question bars, grades, present mode, a printed summary, the year as charts.
+  const qNames = () => page.$$eval('svg[aria-label="How each question went"] text.qn', ts => ts.map(t => t.textContent));
+  check('question bars: one per question, hardest first', (await qNames()).length === 3, await qNames());
+  await page.click('#qOrder button[data-v=test]');
+  check('question bars in test order', (await qNames()).join() === 'Q1,Q2a,Q2b', await qNames());
+  check('grade chart counts the grades', await page.$$eval('svg[aria-label="How many students got each grade"] text.lbl', ts => ts.map(t => t.textContent).join()) === '0,1,1,0');
+  await page.click('#presentBtn'); await page.waitForSelector('#present:not([hidden])');
+  await shot('present-title');
+  const slides = [];
+  for (let i = 0; i < 8; i++){
+    slides.push([await page.textContent('#prCount'), await page.textContent('#prSlide h2'), await page.textContent('#present')]);
+    if (await page.isDisabled('#prNext')) break;
+    await page.keyboard.press('ArrowRight');
+  }
+  if (slides[0]) await shot('present');
+  check('present: title slide with the class average first', slides[0][1] === 'Unit 3 Test' && /Classaverage\d+%/.test(slides[0][2].replace(/\s+/g, '')), slides[0] && slides[0].slice(0, 2));
+  check('present: steps through the charts', slides.map(x => x[1]).join('|') === 'Unit 3 Test|How the scores spread|How each question went|Grades', slides.map(x => x[0] + ' ' + x[1]));
+  check('present: never shows a name', !slides.some(x => /Ada|Ben Carter|Zoe|Nguy/.test(x[2])));
+  await page.keyboard.press('Escape');
+  check('present: Esc leaves', await page.isHidden('#present'));
+  await page.evaluate(() => { window.__printed2 = false; window.print = () => { window.__printed2 = true; }; });
+  await page.click('#printSummary'); await page.waitForTimeout(200);
+  await page.emulateMedia({ media: 'print' }); await shot('print-summary'); await page.emulateMedia({ media: 'screen' });
+  check('a printed class summary with its charts', await page.evaluate(() => window.__printed2 && document.querySelector('#printArea .sum h1').textContent === 'Unit 3 Test' && document.querySelectorAll('#printArea .sum svg.chart').length === 3 && !/Ada|Ben Carter/.test(document.getElementById('printArea').textContent)));
+  await page.evaluate(() => document.body.classList.remove('printing-reports'));
+  await page.click('#resMode button[data-v=year]');
+  check('the year: class average chart and a trend column', await page.isVisible('svg[aria-label="The class average across the year"]') && await page.isHidden('#presentBtn') && (await page.$$eval('#resView thead th', ths => ths.map(t => t.textContent))).includes('Trend'));
+  await page.click('#resView [data-student]:has-text("Ada Lovelace")');
+  check('the year: one student across the year, against the class', (await page.textContent('#resView .card h3')).startsWith('Ada Lovelace across the year') && await page.isVisible('svg[aria-label="One student’s % across the year"]') && (await page.textContent('#resView .legend')).includes('Class average'));
+  await shot('year-student');
+  await page.click('#yearPickClose');
+  check('the year: back to the class', await page.isVisible('svg[aria-label="The class average across the year"]'));
+  await page.click('#resMode button[data-v=stats]');
   await page.click('#resMode button[data-v=one]');
   const [hb2] = await Promise.all([page.waitForEvent('download'), page.click('#hbAll')]);
   const hb2T = await page.evaluate(async b64 => {
@@ -711,6 +744,20 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   const ada2 = bun2.find(d => d.suggestedFilename() === 'Unit 3 Test - Ada Lovelace.pdf');
   check('bundle of one, without the key', ada2 && await PDFLibNode(fs.readFileSync(await ada2.path())) === 3, bun2.map(d => d.suggestedFilename()));
   await shot('bundle');
+  await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
+
+  // ---- Compare classes: mark one question for Old Quiz's two classes, straight in storage.
+  await page.waitForTimeout(600);
+  await page.evaluate(() => new Promise(res => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => {
+    const st = q.result.transaction('assessments', 'readwrite').objectStore('assessments'), g = st.getAll();
+    g.onsuccess = () => { const a = g.result.find(x => x.title === 'Old Quiz'); a.items = [{ id: 'oq1', label: 'Q1' }]; a.marks = { oq1: {} };
+      a.copies.forEach((c, i) => { a.marks.oq1[c.code] = i % 2; }); st.put(a).onsuccess = () => res(); }; }; }));
+  await page.reload(); await page.waitForTimeout(600);
+  await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=stats]'); await page.waitForTimeout(300);
+  const clsLabels = await page.$$eval('svg[aria-label^="Each class"] text.qn', ts => ts.map(t => t.textContent));
+  check('compare classes: a row per class', clsLabels.join() === 'Science 9A,Science 9B', clsLabels);
+  check('compare classes: a dot per student', (await page.$$('svg[aria-label^="Each class"] circle.dot')).length === 6);
+  await shot('classes');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
   // ---- Backup: save every assessment to one file, open it in a fresh browser profile.
