@@ -413,6 +413,10 @@
         <input type="text" id="title" placeholder="Unit 3 Test" autocomplete="off" spellcheck="false">
         <label class="field-label" for="date">Date</label>
         <input type="date" id="date">
+        <label class="field-label" for="subject">Subject</label>
+        <input type="text" id="subject" list="subjectList" placeholder="Science, Math…" autocomplete="off" spellcheck="false">
+        <datalist id="subjectList"></datalist>
+        <p class="hint">Assessments with the same subject share a grade book in Results › The year.</p>
       </section>
 
       <section class="section">
@@ -640,6 +644,8 @@
       </section>
       <section class="section">
         <h2 class="section-title">The year</h2>
+        <label class="field-label" for="yearSubject">Grade book</label>
+        <select id="yearSubject"></select>
         <label class="field-label" for="yearClass">Show</label>
         <select id="yearClass"></select>
         <div class="row"><button class="btn wide" id="csvYear"><span class="ic">⬇</span>Every result this year (CSV)</button></div>
@@ -1408,15 +1414,41 @@
   $('pgNext').onclick = () => goPage(page + 1);
 
   // ---------- the panel
+  /* Subjects: a free-text tag per assessment (a.subject). Same subject, ignoring case and spaces, = one grade book. */
+  const NO_SUBJ = '\u0001none';
+  const subjKey = a => (a.subject || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  function subjectsOf(){
+    const m = new Map(); for (const a of all){ const k = subjKey(a); if (k && !m.has(k)) m.set(k, a.subject.replace(/\s+/g, ' ').trim()); }
+    return [...m.entries()].map(([key, name]) => ({ key, name })).sort((x, y) => cmp(x.name, y.name));
+  }
+  let yearSubj = null;   // the year's grade book: null follows the open assessment's subject, '' every subject, NO_SUBJ, or a subject key
+  const yearSubjNow = () => { const v = yearSubj == null ? (A ? subjKey(A) : '') : yearSubj; return v === NO_SUBJ || !v || subjectsOf().some(x => x.key === v) ? v : ''; };
+  const inYearSubj = a => { const v = yearSubjNow(); return !v || (v === NO_SUBJ ? !subjKey(a) : subjKey(a) === v); };
+  function fillYearSubject(){
+    const sel = $('yearSubject'), subs = subjectsOf(), v = yearSubjNow();
+    sel.innerHTML = '<option value="">Every subject</option>';
+    for (const x of subs){ const o = document.createElement('option'); o.value = x.key; o.textContent = x.name; sel.appendChild(o); }
+    if (subs.length && all.some(a => !subjKey(a) && (a.items || []).length)){ const o = document.createElement('option'); o.value = NO_SUBJ; o.textContent = 'No subject'; sel.appendChild(o); }
+    sel.value = [...sel.options].some(o => o.value === v) ? v : '';
+    sel.disabled = !subs.length;
+  }
   function fillAsmSel(){
     const sel = $('asmSel'); sel.innerHTML = '';
     const list = all.filter(a => a === A || !untouched(a)).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created);
-    for (const a of list){
-      const o = document.createElement('option'); o.value = a.id;
-      o.textContent = (a.title.trim() || 'Untitled') + (a.date ? ' · ' + a.date : '');
-      sel.appendChild(o);
+    // Grouped by subject once any assessment has one, subjects in order and "No subject" last.
+    const subs = subjectsOf(), groups = subs.length ? subs.map(x => [x.key, x.name]).concat([[NO_SUBJ, 'No subject']]) : [[null, null]];
+    for (const [key, name] of groups){
+      const these = key == null ? list : list.filter(a => subjKey(a) === (key === NO_SUBJ ? '' : key));
+      if (!these.length) continue;
+      const parent = name ? document.createElement('optgroup') : sel; if (name){ parent.label = name; sel.appendChild(parent); }
+      for (const a of these){
+        const o = document.createElement('option'); o.value = a.id;
+        o.textContent = (a.title.trim() || 'Untitled') + (a.date ? ' · ' + a.date : '');
+        parent.appendChild(o);
+      }
     }
     sel.value = A ? A.id : '';
+    const dl = $('subjectList'); dl.innerHTML = ''; for (const x of subs){ const o = document.createElement('option'); o.value = x.name; dl.appendChild(o); }
   }
   let rosters = [];
   function fillClassSel(){
@@ -1433,7 +1465,7 @@
   }
   const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   function syncPanel(){
-    $('title').value = A.title; $('date').value = A.date || '';
+    $('title').value = A.title; $('date').value = A.date || ''; $('subject').value = A.subject || '';
     $('order').value = A.order; $('verOrder').value = A.verOrder || 'alternate'; $('spares').value = A.spares; $('nCopies').value = A.nCopies;
     $('fontSize').value = A.fontSize; $('duplex').checked = A.duplex; $('corner').value = ver().qr.corner;
     $('typed').value = A.roster && A.roster.source === 'typed' ? A.roster.names.join('\n') : '';
@@ -1442,6 +1474,8 @@
 
   $('title').addEventListener('input', e => { A.title = e.target.value; save(); fillAsmSel(); renderDl(); $('delBtn').hidden = untouched(A); });
   $('date').addEventListener('change', e => { A.date = e.target.value; save(); fillAsmSel(); });
+  $('subject').addEventListener('change', e => { A.subject = e.target.value.replace(/\s+/g, ' ').trim(); e.target.value = A.subject; save(); fillAsmSel(); });
+  $('yearSubject').addEventListener('change', e => { yearSubj = e.target.value; yearPick = null; render(); });
   $('mode').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.v === A.mode) return;
     if (A.mode === 'import' && A.importedAt){ toast('These tests were imported. Start a new assessment to print copies.'); return; }
@@ -1673,7 +1707,7 @@
     $('printPanel').hidden = view !== 'print'; $('scanPanel').hidden = !scans; $('markPanel').hidden = !marking; $('resPanel').hidden = !results;
     $('printBar').hidden = view !== 'print'; $('markBar').hidden = !marking; $('resBar').hidden = !results;
     $('sheetWrap').hidden = !(view === 'print' || boxing); $('scanView').hidden = !scans; $('markView').hidden = !marking || boxing; $('resView').hidden = !results;
-    if (results){ $('empty').hidden = true; fillYearClass(); $('hideNames2').checked = hideNames; renderGradeOpts(); renderResults(); renderBundle(); }
+    if (results){ $('empty').hidden = true; fillYearClass(); fillYearSubject(); $('hideNames2').checked = hideNames; renderGradeOpts(); renderResults(); renderBundle(); }
     if (scans){ $('empty').hidden = true; renderScanPanel(); renderScanView(); }
     if (marking){
       $('empty').hidden = !boxing || has;
@@ -4211,11 +4245,11 @@
       return;
     }
     // The year: every saved assessment, oldest first.
-    const list = all.filter(a => (a.items || []).length && Object.keys(a.marks || {}).length)
+    const list = all.filter(a => (a.items || []).length && Object.keys(a.marks || {}).length && inYearSubj(a))
       .sort((x, y) => (x.date || '').localeCompare(y.date || '') || x.created - y.created);
-    const card = el('div', 'card');
-    card.appendChild(el('h3', '', 'The year'));
-    if (!list.length){ card.appendChild(el('p', 'sub', 'No marked assessments yet.')); box.appendChild(card); return; }
+    const card = el('div', 'card'), sv = yearSubjNow(), subName = sv === NO_SUBJ ? 'No subject' : sv ? subjectsOf().find(x => x.key === sv).name : '';
+    card.appendChild(el('h3', '', 'The year' + (subName ? ' · ' + subName : '')));
+    if (!list.length){ card.appendChild(el('p', 'sub', 'No marked assessments yet' + (subName ? ' in ' + subName : '') + '.')); box.appendChild(card); return; }
     card.appendChild(el('p', 'sub', 'Every marked assessment saved in this browser, with each student’s % (or their 1–4 grade, where the assessment has one). The average is of the %. Students are matched by name.'));
     const cls = rosters.find(c => c.name === $('yearClass').value);
     const people = new Map();   // normalised name → { name, scores: Map(assessment id → row) }
@@ -4485,12 +4519,13 @@
     saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName(fileStem() + ' - results') + '.csv', 'text/csv');
   };
   $('csvYear').onclick = () => {
-    const list = all.filter(a => (a.items || []).length).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
-    const lines = [['Assessment', 'Date', 'Student', 'Copy', 'Version', 'Score', 'Out of', 'Questions marked', 'Questions', '%', 'Grade (1-4)']];
+    const list = all.filter(a => (a.items || []).length && inYearSubj(a)).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+    const sv = yearSubjNow(), subName = sv === NO_SUBJ ? 'No subject' : sv ? subjectsOf().find(x => x.key === sv).name : '';
+    const lines = [['Subject', 'Assessment', 'Date', 'Student', 'Copy', 'Version', 'Score', 'Out of', 'Questions marked', 'Questions', '%', 'Grade (1-4)']];
     for (const a of list) for (const r of resultsOf(a).rows)
-      lines.push([a.title || 'Untitled', a.date || '', r.name, r.n, r.version, r.score, r.outOf, r.marked, r.total, r.marked === r.total ? pct(r.score, r.outOf) : '', r.grade == null ? '' : r.grade]);
+      lines.push([a.subject || '', a.title || 'Untitled', a.date || '', r.name, r.n, r.version, r.score, r.outOf, r.marked, r.total, r.marked === r.total ? pct(r.score, r.outOf) : '', r.grade == null ? '' : r.grade]);
     if (lines.length < 2) return toast('Nothing marked yet.', 'err');
-    saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'Assessment results - year.csv', 'text/csv');
+    saveText('﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), safeName('Assessment results - ' + (subName ? subName + ' - ' : '') + 'year') + '.csv', 'text/csv');
   };
   // One page per student: the score and each question right or wrong.
   $('printReports').onclick = () => {
