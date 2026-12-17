@@ -230,6 +230,8 @@
   .cuts label{display:flex;align-items:center;gap:3px;white-space:nowrap;}
   .cuts input{width:52px;padding:4px 5px;font-family:var(--mono);}
   .ctable.typing th small{display:block;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0;}
+  .qb.grade{border-color:var(--accent);background:rgba(224,152,46,.10);}
+  .mk-row .crops img.gcrop{display:block;max-width:100%;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:zoom-in;margin-top:4px;}
   .ctable.typing img.tcrop{display:block;max-width:200px;max-height:80px;margin:0 auto 4px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:zoom-in;}
   .ctable.typing input.tm{width:56px;text-align:center;font-family:var(--mono);font-weight:700;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;}
   .ctable.typing input.tm:focus{border-color:var(--board);outline:2px solid var(--accent);outline-offset:0;}
@@ -582,8 +584,8 @@
         <ul class="qlist" id="qList"></ul>
         <div class="row" id="bubGradeRow" hidden><button class="btn small" id="bubGrade">◉ Bubbles for the overall grade (1–4)</button></div>
         <p class="hint" id="bubHint">◉ prints a strip of mark bubbles for a question on every copy. Fill one in as you mark on paper, and <b>Read the bubbles</b> on the Mark side fills the marks in from the scans.</p>
-        <div class="row"><button class="btn small" id="qTotal">＋ Box just the overall mark</button></div>
-        <p class="hint" style="margin-top:4px">Marked on paper? Box where you wrote each student's total instead of every question, then read it from their pages on the Mark tab or in Results › ✎ Type in marks.</p>
+        <div class="row"><button class="btn small" id="qTotal">＋ Box just the overall mark</button><button class="btn small" id="qGradeBox">＋ Box the 1–4 grade</button></div>
+        <p class="hint" style="margin-top:4px">Marked on paper? Box where you wrote each student's total (or their 1–4 grade) instead of every question, then read it from their pages on the Mark tab or in Results › ✎ Type in marks.</p>
       </section>
       <section class="section">
         <h2 class="section-title">2 · Marking</h2>
@@ -993,6 +995,8 @@
   const nameBoxesOf = v => v ? nameSrc(v).nameBoxes.filter(onPages(v)) : [];
   const qBoxesOf = v => v ? qSrc(v).boxes.filter(onPages(v)) : [];
   const bubblesOf = v => v ? (qSrc(v).bubbles || []).filter(onPages(v)) : [];
+  // Where the 1–4 grade was written by hand (v.gradeBox = { page, r }); later versions use version A's unless they have their own.
+  const gradeBoxOf = v => { if (!v) return null; const b = v.gradeBox || (v !== A.versions[0] ? A.versions[0].gradeBox : null); return b && onPages(v)(b) ? b : null; };
   function ownNames(v){ if (nameSrc(v) !== v){ v.nameBoxes = clone(A.versions[0].nameBoxes); v.ownNames = true; } }
   function ownQs(v){ if (qSrc(v) !== v){ v.boxes = clone(A.versions[0].boxes); v.bubbles = clone(A.versions[0].bubbles || []); v.ownQs = true; } }
   // The name box on one page of a version, if it has one.
@@ -1384,7 +1388,8 @@
       const p0 = start; start = null; const r = draft; draft = null;
       if (bubPlace && drawMode() === 'q'){ if (keep) placeBubbles(p0); else render(); return; }
       if (keep && r && r.w > 0.02 && r.h > 0.008){
-        if (drawMode() === 'q') addQBox(r);
+        if (drawMode() === 'q' && gradePlace){ const v = ver(); v.gradeBox = { page, r }; gradePlace = false; save(); render(); }
+        else if (drawMode() === 'q') addQBox(r);
         else { const v = ver(); ownNames(v); v.nameBoxes = v.nameBoxes.filter(b => b.page !== page).concat({ page, r }).sort((a, b) => a.page - b.page); save(); render(); scheduleCover(); }
       }
       else renderSheet();
@@ -1667,13 +1672,13 @@
     if (marking){
       $('empty').hidden = !boxing || has;
       $('markMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === markMode));
-      $('mBoxNav').hidden = !boxing; $('mMarkNav').hidden = boxing; $('qAddCancel').hidden = !boxing || !(qAddTo || bubPlace);
+      $('mBoxNav').hidden = !boxing; $('mMarkNav').hidden = boxing; $('qAddCancel').hidden = !boxing || !(qAddTo || bubPlace || gradePlace);
       $('mPrev').disabled = !has || page <= 0; $('mNext').disabled = !has || page >= sizes().length - 1;
       $('mPgLabel').textContent = has ? (A.versions.length > 1 ? v.id + ' · ' : '') + 'Page ' + (page + 1) + ' / ' + sizes().length : '–';
       if (boxing){
         const add = itemById(qAddTo);
         const bp = bubPlace && bubbleSpec(bubPlace);
-        $('mMsg').textContent = !has ? 'Choose the test PDF on the Print tab first.' : bp ? 'Click where the bubbles for ' + bp.cap.replace(/ \/\d+$/, '') + ' go (their top-left corner), in the margin or a clear space.' : add ? 'Draw another box for ' + itemLabel(add) + ', e.g. where its answer carries on.' : 'Drag a box around each question, answer space included.';
+        $('mMsg').textContent = !has ? 'Choose the test PDF on the Print tab first.' : gradePlace ? 'Drag a box around where you wrote the 1–4 grade.' : bp ? 'Click where the bubbles for ' + bp.cap.replace(/ \/\d+$/, '') + ' go (their top-left corner), in the margin or a clear space.' : add ? 'Draw another box for ' + itemLabel(add) + ', e.g. where its answer carries on.' : 'Drag a box around each question, answer space included.';
       }
       $('hideNames').checked = hideNames; $('mkVerHint').hidden = A.versions.length < 2;
       $('bubGradeRow').hidden = A.grade.mode !== 'hand' || A.mode === 'import'; $('bubHint').hidden = A.mode === 'import';
@@ -2404,7 +2409,7 @@
   $('viewerTurn').onclick = () => { if (!viewing) return; viewing.turn = ((viewing.turn || 0) + 90) % 360; save(); const sp = viewing; scanViewKey = ''; render(); openViewer(sp); };
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (!$('viewer').hidden) closeViewer(); else if (qAddTo){ qAddTo = null; render(); }
+    if (!$('viewer').hidden) closeViewer(); else if (qAddTo || gradePlace){ qAddTo = null; gradePlace = false; render(); }
   });
 
   /* ---------- saving the sorted pages ---------- */
@@ -2679,7 +2684,7 @@
      A box is cut from a scanned page by lining the scan up with the clean page: the scan is turned upright,
      its scale is taken from the page width (copiers scan the whole sheet), and the QR code's centre and tilt
      give the shift and the slight rotation. A page placed by hand, with no code read, is only turned. */
-  let qSel = null, qAddTo = null, mItem = null, hideNames = false;
+  let qSel = null, qAddTo = null, mItem = null, hideNames = false, gradePlace = false;
   const itemById = id => A.items.find(x => x.id === id);
   const itemLabel = it => (it.label || '').trim() || 'Q' + (A.items.indexOf(it) + 1);
   const maxOf = it => it && it.max > 0 ? it.max : 1;
@@ -2762,6 +2767,13 @@
       layer.appendChild(el);
     });
     renderBubbles(c, v);
+    const gb = gradeBoxOf(v);
+    if (gb && gb.page === page){
+      const el = document.createElement('div'); el.className = 'qb grade'; place(el, gb.r);
+      el.innerHTML = '<span class="tag"><span>Grade 1–4</span><button aria-label="Remove the grade box">×</button></span>';
+      el.querySelector('.tag button').onclick = e => { e.stopPropagation(); if (v.gradeBox) delete v.gradeBox; else delete A.versions[0].gradeBox; save(); render(); };
+      layer.appendChild(el);
+    }
     const d = c.querySelector('.draft'); d.hidden = !draft; if (draft) place(d, draft);
   }
 
@@ -3015,9 +3027,13 @@
   $('markMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === markMode) return; markMode = b.dataset.v; qAddTo = null; mKey = ''; $('scroller').scrollTop = 0; render(); });
   $('mPrev').onclick = () => goPage(page - 1);
   $('mNext').onclick = () => goPage(page + 1);
-  $('qAddCancel').onclick = () => { qAddTo = null; bubPlace = null; render(); };
-  $('bubGrade').onclick = () => { bubPlace = bubPlace === GRADE_ID ? null : GRADE_ID; qAddTo = null; markMode = 'box'; render(); };
+  $('qAddCancel').onclick = () => { qAddTo = null; bubPlace = null; gradePlace = false; render(); };
+  $('bubGrade').onclick = () => { bubPlace = bubPlace === GRADE_ID ? null : GRADE_ID; qAddTo = null; gradePlace = false; markMode = 'box'; render(); };
   $('readBub').onclick = () => { if (!bubBusy) readBubbles(); };
+  $('qGradeBox').onclick = () => {
+    if (A.grade.mode !== 'hand'){ A.grade.mode = 'hand'; save(); toast('The overall grade is now a 1–4 chosen by hand.'); }
+    gradePlace = true; qAddTo = null; bubPlace = null; markMode = 'box'; render();
+  };
   // Marked on paper: one "Total" question, a score out of the test's points, boxed where the mark was written.
   $('qTotal').onclick = () => {
     let it = A.items.find(x => x.total);
@@ -3029,7 +3045,7 @@
     if (!(max >= 1 && max <= 1000)){ toast('Points are a whole number from 1 to 1000.', 'err'); return; }
     if (!it){ it = { id:'q' + Date.now().toString(36) + randCode(3), label:'Total', total:true }; A.items.push(it); }
     it.kind = 'score'; it.max = max;
-    qSel = it.id; qAddTo = it.id; bubPlace = null; markMode = 'box'; save(); render();
+    qSel = it.id; qAddTo = it.id; bubPlace = null; gradePlace = false; markMode = 'box'; save(); render();
     toast('Now drag a box around where you wrote the mark.');
   };
   $('qReuse').onclick = () => {
@@ -3134,7 +3150,7 @@
     $('mMsg').textContent = done + ' of ' + rows.length + ' ' + (isG ? 'graded' : 'marked') + (done && !isG ? ' · ' + full + (isScore(it) ? ' full marks' : ' right') : '') + '.' +
       (bubN.length ? ' ' + bubN.length + ' read from bubbles' + (bubU ? ', ' + bubU + ' unclear' : '') + '.' : '');
     const RR = isG ? new Map(resultsOf(A).rows.map(r => [r.code, r])) : null;
-    const key = A.id + '|' + it.id + '|' + (isG ? '' : (it.kind || '') + (isOff(it) ? '' : maxOf(it))) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id))) + '|' + JSON.stringify(A.versions.map(v => bubblesOf(v).filter(b => b.item === (isG ? GRADE_ID : it.id))));
+    const key = A.id + '|' + it.id + '|' + (isG ? JSON.stringify(A.versions.map(gradeBoxOf)) : (it.kind || '') + (isOff(it) ? '' : maxOf(it))) + '|' + JSON.stringify(A.keys) + '|' + A.scanPages.length + '|' + rows.map(c => c.code + c.version + c.pages.map(p => p ? p.key + p.i + effRot(p) : '-').join()).join() + '|' + JSON.stringify(A.versions.map(v => qBoxesOf(v).filter(b => b.item === it.id))) + '|' + JSON.stringify(A.versions.map(v => bubblesOf(v).filter(b => b.item === (isG ? GRADE_ID : it.id))));
     if (key !== mKey){
       mKey = key; box.innerHTML = '';
       // The answer key's answer to this question, for each version that has one scanned.
@@ -3169,6 +3185,8 @@
         row.querySelector('.num').textContent = c.n;
         const v = verById(c.version), crops = row.querySelector('.crops');
         if (isG) crops.appendChild(Object.assign(document.createElement('span'), { className:'sofar' }));
+        const gb = isG && gradeBoxOf(v), gsp = gb && c.pages[gb.page];
+        if (gsp){ const im = document.createElement('img'); im.className = 'gcrop'; im.alt = 'The grade as written'; im.onclick = () => openViewer(gsp); im.style.width = Math.min(100, gb.r.w * 100 * 1.6) + '%'; cropImg(gsp, v, gb).then(u => { im.src = u; }, () => im.remove()); crops.appendChild(im); }
         const bs = isG ? [] : qBoxesOf(v).filter(b => b.item === it.id);
         if (!isG && !bs.length) crops.appendChild(Object.assign(document.createElement('span'), { className:'miss', textContent:'Not boxed on version ' + v.id + ' yet.' }));
         for (const b of bs){
@@ -4221,7 +4239,10 @@
       if (hand){
         const td = el('td', 'c'), sel = el('select', 'gsel'); sel.dataset.code = c.code; sel.setAttribute('aria-label', 'Grade for ' + (studentOf(c) || 'copy ' + c.n));
         sel.innerHTML = '<option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option>';
-        sel.value = A.levels[c.code] ? String(A.levels[c.code]) : ''; td.appendChild(sel); tr.appendChild(td);
+        sel.value = A.levels[c.code] ? String(A.levels[c.code]) : '';
+        const gv = verById(c.version), gb = gradeBoxOf(gv), sc3 = scanned.get(c.code), gsp = gb && sc3 && sc3.pages[gb.page];
+        if (gsp){ const im = el('img', 'tcrop'); im.alt = 'The grade as written'; im.title = 'Click to see the whole page'; cropImg(gsp, gv, gb).then(u => { im.src = u; }, () => im.remove()); im.onclick = () => openViewer(gsp); td.appendChild(im); }
+        td.appendChild(sel); tr.appendChild(td);
       } else if (map){ const g = gradeOf(A, sc.r); tr.appendChild(el('td', 'c tot gr ' + gradeBand(g), g == null ? '–' : String(g))); }
     }
     wrap.appendChild(t); card.appendChild(wrap);
