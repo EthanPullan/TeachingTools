@@ -242,6 +242,10 @@
     .rep .score{font-size:16pt;font-weight:700;margin:0 0 12pt;}
     .rep table{border-collapse:collapse;min-width:60%;} .rep td{border-bottom:1px solid #999;padding:4pt 10pt 4pt 0;font-size:12pt;}
     .rep td.no{font-weight:700;} .rep tr.gt td{font-weight:700;}
+    .sum{font-family:Helvetica, Arial, sans-serif;color:#000;padding:6mm 2mm;}
+    .sum h1{font-size:20pt;margin:0 0 2pt;} .sum .meta{font-size:10pt;margin:0 0 4pt;color:#333;} .sum .figs{font-size:13pt;font-weight:700;margin:6pt 0 8pt;white-space:pre-wrap;}
+    .sum h2{font-size:11pt;margin:8pt 0 2pt;} .sum-block{page-break-inside:avoid;break-inside:avoid;} .sum .chart{max-width:125mm;}
+    .sum .legend{font-size:9pt;}
   }
   /* scans */
   .views{display:inline-flex;}
@@ -278,6 +282,33 @@
   .chart .dot{fill:var(--board);stroke:#fff;stroke-width:2;pointer-events:none;}
   .chart text{pointer-events:none;}
   .chart text.lbl{fill:var(--ink);font-weight:700;}
+  .chart text.qn{fill:var(--ink);}
+  .linkish{border:none;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;}
+  .linkish:hover,.linkish[aria-pressed=true]{text-decoration-color:var(--board);color:var(--board);font-weight:600;}
+  .chart .line{fill:none;stroke:var(--board);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none;}
+  .chart .hit:hover + .dot,.chart .hit:focus + .dot{fill:var(--board-line);}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:6px 0 2px;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .legend i{width:12px;height:12px;border-radius:3px;display:inline-block;}
+  .seg.mini{display:inline-flex;margin:6px 0 0;}
+  .seg.mini button{padding:3px 10px;font-size:12px;white-space:nowrap;}
+  svg.spark{width:84px;height:22px;display:block;margin:0 auto;overflow:visible;}
+  svg.spark polyline{fill:none;stroke:var(--board);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;}
+  svg.spark circle{fill:var(--board);}
+  .present{position:fixed;inset:0;z-index:900;background:#fff;display:flex;flex-direction:column;}
+  .pr-slide{flex:1;overflow:auto;padding:4vh 6vw 2vh;display:flex;flex-direction:column;align-items:center;}
+  .pr-slide > div{margin:auto 0;}
+  .pr-slide h2{font-size:clamp(26px,4vw,44px);margin:0 0 4px;text-align:center;letter-spacing:-.01em;}
+  .pr-slide .pr-sub{font-size:clamp(14px,1.6vw,20px);color:var(--muted);margin:0 0 2vh;text-align:center;}
+  .pr-slide .chart{max-width:min(1100px,100%);}
+  .pr-hero{font-size:clamp(72px,14vw,170px);font-weight:700;line-height:1;margin:3vh 0 1vh;color:var(--board);}
+  .pr-hero-lab{font-size:clamp(16px,2vw,24px);color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:700;}
+  .pr-slide .tiles{width:min(900px,100%);margin-top:5vh;display:flex;flex-wrap:wrap;justify-content:center;}
+  .pr-slide .tile{min-width:150px;}
+  .pr-slide .tile .val{font-size:clamp(22px,3vw,36px);}
+  .pr-slide .tile .lab{font-size:clamp(11px,1.1vw,14px);}
+  .pr-bar{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px;border-top:1px solid var(--line);}
+  .pr-count{font-family:var(--mono);font-size:13px;color:var(--muted);min-width:60px;text-align:center;}
   .tip{position:fixed;z-index:950;pointer-events:none;background:var(--ink);color:#fff;border-radius:7px;padding:6px 9px;font-size:12px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.2);max-width:260px;}
   .tip b{font-family:var(--mono);font-size:13px;}
   .ctable.st td.n,.ctable.st th.n{text-align:right;font-family:var(--mono);white-space:nowrap;}
@@ -646,6 +677,8 @@
           <button data-v="stats">Statistics</button>
           <button data-v="year">The year</button>
         </div>
+        <div class="spacer"></div>
+        <button class="btn small" id="presentBtn" title="Show the class results full screen, without names (arrow keys to step, Esc to leave)">⛶ Present</button>
       </div>
       <div class="scroller" id="scroller">
         <div class="empty" id="empty"><div>Choose the test PDF. Then drag a box over the <b>Name:</b> line on the page, and every copy gets its student's name there.</div></div>
@@ -658,6 +691,10 @@
   </div>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-label="Scanned page"><img alt=""><div class="cap"><span id="viewerCap"></span><button class="btn small" id="viewerTurn">Turn ↻</button><button class="btn small" id="viewerClose">Close</button></div></div>
+<div class="present" id="present" hidden role="dialog" aria-modal="true" aria-label="Class results">
+  <div class="pr-slide" id="prSlide"></div>
+  <div class="pr-bar"><button class="btn small" id="prPrev" aria-label="Previous">‹</button><span class="pr-count" id="prCount"></span><button class="btn small" id="prNext" aria-label="Next">›</button><button class="btn small" id="prClose">Close · Esc</button></div>
+</div>
 <div id="printArea"></div>
 <div class="toast-wrap" id="toasts"></div>
 
@@ -3468,7 +3505,7 @@
      A student is matched across assessments by name (letter case and extra spaces ignored), as the class
      lists hold names only. A score is questions right out of the questions marked; one still being marked
      says so. */
-  let resMode = 'one';
+  let resMode = 'one', yearPick = null;   // yearPick: a student's normalised name, for their own line in the year view
   const normName = n => n.replace(/\s+/g, ' ').trim().toLowerCase();
   function resultsOf(a){
     const items = a.items || [], marks = a.marks || {}, rows = new Map(), outOf = items.reduce((s, it) => s + maxOf(it), 0);
@@ -3648,6 +3685,165 @@
     }
     return svg;
   }
+  /* ---------- More charts: questions, grades, classes, the year ----------
+     All hand-built SVG in the same style as the two above: thin bars rounded at the data end, 2px lines, dots with
+     a white ring, a dashed reference line for an average, a tooltip on every mark (hover or keyboard). Several
+     versions get the validated categorical colours (with a legend); everything else is the one board green. */
+  const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+  let qOrder = 'hard';   // the question chart: 'hard' (lowest share first) or 'test' (the test's order)
+  const hBar = (x0, y0, w, h) => { const r = Math.min(4, w, h / 2);   // a bar along x, square at the baseline, rounded at its end
+    return w <= 0 ? '' : 'M' + x0 + ',' + y0 + 'H' + (x0 + w - r) + 'Q' + (x0 + w) + ',' + y0 + ' ' + (x0 + w) + ',' + (y0 + r) + 'V' + (y0 + h - r) + 'Q' + (x0 + w) + ',' + (y0 + h) + ' ' + (x0 + w - r) + ',' + (y0 + h) + 'H' + x0 + 'Z'; };
+  const vBar = (x0, base, w, h) => { const r = Math.min(4, h, w / 2), y0 = base - h;
+    return h <= 0 ? '' : 'M' + x0 + ',' + base + 'V' + (y0 + r) + 'Q' + x0 + ',' + y0 + ' ' + (x0 + r) + ',' + y0 + 'H' + (x0 + w - r) + 'Q' + (x0 + w) + ',' + y0 + ' ' + (x0 + w) + ',' + (y0 + r) + 'V' + base + 'Z'; };
+  const clip = (t, n) => t.length > n ? t.slice(0, Math.max(1, n - 1)) + '…' : t;
+  function legendOf(items){ const d = document.createElement('div'); d.className = 'legend';
+    for (const [name, col, dashed] of items){ const sp = document.createElement('span'), i = document.createElement('i');
+      if (dashed){ i.style.cssText = 'height:0;border-top:2px dashed ' + col + ';border-radius:0;width:16px'; } else i.style.background = col;
+      sp.appendChild(i); sp.appendChild(document.createTextNode(name)); d.appendChild(sp); }
+    return d; }
+  // How each question went: the average share of its points (right, for ✓/✗ ones), from the students it is marked for.
+  function questionShares(a){
+    const R = resultsOf(a), vers = [...new Set(R.rows.map(r => r.version))].sort();
+    const qs = R.items.map((it, j) => {
+      const share = rows => { const rs = rows.filter(r => r.got[j] != null); return rs.length ? { p:mean(rs.map(r => r.pts[j])) / maxOf(it), n:rs.length } : null; };
+      const byVer = {}; for (const v of vers) byVer[v] = share(R.rows.filter(r => r.version === v));
+      return { it, j, all:share(R.rows), byVer };
+    }).filter(q => q.all);
+    return { qs, vers:(a.versions || []).length > 1 && vers.length > 1 ? vers : [] };
+  }
+  function questionChart(a, order){
+    const { qs, vers } = questionShares(a), multi = vers.length > 1;
+    if (!qs.length) return null;
+    const list = order === 'hard' ? qs.slice().sort((x, y) => x.all.p - y.all.p || x.j - y.j) : qs;
+    const bar = multi ? Math.max(6, Math.min(12, Math.floor(26 / vers.length))) : 16, band = (multi ? vers.length * (bar + 2) - 2 : bar) + 10;
+    const W = 640, L = 96, Rm = 44, T = 8, B = 24, pw = W - L - Rm, H = T + list.length * band + B, X = p => L + p * pw;
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How each question went' });
+    for (let p = 0; p <= 1.0001; p += 0.25){ svgEl('line', { x1:X(p), x2:X(p), y1:T, y2:H - B, class:p ? 'grid' : 'axis' }, svg); svgText(svg, X(p), H - B + 16, Math.round(p * 100) + '%', { 'text-anchor':'middle' }); }
+    list.forEach((q, i) => {
+      const y = T + i * band + 5, name = itemLabel(q.it);
+      svgText(svg, L - 8, y + (band - 10) / 2 + 4, clip(name, 13), { 'text-anchor':'end', class:'qn' });
+      const hit = svgEl('rect', { x:0, y:y - 5, width:W, height:band, class:'hit', tabindex:0 }, svg);
+      const g = svgEl('g', {}, svg);
+      if (!multi){
+        svgEl('path', { d:hBar(L, y, q.all.p * pw, bar), class:'mark' }, g);
+        svgText(svg, X(q.all.p) + 5, y + bar / 2 + 4, Math.round(q.all.p * 100) + '%', { 'text-anchor':'start', class:'lbl' });
+      } else vers.forEach((v, k) => { const x = q.byVer[v]; if (x) svgEl('path', { d:hBar(L, y + k * (bar + 2), x.p * pw, bar), fill:SERIES[k % SERIES.length] }, g); });
+      tipOn(hit, [name, Math.round(q.all.p * 100) + '% ' + (isScore(q.it) || maxOf(q.it) > 1 ? 'of the points' : 'right') + ' · ' + plural(q.all.n, 'student')]
+        .concat(vers.map(v => 'Version ' + v + ': ' + (q.byVer[v] ? Math.round(q.byVer[v].p * 100) + '% · ' + plural(q.byVer[v].n, 'student') : 'none marked'))));
+    });
+    if (!multi) return svg;
+    const wrap = document.createElement('div'); wrap.appendChild(legendOf(vers.map((v, k) => ['Version ' + v, SERIES[k % SERIES.length]]))); wrap.appendChild(svg);
+    return wrap;
+  }
+  // Grades: how many students got each level, for an assessment that gives a 1–4.
+  function gradeCounts(a){ if (!graded(a)) return null; const rows = resultsOf(a).rows, n = [1, 2, 3, 4].map(g => rows.filter(r => r.grade === g).length); return n.some(Boolean) ? n : null; }
+  function gradeChart(a){
+    const n = gradeCounts(a); if (!n) return null;
+    const W = 640, H = 200, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B, total = n.reduce((x, y) => x + y, 0);
+    const top = Math.max(1, ...n), step = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / step) * step;
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each grade' });
+    for (let t = 0; t <= yMax; t += step){ const y = T + ph - t / yMax * ph; svgEl('line', { x1:L, x2:W - Rm, y1:y, y2:y, class:t ? 'grid' : 'axis' }, svg); svgText(svg, L - 6, y + 4, t, { 'text-anchor':'end' }); }
+    const slot = pw / 4, bw = 24;
+    n.forEach((c, i) => {
+      const cx = L + slot * (i + 0.5), h = c / yMax * ph;
+      const hit = svgEl('rect', { x:L + slot * i, y:T, width:slot, height:ph, class:'hit', tabindex:0 }, svg);
+      svgEl('path', { d:vBar(cx - bw / 2, T + ph, bw, h), class:'mark' }, svg);
+      svgText(svg, cx, T + ph - h - 6, c, { 'text-anchor':'middle', class:'lbl' });
+      svgText(svg, cx, H - B + 16, 'Grade ' + (i + 1), { 'text-anchor':'middle' });
+      tipOn(hit, ['Grade ' + (i + 1), plural(c, 'student') + ' · ' + Math.round(c / total * 100) + '%']);
+    });
+    return svg;
+  }
+  // Classes: which class each student is in, from the import batch, the Class Lists, or the class the copies were printed for.
+  function classGroups(a){
+    const R = resultsOf(a), byCode = new Map((a.copies || []).map(c => [c.code, c])), out = new Map();
+    for (const r of R.rows){
+      if (r.marked !== r.total || !r.total) continue;
+      const c = byCode.get(r.code), k = r.name ? normName(r.name) : '';
+      const cls = (c && c.cls) || (k && (rosters.find(x => x.students.some(n => normName(n) === k)) || {}).name) || (a.roster && a.roster.name) || 'No class';
+      if (!out.has(cls)) out.set(cls, []);
+      out.get(cls).push({ r, p:pct(r.score, r.outOf) });
+    }
+    return [...out.entries()].map(([name, rs]) => ({ name, rs, mean:mean(rs.map(x => x.p)) })).sort((x, y) => cmp(x.name, y.name));
+  }
+  function classChart(groups){
+    if (groups.length < 2) return null;
+    const band = 46, W = 640, L = 120, Rm = 20, T = 8, B = 24, pw = W - L - Rm, H = T + groups.length * band + B, X = p => L + p / 100 * pw;
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'Each class: every student’s % and the class average' });
+    for (let p = 0; p <= 100; p += 25){ svgEl('line', { x1:X(p), x2:X(p), y1:T, y2:H - B, class:p ? 'grid' : 'axis' }, svg); svgText(svg, X(p), H - B + 16, p + '%', { 'text-anchor':'middle' }); }
+    groups.forEach((g, i) => {
+      const cy = T + i * band + band / 2;
+      svgText(svg, L - 10, cy - 2, clip(g.name, 16), { 'text-anchor':'end', class:'qn' });
+      svgText(svg, L - 10, cy + 12, plural(g.rs.length, 'student'), { 'text-anchor':'end' });
+      // Students on the same % stack a little apart, so each can be found.
+      const seen = new Map();
+      for (const x of g.rs.slice().sort((a, b) => a.p - b.p)){
+        const k = Math.round(x.p / 2), m = seen.get(k) || 0; seen.set(k, m + 1);
+        const cx = X(x.p), dy = (m % 2 ? 1 : -1) * Math.ceil(m / 2) * 7, cyy = cy + Math.max(-band / 2 + 6, Math.min(band / 2 - 6, dy));
+        const hit = svgEl('circle', { cx, cy:cyy, r:9, class:'hit', tabindex:0 }, svg);
+        svgEl('circle', { cx, cy:cyy, r:4, class:'dot' }, svg);
+        tipOn(hit, [hideNames || presenting ? 'A student' : x.r.name || 'Copy ' + x.r.n, x.p + '%', g.name]);
+      }
+      const mx = X(g.mean);
+      svgEl('line', { x1:mx, x2:mx, y1:cy - band / 2 + 4, y2:cy + band / 2 - 4, class:'ref', style:'stroke-dasharray:6 4;stroke-width:1.5' }, svg);
+      svgText(svg, mx + 5, cy - band / 2 + 12, 'avg ' + Math.round(g.mean) + '%', { 'text-anchor':'start', class:'lbl' });
+    });
+    return svg;
+  }
+  // A line across the year's assessments (equally spaced, oldest first), with an optional dashed comparison line.
+  function yearLine(points, ref, what){
+    const W = 640, H = 230, L = 40, Rm = 54, T = 16, B = 40, pw = W - L - Rm, ph = H - T - B, n = points.length;
+    const X = i => L + (n === 1 ? pw / 2 : i / (n - 1) * pw), Y = p => T + ph - p / 100 * ph;
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':what });
+    for (let p = 0; p <= 100; p += 25){ svgEl('line', { x1:L, x2:W - Rm, y1:Y(p), y2:Y(p), class:p ? 'grid' : 'axis' }, svg); svgText(svg, L - 6, Y(p) + 4, p + '%', { 'text-anchor':'end' }); }
+    const every = Math.ceil(n / 6), room = Math.max(6, Math.floor((n === 1 ? pw : pw / Math.max(1, (n - 1) / every)) / 7));
+    points.forEach((pt, i) => { if (i % every === 0 || i === n - 1) svgText(svg, X(i), H - B + 16, clip(pt.label, room), { 'text-anchor':'middle' }); });
+    const path = vals => { let d = '', on = false; vals.forEach((v, i) => { if (v == null){ on = false; return; } d += (on ? 'L' : 'M') + X(i) + ',' + Y(v); on = true; }); return d; };
+    if (ref){ svgEl('path', { d:path(ref.map(r => r.v)), class:'ref', fill:'none', style:'stroke-dasharray:6 4;stroke-width:1.5' }, svg); }
+    svgEl('path', { d:path(points.map(p => p.v)), class:'line' }, svg);
+    points.forEach((pt, i) => {
+      if (pt.v == null) return;
+      const hit = svgEl('circle', { cx:X(i), cy:Y(pt.v), r:11, class:'hit', tabindex:0 }, svg);
+      svgEl('circle', { cx:X(i), cy:Y(pt.v), r:4, class:'dot' }, svg);
+      tipOn(hit, [pt.title, pt.v + '%' + (pt.note ? ' · ' + pt.note : '')].concat(ref && ref[i] && ref[i].v != null ? ['Class average ' + ref[i].v + '%'] : []));
+    });
+    const last = points.map((p, i) => [p, i]).filter(([p]) => p.v != null).pop();
+    if (last) svgText(svg, X(last[1]) + 9, Y(last[0].v) + 4, last[0].v + '%', { 'text-anchor':'start', class:'lbl' });
+    return svg;
+  }
+  function sparkline(vals){
+    const pts = vals.map((v, i) => [i, v]).filter(([, v]) => v != null);
+    if (pts.length < 2) return null;
+    const n = vals.length, W = 84, H = 22, X = i => 3 + i / Math.max(1, n - 1) * (W - 6), Y = v => H - 3 - v / 100 * (H - 6);
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'spark', role:'img', 'aria-label':'Trend: ' + pts.map(([, v]) => v + '%').join(', ') });
+    svgEl('polyline', { points:pts.map(([i, v]) => X(i) + ',' + Y(v)).join(' ') }, svg);
+    const [li, lv] = pts[pts.length - 1]; svgEl('circle', { cx:X(li), cy:Y(lv), r:2.5 }, svg);
+    return svg;
+  }
+  // The class's headline figures, from the students with every question marked (no names).
+  function headline(a){
+    const R = resultsOf(a), full = R.rows.filter(r => r.total && r.marked === r.total), ps = full.map(r => pct(r.score, r.outOf)).sort((x, y) => x - y);
+    if (!ps.length) return null;
+    const med = ps.length % 2 ? ps[(ps.length - 1) / 2] : (ps[ps.length / 2 - 1] + ps[ps.length / 2]) / 2, gs = full.map(r => r.grade).filter(g => g != null);
+    return { n:full.length, all:R.rows.length, avg:Math.round(mean(ps)), med:Math.round(med), lo:ps[0], hi:ps[ps.length - 1], grade:gs.length ? mean(gs) : null };
+  }
+
+  // The question bars, grades and classes: shown on Statistics even before every question is marked.
+  function moreCards(wrap, el){
+    const qc = questionChart(A, qOrder);
+    if (qc){
+      const c = el('div', 'card'); wrap.appendChild(c);
+      c.appendChild(el('h3', '', 'How each question went'));
+      c.appendChild(el('p', 'sub', 'The share of the points on each question (right, for ✓/✗ ones), from every student it is marked for.'));
+      const seg = el('div', 'seg mini'); seg.id = 'qOrder';
+      for (const [v, t] of [['hard', 'Hardest first'], ['test', 'Test order']]){ const b = el('button', v === qOrder ? 'active' : '', t); b.dataset.v = v; seg.appendChild(b); }
+      c.appendChild(seg); c.appendChild(qc);
+    }
+    const gc = gradeChart(A);
+    if (gc){ const c = el('div', 'card'); wrap.appendChild(c); c.appendChild(el('h3', '', 'Grades')); c.appendChild(el('p', 'sub', 'How many students got each grade.')); c.appendChild(gc); }
+    const groups = classGroups(A), cc = classChart(groups);
+    if (cc){ const c = el('div', 'card'); wrap.appendChild(c); c.appendChild(el('h3', '', 'Classes')); c.appendChild(el('p', 'sub', 'Each dot is a student with every question marked; the dashed line is the class average. Classes come from the import, your Class Lists, or the class the copies were printed for.')); c.appendChild(cc); }
+  }
   function renderStats(box, el){
     const S = statsOf(A), multi = A.versions.length > 1;
     const wrap = el('div', 'st-cards'); box.appendChild(wrap);
@@ -3655,6 +3851,7 @@
     head.appendChild(el('h3', '', 'Statistics · ' + (A.title.trim() || 'Untitled') + (A.date ? ' · ' + A.date : '')));
     if (!S.ready){
       head.appendChild(el('p', 'sub', S.k ? 'Statistics need at least 2 students with every question marked. ' + plural(S.n, 'student') + ' so far.' : 'Box the questions and mark them on the Mark tab first.'));
+      moreCards(wrap, el);
       return;
     }
     head.appendChild(el('p', 'sub', 'From the ' + plural(S.n, 'student') + ' with every question marked' + (S.all > S.n ? ' (' + (S.all - S.n) + ' still being marked are left out)' : '') + '.' +
@@ -3677,11 +3874,12 @@
      ['Error of measurement', 'About how far a student’s score could move on another day from chance alone (±1 is roughly two in three times).'],
      ['Versions', 'The difference in average % between versions, with d (the difference in standard deviations): under 0.2 small, around 0.5 medium, 0.8 and up large. With small groups a difference can be chance.']].forEach(([t, d]) => { dl.appendChild(el('dt', '', t)); dl.appendChild(el('dd', '', d)); });
     head.appendChild(how);
-    const row = el('div', 'row'); const csv = el('button', 'btn small', 'Question statistics as a spreadsheet (CSV)'); csv.id = 'csvStats'; row.appendChild(csv); head.appendChild(row);
+    const row = el('div', 'row'); const csv = el('button', 'btn small', 'Question statistics as a spreadsheet (CSV)'); csv.id = 'csvStats'; const sumB = el('button', 'btn small', '🖨 Print a class summary'); sumB.id = 'printSummary'; sumB.onclick = () => printSummary(); row.appendChild(sumB); row.appendChild(csv); head.appendChild(row);
 
     const c1 = el('div', 'card'); wrap.appendChild(c1);
     c1.appendChild(el('h3', '', 'Scores')); c1.appendChild(el('p', 'sub', 'How many students got each score. Hover or tab to a column for its count.'));
     c1.appendChild(scoreChart(S));
+    moreCards(wrap, el);
 
     const c2 = el('div', 'card'); wrap.appendChild(c2);
     c2.appendChild(el('h3', '', 'Questions'));
@@ -3747,6 +3945,7 @@
   function renderResults(){
     const box = $('resView'); box.innerHTML = '';
     $('resMode').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === resMode));
+    $('presentBtn').hidden = resMode === 'year';
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
     if (resMode === 'stats') return renderStats(box, el);
     if (resMode === 'one'){
@@ -3828,14 +4027,39 @@
       people.get(k).scores.set(a.id, r);
     }
     const shown = res.filter(([a]) => [...people.values()].some(p => p.scores.has(a.id)) || !cls);
+    // The class average on each assessment (students with every question marked), then one student's line if picked.
+    const pOf = (p, a) => { const r = p.scores.get(a.id); return r && r.marked === r.total ? pct(r.score, r.outOf) : null; };
+    const avgPts = shown.map(([a]) => { const vs = [...people.values()].map(p => pOf(p, a)).filter(v => v != null);
+      return { label:a.title.trim() || 'Untitled', title:(a.title.trim() || 'Untitled') + (a.date ? ' · ' + a.date : ''), v:vs.length ? Math.round(mean(vs)) : null, note:plural(vs.length, 'student') }; });
+    const picked = yearPick && people.get(yearPick);
+    if (!picked) yearPick = null;
+    if (shown.length){
+      const yc = el('div', 'card');
+      if (picked){
+        const hd = el('div', 'row'); hd.style.cssText = 'margin:0;justify-content:space-between;align-items:center';
+        hd.appendChild(el('h3', '', hideNames ? 'One student across the year' : picked.name + ' across the year'));
+        const x = el('button', 'btn small', 'Back to the class'); x.id = 'yearPickClose'; hd.appendChild(x); yc.appendChild(hd);
+        yc.appendChild(el('p', 'sub', 'Their % on each assessment, with the class average dashed. Hover or tab to a dot for the figures.'));
+        yc.appendChild(legendOf([[hideNames ? 'This student' : picked.name, 'var(--board)'], ['Class average', 'var(--muted)', true]]));
+        yc.appendChild(yearLine(shown.map(([a], i) => ({ label:avgPts[i].label, title:avgPts[i].title, v:pOf(picked, a), note:(r => r && r.grade != null ? 'grade ' + r.grade : '')(picked.scores.get(a.id)) })), avgPts, 'One student’s % across the year'));
+      } else {
+        yc.appendChild(el('h3', '', 'Class average across the year'));
+        yc.appendChild(el('p', 'sub', 'The average % on each assessment' + (cls ? ' for ' + cls.name : '') + '. Click a student’s name below to see theirs.'));
+        yc.appendChild(yearLine(avgPts, null, 'The class average across the year'));
+      }
+      box.appendChild(yc);
+    }
     const wrap = el('div'); wrap.style.overflowX = 'auto';
     const t = el('table', 'ctable res'), hr = t.createTHead().insertRow();
     hr.appendChild(el('th', '', 'Student'));
     for (const [a] of shown){ const th = el('th', 'c', a.title.trim() || 'Untitled'); th.appendChild(el('small', '', a.date || '')); hr.appendChild(th); }
-    hr.appendChild(el('th', 'c', 'Average'));
+    hr.appendChild(el('th', 'c', 'Average')); hr.appendChild(el('th', 'c', 'Trend'));
     const tb = t.createTBody();
-    for (const p of [...people.values()].sort((x, y) => cmp(x.name, y.name))){
-      const tr = tb.insertRow(); tr.appendChild(el('td', '', hideNames ? '—' : p.name));
+    for (const [key, p] of [...people.entries()].sort((x, y) => cmp(x[1].name, y[1].name))){
+      const tr = tb.insertRow(), nt = el('td');
+      const nb = el('button', 'linkish', hideNames ? '—' : p.name); nb.dataset.student = key; nb.title = 'See this student across the year';
+      if (key === yearPick) nb.setAttribute('aria-pressed', 'true');
+      nt.appendChild(nb); tr.appendChild(nt);
       const ps = [];
       for (const [a] of shown){
         const r = p.scores.get(a.id), v = r && r.marked === r.total ? pct(r.score, r.outOf) : null, gd = graded(a);
@@ -3848,6 +4072,7 @@
       }
       const av = ps.length ? Math.round(ps.reduce((x, y) => x + y, 0) / ps.length) : null;
       tr.appendChild(el('td', 'c tot ' + band(av), av == null ? '–' : av + '%'));
+      const tt = el('td', 'c'), sl = sparkline(shown.map(([a]) => pOf(p, a))); if (sl) tt.appendChild(sl); else tt.textContent = '·'; tr.appendChild(tt);
     }
     wrap.appendChild(t); card.appendChild(wrap); box.appendChild(card);
   }
@@ -3874,6 +4099,9 @@
     save(); render();
   });
   $('resView').addEventListener('click', e => {
+    const ob = e.target.closest('#qOrder button'); if (ob){ qOrder = ob.dataset.v; render(); return; }
+    const sb = e.target.closest('[data-student]'); if (sb){ yearPick = yearPick === sb.dataset.student ? null : sb.dataset.student; render(); return; }
+    if (e.target.closest('#yearPickClose')){ yearPick = null; render(); return; }
     const td = e.target.closest('td.mk'); if (!td) return;
     mItem = td.dataset.item; mKey = ''; view = 'mark'; markMode = 'mark'; render();
   });
@@ -3938,6 +4166,88 @@
     setTimeout(() => window.print(), 50);
   };
   window.addEventListener('afterprint', () => document.body.classList.remove('printing-reports'));
+
+  /* ---------- Present: this assessment's class results full screen, for the projector. Never shows a name. ---------- */
+  let presenting = false, prSlides = [], prAt = 0;
+  const mkEl = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+  function figureTiles(h){
+    const tiles = mkEl('div', 'tiles');
+    const tile = (lab, val) => { const t = mkEl('div', 'tile'); t.appendChild(mkEl('div', 'lab', lab)); t.appendChild(mkEl('div', 'val', val)); tiles.appendChild(t); };
+    tile('Students', String(h.n)); tile('Median', h.med + '%'); tile('Highest', h.hi + '%'); tile('Lowest', h.lo + '%');
+    if (h.grade != null) tile('Average grade', fx(h.grade, 1));
+    return tiles;
+  }
+  function presentSlides(){
+    const slides = [], title = A.title.trim() || 'Untitled', h = headline(A);
+    const mk = (head, sub, body) => { const d = mkEl('div'); d.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:100%'; d.appendChild(mkEl('h2', '', head)); if (sub) d.appendChild(mkEl('p', 'pr-sub', sub)); if (body) d.appendChild(body); return d; };
+    if (h){
+      const body = mkEl('div'); body.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:100%';
+      body.appendChild(mkEl('div', 'pr-hero-lab', 'Class average')); body.appendChild(mkEl('div', 'pr-hero', h.avg + '%')); body.appendChild(figureTiles(h));
+      slides.push(mk(title, (A.date ? A.date + ' · ' : '') + plural(h.n, 'student') + ' with every question marked', body));
+    }
+    const S = statsOf(A);
+    if (S.ready) slides.push(mk('How the scores spread', 'How many students got each score', scoreChart(S)));
+    const qc = questionChart(A, qOrder); if (qc) slides.push(mk('How each question went', qOrder === 'hard' ? 'The share of the points on each question, hardest first' : 'The share of the points on each question, in test order', qc));
+    const gc = gradeChart(A); if (gc) slides.push(mk('Grades', 'How many students got each grade', gc));
+    const cc = classChart(classGroups(A)); if (cc) slides.push(mk('Classes', 'Each dot is a student; the dashed line is the class average', cc));
+    return slides;
+  }
+  function showSlide(i){
+    prAt = Math.max(0, Math.min(prSlides.length - 1, i));
+    $('prSlide').innerHTML = ''; $('prSlide').appendChild(prSlides[prAt]);
+    $('prCount').textContent = (prAt + 1) + ' / ' + prSlides.length;
+    $('prPrev').disabled = prAt === 0; $('prNext').disabled = prAt === prSlides.length - 1;
+  }
+  function openPresent(){
+    presenting = true;
+    prSlides = presentSlides();
+    if (!prSlides.length){ presenting = false; toast('Nothing to show yet: mark some answers first.'); return; }
+    $('present').hidden = false; showSlide(0); $('prNext').focus();
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  }
+  function closePresent(){
+    if (!presenting) return;
+    presenting = false; $('present').hidden = true; prSlides = []; if (tipEl) tipEl.hidden = true;
+    if (document.fullscreenElement && document.exitFullscreen && !document.body.classList.contains('fullmark')) document.exitFullscreen().catch(() => {});
+    $('presentBtn').focus();
+  }
+  $('presentBtn').onclick = () => openPresent();
+  $('prPrev').onclick = () => showSlide(prAt - 1);
+  $('prNext').onclick = () => showSlide(prAt + 1);
+  $('prClose').onclick = () => closePresent();
+  document.addEventListener('keydown', e => {
+    if (!presenting) return;
+    const k = e.key;
+    if (k === 'Escape'){ e.preventDefault(); closePresent(); }
+    else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.target.closest('button'))){ e.preventDefault(); showSlide(prAt + 1); }
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp'){ e.preventDefault(); showSlide(prAt - 1); }
+    else if (k === 'Home'){ e.preventDefault(); showSlide(0); }
+    else if (k === 'End'){ e.preventDefault(); showSlide(prSlides.length - 1); }
+    else return;
+    e.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && presenting) closePresent(); });
+
+  /* ---------- A one-page class summary to print: the figures and the charts, no names ---------- */
+  function printSummary(){
+    const h = headline(A); if (!h){ toast('Nothing to summarise yet: mark every question for some students first.', 'err'); return; }
+    const area = $('printArea'); area.innerHTML = '';
+    const sec = mkEl('section', 'sum');
+    sec.appendChild(mkEl('h1', '', A.title.trim() || 'Assessment'));
+    sec.appendChild(mkEl('p', 'meta', (A.date ? A.date + ' · ' : '') + plural(h.n, 'student') + ' with every question marked' + (h.all > h.n ? ' (' + (h.all - h.n) + ' still being marked)' : '') + ' · out of ' + resultsOf(A).outOf));
+    const fig = mkEl('p', 'figs', 'Average ' + h.avg + '%   ·   Median ' + h.med + '%   ·   Highest ' + h.hi + '%   ·   Lowest ' + h.lo + '%' + (h.grade != null ? '   ·   Average grade ' + fx(h.grade, 1) : ''));
+    sec.appendChild(fig);
+    const S = statsOf(A);
+    if (S.ready) sec.appendChild(mkEl('p', 'meta', 'Reliability (' + S.relName + ') ' + fx(S.kr20, 2) + ' · spread (SD) ' + fx(S.sd, 1) + ' points'));
+    const block = (head, chart) => { if (!chart) return; const b = mkEl('div', 'sum-block'); b.appendChild(mkEl('h2', '', head)); b.appendChild(chart); sec.appendChild(b); };
+    if (S.ready) block('How the scores spread', scoreChart(S));
+    block('How each question went' + (qOrder === 'hard' ? ' (hardest first)' : ''), questionChart(A, qOrder));
+    block('Grades', gradeChart(A));
+    const was = presenting; presenting = true; block('Classes', classChart(classGroups(A))); presenting = was;
+    area.appendChild(sec);
+    document.body.classList.add('printing-reports');
+    setTimeout(() => window.print(), 50);
+  }
 
   // ---------- the views
   $('views').addEventListener('click', e => {
