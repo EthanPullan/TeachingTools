@@ -284,6 +284,10 @@
   .chart .grid{stroke:var(--grid-line);stroke-width:1;}
   .chart .ref{stroke:var(--muted);stroke-width:1;}
   .chart .mark{fill:var(--board);pointer-events:none;}
+  .chart .lv{pointer-events:none;}
+  .ov-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 6px;font-size:12.5px;}
+  .ov-row .cuts{margin-top:0;}
+  .ov-row .seg.mini{margin:0;}
   .chart .hit{fill:transparent;cursor:default;outline:none;}
   .chart .hit:hover + .mark,.chart .hit:focus + .mark{fill:var(--board-line);}
   .chart .hit:focus-visible{stroke:var(--accent);stroke-width:2;}
@@ -611,10 +615,11 @@
         </select>
         <div id="cutsBox" hidden>
           <div class="cuts">
-            <label>2 from <input type="number" id="cut0" min="1" max="100" step="1">%</label>
-            <label>3 from <input type="number" id="cut1" min="1" max="100" step="1">%</label>
-            <label>4 from <input type="number" id="cut2" min="1" max="100" step="1">%</label>
+            <label>2 from <input type="number" id="cut0" min="1" max="100" step="1"><span class="cu">%</span></label>
+            <label>3 from <input type="number" id="cut1" min="1" max="100" step="1"><span class="cu">%</span></label>
+            <label>4 from <input type="number" id="cut2" min="1" max="100" step="1"><span class="cu">%</span></label>
           </div>
+          <div class="seg mini cut-unit" id="cutUnit" role="group" aria-label="Cut-offs in"><button data-u="pct">%</button><button data-u="pts">Points</button></div>
         </div>
         <p class="hint" id="gradeHint"></p>
         <div class="row"><button class="btn wide" id="printReports"><span class="ic">🖨</span>Print a report for each student</button></div>
@@ -3604,14 +3609,21 @@
   const gradeBand = g => g == null ? '' : g <= 1 ? 'lo' : g === 2 ? 'mid' : 'hi';
   const scoreText = r => r.score + ' / ' + r.outOf + (r.marked < r.total ? ' (' + plural(r.total - r.marked, 'question') + ' to mark)' : '');
   /* The overall grade: a.grade.mode is 'score' (none, just points and %), 'hand' (a 1–4 chosen per student, in
-     a.levels[code]) or 'map' (the % shown, once every question is marked, against the cut-offs for 2, 3 and 4). */
+     a.levels[code]) or 'map' (the % shown, once every question is marked, against the cut-offs for 2, 3 and 4).
+     The cut-offs are a % or, with a.grade.unit 'pts', points. a.grade.overlay colours the score chart by them
+     even when they are not the grade. */
   const cutsOf = a => [0, 1, 2].map(i => { const c = +((a.grade || {}).cuts || [])[i]; return Number.isFinite(c) ? c : [50, 65, 80][i]; });
+  const inPts = a => (a.grade || {}).unit === 'pts';
+  // The 1–4 a score lands on against the cut-offs (the % compared is the one shown, rounded).
+  function levelAt(a, score, outOf){ const v = inPts(a) ? score : pct(score, outOf), c = cutsOf(a); return v >= c[2] ? 4 : v >= c[1] ? 3 : v >= c[0] ? 2 : 1; }
+  const cutText = (a, x) => inPts(a) ? x + (x === 1 ? ' point' : ' points') : x + '%';
+  const overlayOn = a => (a.grade || {}).mode === 'map' || !!(a.grade || {}).overlay;
+  const LEVEL_COLS = ['#84b9f3', '#338ced', '#1b64be', '#0e3d7e'];   // one hue, light to dark (dataviz reference ramp, checked as ordinal)
   function gradeOf(a, r){
     const mode = (a.grade || {}).mode;
     if (mode === 'hand'){ const l = (a.levels || {})[r.code]; return l >= 1 && l <= 4 ? l : null; }
     if (mode !== 'map' || !r.total || r.marked < r.total) return null;
-    const p = pct(r.score, r.outOf), c = cutsOf(a);
-    return p >= c[2] ? 4 : p >= c[1] ? 3 : p >= c[0] ? 2 : 1;
+    return levelAt(a, r.score, r.outOf);
   }
   const graded = a => ['hand', 'map'].includes((a.grade || {}).mode);
 
@@ -3732,16 +3744,23 @@
     for (const r of S.full){ const b = bins[Math.floor(r.score / step)]; b.n++; b.rs.push(r); }
     const W = 640, H = 220, L = 34, Rm = 10, T = 22, B = 30, pw = W - L - Rm, ph = H - T - B;
     const top = Math.max(1, ...bins.map(b => b.n)), tickStep = top <= 5 ? 1 : Math.ceil(top / 4), yMax = Math.ceil(top / tickStep) * tickStep;
-    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each score' });
+    const ov = overlayOn(A);
+    const svg = svgEl('svg', { viewBox:'0 0 ' + W + ' ' + H, class:'chart', role:'img', 'aria-label':'How many students got each score' + (ov ? ', coloured by 1–4 level' : '') });
     for (let t = 0; t <= yMax; t += tickStep){ const y = T + ph - t / yMax * ph; svgEl('line', { x1:L, x2:W - Rm, y1:y, y2:y, class:t ? 'grid' : 'axis' }, svg); svgText(svg, L - 6, y + 4, t, { 'text-anchor':'end' }); }
     const slot = pw / bins.length, bw = Math.min(24, slot - 2);
     bins.forEach((b, i) => {
       const cx = L + slot * (i + 0.5), h = b.n / yMax * ph, x0 = cx - bw / 2, y0 = T + ph - h, rr = Math.min(4, h, bw / 2);
       const label = b.lo === b.hi ? String(b.lo) : b.lo + '–' + b.hi;
       const hit = svgEl('rect', { x:L + slot * i, y:T, width:slot, height:ph, class:'hit', tabindex:0 }, svg);
-      if (h > 0) svgEl('path', { class:'mark', d:'M' + x0 + ',' + (T + ph) + 'V' + (y0 + rr) + 'Q' + x0 + ',' + y0 + ' ' + (x0 + rr) + ',' + y0 + 'H' + (x0 + bw - rr) + 'Q' + (x0 + bw) + ',' + y0 + ' ' + (x0 + bw) + ',' + (y0 + rr) + 'V' + (T + ph) + 'Z' }, svg);
+      const lv = ov ? [1, 2, 3, 4].map(l => b.rs.filter(r => levelAt(A, r.score, k) === l).length) : null;
+      if (h > 0 && ov){
+        // One segment per level, lowest at the bottom, a 2px gap between; only the top one is rounded.
+        let base = T + ph; const top = lv.map((c, l) => c ? l : -1).filter(l => l >= 0).pop();
+        lv.forEach((c, l) => { if (!c) return; const sh = c / yMax * ph, gap = l === top ? 0 : 2;
+          svgEl('path', { class:'lv', fill:LEVEL_COLS[l], d:l === top ? vBar(x0, base, bw, sh) : 'M' + x0 + ',' + base + 'V' + (base - sh + gap) + 'H' + (x0 + bw) + 'V' + base + 'Z' }, svg); base -= sh; });
+      } else if (h > 0) svgEl('path', { class:'mark', d:'M' + x0 + ',' + (T + ph) + 'V' + (y0 + rr) + 'Q' + x0 + ',' + y0 + ' ' + (x0 + rr) + ',' + y0 + 'H' + (x0 + bw - rr) + 'Q' + (x0 + bw) + ',' + y0 + ' ' + (x0 + bw) + ',' + (y0 + rr) + 'V' + (T + ph) + 'Z' }, svg);
       else svgEl('rect', { class:'mark', width:0, height:0 }, svg);
-      tipOn(hit, [plural(b.n, 'student'), 'scored ' + label + ' out of ' + k].concat(S.cmp ? S.cmp.map(c => c.name + ': ' + b.rs.filter(r => S.clsOf(r) === c.name).length + ' of ' + c.n) : []));
+      tipOn(hit, [plural(b.n, 'student'), 'scored ' + label + ' out of ' + k].concat(ov && b.n ? lv.map((c, l) => c ? 'Level ' + (l + 1) + ': ' + c : '').filter(Boolean) : []).concat(S.cmp ? S.cmp.map(c => c.name + ': ' + b.rs.filter(r => S.clsOf(r) === c.name).length + ' of ' + c.n) : []));
       const every = Math.ceil(bins.length / 13);
       if (i % every === 0 || i === bins.length - 1) svgText(svg, cx, H - B + 16, label, { 'text-anchor':'middle' });
     });
@@ -3749,7 +3768,12 @@
     const mx = L + slot * (S.mean / step + 0.5);
     svgEl('line', { x1:mx, x2:mx, y1:T - 4, y2:T + ph, class:'ref' }, svg);
     svgText(svg, mx, T - 8, 'mean ' + fx(S.mean, 1), { 'text-anchor':'middle', class:'lbl' });
-    return svg;
+    if (!ov) return svg;
+    // The legend names each level's range and how many students are in it.
+    const c = cutsOf(A), n = [1, 2, 3, 4].map(l => S.full.filter(r => levelAt(A, r.score, k) === l).length);
+    const wrap = document.createElement('div');
+    wrap.appendChild(legendOf([0, 1, 2, 3].map(l => ['Level ' + (l + 1) + ' (' + (l === 0 ? 'below ' + cutText(A, c[0]) : cutText(A, c[l - 1]) + (l < 3 ? ' to below ' + cutText(A, c[l]) : ' and up')) + '): ' + n[l], LEVEL_COLS[l]])));
+    wrap.appendChild(svg); return wrap;
   }
   // Questions: % right across, discrimination up. Flagged questions are named; every dot has a tooltip.
   function itemChart(S){
@@ -3961,6 +3985,23 @@
     const groups = stOne() ? [] : classGroups(A), cc = classChart(groups);
     if (cc){ const c = el('div', 'card'); wrap.appendChild(c); c.appendChild(el('h3', '', 'Classes')); c.appendChild(el('p', 'sub', 'Each dot is a student with every question marked; the dashed line is the class average. Classes come from the import, your Class Lists, or the class the copies were printed for.')); c.appendChild(cc); }
   }
+  // The 1–4 overlay on the score chart: the cut-offs (shared with the grade), in % or points.
+  function overlayRow(el){
+    const row = el('div', 'ov-row'), map = A.grade.mode === 'map', on = overlayOn(A), pts = inPts(A);
+    const lab = el('label', 'check'), cb = el('input'); cb.type = 'checkbox'; cb.id = 'ovOn'; cb.checked = on; cb.disabled = map;
+    lab.appendChild(cb); lab.appendChild(el('span', '', 'Colour by 1–4 level')); row.appendChild(lab);
+    if (!on) return row;
+    const cuts = el('div', 'cuts');
+    cutsOf(A).forEach((x, i) => { const l = el('label', '', (i + 2) + ' from '), inp = el('input'); inp.type = 'number'; inp.className = 'ovCut'; inp.dataset.i = i; inp.value = x; cutAttrs(inp);
+      inp.setAttribute('aria-label', 'Level ' + (i + 2) + ' from'); l.appendChild(inp); l.appendChild(document.createTextNode(pts ? ' pts' : '%')); cuts.appendChild(l); });
+    row.appendChild(cuts);
+    const seg = el('div', 'seg mini'); seg.id = 'ovUnit'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Cut-offs in');
+    for (const [u, t] of [['pct', '%'], ['pts', 'Points']]){ const b = el('button', (u === 'pts') === pts ? 'active' : '', t); b.dataset.u = u; b.setAttribute('aria-pressed', String((u === 'pts') === pts)); seg.appendChild(b); }
+    row.appendChild(seg);
+    if (map){ const n = el('span', '', 'These are the grade’s cut-offs.'); n.style.color = 'var(--muted)'; row.appendChild(n); }
+    else { const b = el('button', 'btn small', 'Use these as the grade'); b.id = 'ovApply'; row.appendChild(b); }
+    return row;
+  }
   function renderStats(box, el){
     const names = classNamesOf(A);
     if (names.length < 2 || (stOne() && !names.includes(stCls))) stCls = '';
@@ -4027,6 +4068,7 @@
 
     const c1 = el('div', 'card'); wrap.appendChild(c1);
     c1.appendChild(el('h3', '', 'Scores')); c1.appendChild(el('p', 'sub', 'How many students got each score. Hover or tab to a column for its count.'));
+    c1.appendChild(overlayRow(el));
     c1.appendChild(scoreChart(S));
     moreCards(wrap, el);
 
@@ -4238,19 +4280,36 @@
   $('resMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b){ resMode = b.dataset.v; render(); } });
   $('yearClass').addEventListener('change', () => render());
   function renderGradeOpts(force){
-    const m = A.grade.mode, c = cutsOf(A);
+    const m = A.grade.mode, c = cutsOf(A), pts = inPts(A);
     $('gradeMode').value = m; $('cutsBox').hidden = m !== 'map';
-    c.forEach((x, i) => { const inp = $('cut' + i); if (force || document.activeElement !== inp) inp.value = x; });
+    c.forEach((x, i) => { const inp = $('cut' + i); if (force || document.activeElement !== inp) inp.value = x; cutAttrs(inp); });
+    $('cutsBox').querySelectorAll('.cu').forEach(x => { x.textContent = pts ? ' pts' : '%'; });
+    $('cutUnit').querySelectorAll('button').forEach(b => { const on = (b.dataset.u === 'pts') === pts; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
     $('gradeHint').textContent = m === 'hand' ? 'Choose each student’s 1–4 in the Grade column, or on the Mark tab, where it comes after the last question.'
-      : m === 'map' ? 'Below ' + c[0] + '% is a 1. The % is the one shown, rounded to a whole number, and the grade appears once every question is marked.'
+      : m === 'map' ? 'Below ' + cutText(A, c[0]) + ' is a 1. ' + (pts ? 'The cut-offs are points out of ' + resultsOf(A).outOf + '. ' : 'The % is the one shown, rounded to a whole number. ') + 'The grade appears once every question is marked. Statistics colours the score chart by these levels.'
       : 'Results show each student’s points and %.';
   }
   $('gradeMode').onchange = e => { A.grade.mode = e.target.value; qMarkSelKey = ''; mKey = ''; save(); render(); };
-  for (const i of [0, 1, 2]) $('cut' + i).onchange = () => {
-    const c = [0, 1, 2].map(k => Math.round(+$('cut' + k).value));
-    if (!c.every(x => x >= 1 && x <= 100) || !(c[0] < c[1] && c[1] < c[2])){ toast('Cut-offs go up from 2 to 4, each a whole % from 1 to 100.', 'err'); renderGradeOpts(true); return; }
+  for (const i of [0, 1, 2]) $('cut' + i).onchange = () => setCuts([0, 1, 2].map(k => +$('cut' + k).value));
+  $('cutUnit').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setUnit(b.dataset.u); });
+  function cutAttrs(inp){ const pts = inPts(A); inp.min = pts ? 0.5 : 1; inp.max = pts ? Math.max(1, resultsOf(A).outOf) : 100; inp.step = pts ? 0.5 : 1; }
+  // Cut-offs for 2, 3 and 4: whole % from 1 to 100, or whole or half points up to the test's total.
+  function setCuts(c){
+    const pts = inPts(A), out = resultsOf(A).outOf;
+    const ok = c.every(x => Number.isFinite(x) && x > 0 && (pts ? x * 2 === Math.round(x * 2) && (!out || x <= out) : x === Math.round(x) && x <= 100)) && c[0] < c[1] && c[1] < c[2];
+    if (!ok){ toast(pts ? 'Cut-offs go up from 2 to 4, in whole or half points' + (out ? ', up to ' + out : '') + '.' : 'Cut-offs go up from 2 to 4, each a whole % from 1 to 100.', 'err'); renderGradeOpts(true); render(); return; }
     A.grade.cuts = c; save(); render();
-  };
+  }
+  // Switching between % and points turns the cut-offs into the other unit, as near as they go.
+  function setUnit(u){
+    if ((u === 'pts') === inPts(A)) return;
+    const out = resultsOf(A).outOf, conv = x => u === 'pts' ? Math.round(x / 100 * out * 2) / 2 : Math.round(x / out * 100), good = c => c[0] > 0 && c[0] < c[1] && c[1] < c[2];
+    if (!out){ toast('Box or add the questions first, so the test has points.', 'err'); return; }
+    let c = cutsOf(A).map(conv);
+    if (!good(c)) c = (u === 'pts' ? [50, 65, 80] : [50, 65, 80].map(x => x / 100 * out)).map(conv);
+    if (!good(c)){ toast('A test out of ' + out + ' is too short for three cut-offs in points.', 'err'); return; }
+    A.grade.unit = u; A.grade.cuts = c; save(); renderGradeOpts(true); render();
+  }
   /* ---------- Typing in marks: every student, scanned or not ----------
      For tests marked on paper, or before the scans come in. One input per question per student, kept in A.marks
      exactly as the Mark tab keeps them (so Results, Statistics and the year all count them). A right/wrong question
@@ -4261,6 +4320,21 @@
     const m = new Map(), marked = code => Object.values(A.marks).some(byCode => byCode[code] != null) || A.levels[code] != null;
     for (const c of A.copies) m.set(c.code, c);
     for (const [code, c] of Object.entries(A.printed || {})) if (!m.has(code) && (scanned.has(code) || marked(code))) m.set(code, Object.assign({ code, earlier:true }, c));
+    // A student hands in one paper: once a copy of theirs is scanned, their other copies (unscanned) drop out of the
+    // list, and anything typed on those moves to the scanned copy, unless that copy already has its own.
+    const byName = new Map(); let moved = false;
+    for (const c of m.values()){ const k = normName(studentOf(c)); if (k){ if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); } }
+    for (const cs of byName.values()){
+      const to = (cs.find(c => scanned.has(c.code)) || {}).code;
+      if (!to) continue;
+      for (const c of cs){
+        if (scanned.has(c.code)) continue;
+        m.delete(c.code);
+        for (const store of [A.marks, A.offs, A.adds]) for (const byCode of Object.values(store || {})) if (byCode[c.code] != null){ if (byCode[to] == null) byCode[to] = byCode[c.code]; delete byCode[c.code]; moved = true; }
+        if (A.levels[c.code] != null){ if (A.levels[to] == null) A.levels[to] = A.levels[c.code]; delete A.levels[c.code]; moved = true; }
+      }
+    }
+    if (moved) save();
     return [...m.values()].sort((x, y) => x.n - y.n);
   };
   const typedText = (it, m) => m == null ? '' : isScore(it) ? String(m) : m ? '✓' : '✗';
@@ -4367,6 +4441,8 @@
     const first = $('resView').querySelector('input.tm[data-item="' + it.id + '"]'); if (first) first.focus();
   });
   $('resView').addEventListener('change', e => {
+    if (e.target.id === 'ovOn'){ A.grade.overlay = e.target.checked; save(); render(); return; }
+    if (e.target.classList.contains('ovCut')){ setCuts([...$('resView').querySelectorAll('input.ovCut')].map(x => +x.value)); return; }
     const s = e.target.closest('select.gsel'); if (!s) return;
     handMarked(GRADE_ID, s.dataset.code);
     if (s.value) A.levels[s.dataset.code] = +s.value; else delete A.levels[s.dataset.code];
@@ -4375,6 +4451,11 @@
   $('resView').addEventListener('click', e => {
     const ob = e.target.closest('#qOrder button'); if (ob){ qOrder = ob.dataset.v; render(); return; }
     const cb = e.target.closest('#stCls button'); if (cb){ stCls = cb.dataset.v; render(); return; }
+    const ub = e.target.closest('#ovUnit button'); if (ub){ setUnit(ub.dataset.u); return; }
+    if (e.target.closest('#ovApply')){
+      if (A.grade.mode === 'hand' && Object.keys(A.levels || {}).length && !confirm('Grade from these cut-offs instead of the 1–4s chosen by hand? The ones chosen by hand are kept, and come back if you switch back.')) return;
+      A.grade.mode = 'map'; qMarkSelKey = ''; mKey = ''; save(); render(); toast('The overall grade is now a 1–4 from the score.'); return;
+    }
     const sb = e.target.closest('[data-student]'); if (sb){ yearPick = yearPick === sb.dataset.student ? null : sb.dataset.student; render(); return; }
     if (e.target.closest('#yearPickClose')){ yearPick = null; render(); return; }
     const td = e.target.closest('td.mk'); if (!td) return;

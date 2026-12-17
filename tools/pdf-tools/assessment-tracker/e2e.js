@@ -399,6 +399,21 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('statistics with points: Cronbach’s alpha, as calculated', rel.includes('Cronbach') && rel.includes(alpha.toFixed(2)), { rel, alpha, n: codesAll.length });
   await shot('score-stats');
   check('statistics with points: out of 6', (await page.$$eval('.tile', ts => ts[0].textContent)).includes('/ 6'));
+  // A 1–4 overlay on the score chart, from cut-offs in % or in points (30 / 65 / 80% from above: 2, 4, 5 of 6 points).
+  check('1–4 overlay: off until ticked (grade chosen by hand)', !(await page.isChecked('#ovOn')) && (await page.$$('svg[aria-label^="How many students got each score"] path.lv')).length === 0);
+  await page.check('#ovOn'); await page.waitForTimeout(200);
+  check('1–4 overlay: score columns coloured by level, with a legend', (await page.$$('svg[aria-label$="coloured by 1–4 level"] path.lv')).length > 0 && (await page.textContent('#resView .card:nth-child(2) .legend')).includes('Level 4 (80% and up)'), await page.textContent('#resView .card:nth-child(2)'));
+  await page.click('#ovUnit button[data-u=pts]'); await page.waitForTimeout(200);
+  check('1–4 overlay: cut-offs turned into points', (await page.$$eval('input.ovCut', xs => xs.map(x => x.value).join())) === '2,4,5' && (await page.textContent('#resView .card:nth-child(2) .legend')).includes('Level 4 (5 points and up)'), await page.$$eval('input.ovCut', xs => xs.map(x => x.value).join()));
+  await page.fill('input.ovCut[data-i="2"]', '4.5'); await page.dispatchEvent('input.ovCut[data-i="2"]', 'change'); await page.waitForTimeout(200);
+  check('1–4 overlay: half-point cut-off kept', (await page.$$eval('input.ovCut', xs => xs.map(x => x.value).join())) === '2,4,4.5');
+  await page.fill('input.ovCut[data-i="0"]', '9'); await page.dispatchEvent('input.ovCut[data-i="0"]', 'change'); await page.waitForTimeout(200);
+  check('1–4 overlay: a cut-off past the total is refused', (await page.$$eval('input.ovCut', xs => xs.map(x => x.value).join())) === '2,4,4.5' && (await page.textContent('#toasts')).includes('up to 6'));
+  await shot('overlay');
+  page.once('dialog', d => d.accept());
+  await page.click('#ovApply'); await page.waitForTimeout(200);
+  check('1–4 overlay: used as the grade', (await page.inputValue('#gradeMode')) === 'map' && await page.isDisabled('#ovOn') && (await page.textContent('#gradeHint')).includes('Below 2 points is a 1'), await page.textContent('#gradeHint'));
+  await page.selectOption('#gradeMode', 'hand'); await page.click('#ovUnit button[data-u=pct]'); await page.uncheck('#ovOn'); await page.waitForTimeout(200);
   // ---- More views: question bars, grades, present mode, a printed summary, the year as charts.
   const qNames = () => page.$$eval('svg[aria-label="How each question went"] text.qn', ts => ts.map(t => t.textContent));
   check('question bars: one per question, hardest first', (await qNames()).length === 3, await qNames());
@@ -958,6 +973,21 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   await page.selectOption('#resView tbody tr:nth-child(1) select.gsel', '3'); await page.waitForTimeout(700);
   check('grade box: read and picked in Type in marks', (await rq()).levels && Object.values((await rq()).levels).includes(3));
   await shot('grade-box');
+  // A student has one paper: once a copy of theirs is scanned, their other copies drop out of the list, and a mark
+  // typed on one of those moves to the scanned copy.
+  await page.click('#typeBtn'); await page.waitForTimeout(700);
+  await page.evaluate(() => new Promise(res => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => {
+    const st = q.result.transaction('assessments', 'readwrite').objectStore('assessments'), g = st.getAll();
+    g.onsuccess = () => { const a = g.result.find(x => x.title === 'Reprint Quiz'), ada = a.copies.find(c => c.name === 'Ada Lovelace'), ben = a.copies.find(c => c.name === 'Ben Carter');
+      ada.code = 'ZZZZZ'; a.marks[a.items[0].id].ZZZZZ = 5; a.levels.ZZZZZ = 2; delete a.levels.KKKKK; a.marks[a.items[0].id][ben.code] = 9; st.put(a).onsuccess = () => res(); }; }; }));
+  await page.reload(); await page.waitForTimeout(600);
+  await page.selectOption('#asmSel', { index: (await page.$$eval('#asmSel option', os => os.findIndex(o => o.textContent.startsWith('Reprint Quiz')))) }); await page.waitForTimeout(600);
+  await page.click('#views button[data-v=results]'); await page.click('#resMode button[data-v=one]'); await page.click('#typeBtn'); await page.waitForTimeout(800);
+  const adaType = await page.$$eval('#resView tbody tr', trs => trs.filter(tr => tr.textContent.includes('Ada Lovelace')).map(tr => tr.dataset.code));
+  const rqd = await rq();
+  check('one row per student once their paper is scanned', adaType.join() === 'KKKKK', adaType);
+  check('a mark typed on the other copy moves to the scanned one, unless it has its own', rqd.marks[rqd.items[0].id].KKKKK === 17 && rqd.marks[rqd.items[0].id].ZZZZZ == null && rqd.levels.KKKKK === 2 && rqd.levels.ZZZZZ == null, { m: rqd.marks, l: rqd.levels });
+  check('students with no scan keep their own row', (await page.$$eval('#resView tbody tr', trs => trs.filter(tr => tr.textContent.includes('Ben Carter')).length)) === 1);
   await page.click('#typeBtn');
   await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
 
