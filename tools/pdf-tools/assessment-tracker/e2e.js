@@ -864,6 +864,53 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'at-e2e-'));
   check('a wrong file is refused', (await p2.textContent('#toasts')).includes('not an Assessment Tracker backup'));
   await ctx2.close();
 
+  // ---- Reprints: a name that leaves the class and comes back keeps its printed code; a paper split over two
+  // printings (pages carrying different codes for the same student) is joined back into one copy.
+  await page.click('#newBtn'); await page.waitForTimeout(300);
+  await page.selectOption('#classSel', 'c0');
+  await page.setInputFiles('#file', testPdf); await page.waitForSelector('.sheet img[src]');
+  await page.fill('#title', 'Reprint Quiz');
+  { const rb = await page.locator('.sheet').boundingBox(), k = rb.width / 612;
+    await page.mouse.move(rb.x + 100 * k, rb.y + 96 * k); await page.mouse.down(); await page.mouse.move(rb.x + 330 * k, rb.y + 115 * k, { steps: 5 }); await page.mouse.up(); }
+  const rq = () => page.evaluate(() => new Promise(r => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => { const g = q.result.transaction('assessments').objectStore('assessments').getAll(); g.onsuccess = () => r(g.result.find(a => a.title === 'Reprint Quiz')); }; }));
+  const [rp1] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+  const print1 = fs.readFileSync(await rp1.path());
+  await page.waitForTimeout(600);
+  const before1 = (await rq()).copies.filter(c => c.name).map(c => c.name + '=' + c.code).join();
+  await page.selectOption('#classSel', ''); await page.waitForTimeout(200); await page.selectOption('#classSel', 'c0'); await page.waitForTimeout(600);
+  const after1 = (await rq()).copies.filter(c => c.name).map(c => c.name + '=' + c.code).join();
+  check('a class chosen again keeps the printed codes', before1 === after1 && before1.length > 0, { before1, after1 });
+  // Make Ada's code change anyway (as an older version could), print again, then scan page 1 of the new print
+  // with pages 2 and 3 of the old one: the paper a student actually handed in after the stacks got mixed.
+  await page.evaluate(() => new Promise(res => { const q = indexedDB.open('teachingtools-assessment-tracker'); q.onsuccess = () => {
+    const st = q.result.transaction('assessments', 'readwrite').objectStore('assessments'), g = st.getAll();
+    g.onsuccess = () => { const a = g.result.find(x => x.title === 'Reprint Quiz'); a.copies.find(c => c.name === 'Ada Lovelace').code = 'KKKKK'; st.put(a).onsuccess = () => res(); }; }; }));
+  await page.reload(); await page.waitForTimeout(600);
+  await page.selectOption('#asmSel', { index: (await page.$$eval('#asmSel option', os => os.findIndex(o => o.textContent.startsWith('Reprint Quiz')))) }); await page.waitForTimeout(600);
+  const [rp2] = await Promise.all([page.waitForEvent('download'), page.click('#dlBtn')]);
+  const print2 = fs.readFileSync(await rp2.path());
+  const mixB64 = await page.evaluate(async ({ a, b }) => {
+    const load = s => pdfjsLib.getDocument({ data: Uint8Array.from(atob(s), c => c.charCodeAt(0)) }).promise;
+    const [d1, d2] = [await load(a), await load(b)], out = await PDFLib.PDFDocument.create();
+    for (const [doc, n] of [[d2, 1], [d1, 2], [d1, 3]]){
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 150 / 72 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: x, viewport: vp }).promise;
+      const im = await out.embedJpg(await new Promise(r => c.toBlob(bl => bl.arrayBuffer().then(r), 'image/jpeg', 0.8)));
+      const p = out.addPage([c.width * 72 / 150, c.height * 72 / 150]); p.drawImage(im, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() });
+    }
+    const bytes = await out.save(); let t = ''; bytes.forEach(ch => t += String.fromCharCode(ch)); return btoa(t);
+  }, { a: print1.toString('base64'), b: print2.toString('base64') });
+  const mixPdf = path.join(tmp, 'mixed-printings.pdf'); fs.writeFileSync(mixPdf, Buffer.from(mixB64, 'base64'));
+  await page.click('#views button[data-v=scans]');
+  await page.setInputFiles('#scanFile', mixPdf);
+  await page.waitForFunction(() => /Read the code on 3 of 3/.test(document.querySelector('#scanStatus').textContent), null, { timeout: 60000 });
+  await page.waitForTimeout(400);
+  const adaRows = await page.$$eval('.ctable tbody tr', trs => trs.filter(tr => tr.textContent.includes('Ada Lovelace')).map(tr => tr.textContent));
+  check('a paper from two printings is joined into one copy', adaRows.length === 1 && (await page.textContent('#toasts')).includes('two printings'), adaRows);
+  const rqa = await rq();
+  check('the joined pages sit on the current copy', rqa.scanPages.filter(p => (p.fix && p.fix.code) === 'KKKKK' || (!p.fix && p.code === 'KKKKK')).length === 3, rqa.scanPages.map(p => p.code + '>' + JSON.stringify(p.fix || '')));
+  await page.click('#views button[data-v=print]'); await page.waitForTimeout(300);
+
   // ---- Type in marks for tests marked on paper: no PDF, no scans.
   await page.click('#newBtn'); await page.waitForTimeout(300);
   await page.fill('#title', 'Paper Quiz'); await page.selectOption('#classSel', 'c0'); await page.waitForTimeout(200);
